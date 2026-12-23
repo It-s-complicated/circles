@@ -3,7 +3,7 @@ import { createMemo, Show } from 'solid-js'
 import { useSubmissions } from '@solidjs/router'
 
 import type { CircleAddress } from '@/data/address.ts'
-import { circlePath } from '@/data/address.ts'
+import { circlePath, isSameAddress } from '@/data/address.ts'
 import { getViewer, joinCircle } from '@/data/circles.ts'
 import type { CircleDetail } from '@/server/feeds.ts'
 
@@ -15,7 +15,9 @@ import { PrivateTag } from './Threads.tsx'
 /** The header of a circle's page: what it is, and joining it. */
 export function CircleHeader(props: { detail: CircleDetail; address: CircleAddress }) {
   const viewer = createMemo(() => getViewer())
-  const submissions = useSubmissions(joinCircle)
+  const submissions = useSubmissions(joinCircle, ([address]) =>
+    isSameAddress(address, props.address),
+  )
   joinCircle.onSubmit(() => {
     for (const submission of submissions) submission.clear()
   })

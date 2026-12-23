@@ -1,6 +1,7 @@
 import { createSignal, For, Show } from 'solid-js'
 import { useSubmissions } from '@solidjs/router'
 
+import { isSameAddress } from '@/data/address.ts'
 import type { ThreadAddress } from '@/data/address.ts'
 import { createComment } from '@/data/circles.ts'
 import { LIMITS } from '@/data/limits.ts'
@@ -116,7 +117,8 @@ type CommentFormProps = {
 
 export function CommentForm(props: CommentFormProps) {
   let form!: HTMLFormElement
-  const isOurs = ([, replyTo]: CommentInput) => replyTo === props.replyTo
+  const isOurs = ([thread, replyTo]: CommentInput) =>
+    replyTo === props.replyTo && isSameAddress(thread, props.thread)
   const submissions = useSubmissions(createComment, isOurs)
   const issues = () => issuesFrom(submissions.at(-1))
   createComment.onSubmit(() => {

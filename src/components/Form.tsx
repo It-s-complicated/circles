@@ -17,11 +17,11 @@ function isIssues(error: unknown): error is Issues {
 }
 
 /**
- * Starts a form over when it is about another circle or thread. The router keeps
- * a page when only its address changes, and what someone typed for a private
- * circle must never be sent to a different one.
+ * Starts its content over at another address. The router keeps a page when only
+ * its address changes, and what someone typed for a private circle must never
+ * be sent to a different one.
  */
-export function FormAbout(props: ParentProps<{ address: CircleAddress | ThreadAddress }>) {
+export function PerAddress(props: ParentProps<{ address: CircleAddress | ThreadAddress }>) {
   return (
     <Show when={Object.values(props.address).join('/')} keyed>
       {props.children}

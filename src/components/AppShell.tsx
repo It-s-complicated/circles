@@ -5,7 +5,7 @@ import Menu from '@lucide/solid/icons/menu'
 import Plus from '@lucide/solid/icons/plus'
 
 import { circlePath, signInPath } from '@/data/address.ts'
-import { getViewer } from '@/data/circles.ts'
+import { actions, getViewer } from '@/data/circles.ts'
 import type { Viewer } from '@/data/circles.ts'
 
 import { Emblem } from './Emblem.tsx'
@@ -18,6 +18,7 @@ export function AppShell(props: ParentProps) {
   const viewer = createMemo(() => getViewer())
   const isRouting = useIsRouting()
   keepFresh()
+  refreshAfterRefusal()
   followAccount()
   sendFormsOnce()
   return (
@@ -91,6 +92,18 @@ function reloadData() {
 
 function reloadRestored(event: PageTransitionEvent) {
   if (event.persisted) window.location.reload()
+}
+
+/**
+ * When something was refused, the page is out of date: the session ended, the
+ * thread was locked, or the circle isn't there for the viewer any more.
+ */
+function refreshAfterRefusal() {
+  for (const action of actions) {
+    action.onSettled(({ error }) => {
+      if (error) revalidate()
+    })
+  }
 }
 
 /** Starts over when the account changes, in every tab. Drafts and loaded pages belong to one person. */

@@ -6,7 +6,7 @@ import { Title } from '@solidjs/meta'
 
 import { BackToCircle } from '@/components/CirclePage.tsx'
 import { CommentForm, Comments } from '@/components/Comments.tsx'
-import { FormAbout } from '@/components/Form.tsx'
+import { PerAddress } from '@/components/Form.tsx'
 import { NotFound } from '@/components/Notice.tsx'
 import { PersonName } from '@/components/Person.tsx'
 import { countOf, SortLinks, ThreadFlags } from '@/components/Threads.tsx'
@@ -62,12 +62,14 @@ function OpeningPost(props: { view: ThreadView; address: ThreadAddress }) {
         )}
       </Show>
       <div class="mt-4 -mb-1 -ml-2 flex flex-wrap items-center gap-4">
-        <Votes
-          thread={props.address}
-          comment={null}
-          score={props.view.thread.score}
-          vote={props.view.thread.vote}
-        />
+        <PerAddress address={props.address}>
+          <Votes
+            thread={props.address}
+            comment={null}
+            score={props.view.thread.score}
+            vote={props.view.thread.vote}
+          />
+        </PerAddress>
         <ThreadFlags thread={props.view.thread} />
       </div>
     </article>
@@ -97,9 +99,9 @@ function Discussion(props: { view: ThreadView; address: ThreadAddress }) {
             </a>
           }
         >
-          <FormAbout address={props.address}>
+          <PerAddress address={props.address}>
             <CommentForm thread={props.address} replyTo={null} label="Your comment" />
-          </FormAbout>
+          </PerAddress>
         </Show>
       </Show>
       <Comments

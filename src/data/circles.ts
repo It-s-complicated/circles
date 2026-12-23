@@ -18,3 +18,13 @@ export const createComment = formAction(api.submitComment)
 export const joinCircle = formAction(api.submitJoin)
 export const addMember = formAction(api.submitMember)
 export const removeMember = formAction(api.submitMemberRemoval)
+
+/** Every form's action. */
+export const actions = [
+  createCircle,
+  createThread,
+  createComment,
+  joinCircle,
+  addMember,
+  removeMember,
+]
