@@ -35,6 +35,8 @@ function NewCircleForm() {
       />
       <fieldset class="space-y-3">
         <legend class="mb-1.5 text-sm font-semibold">Who can see it?</legend>
+        {/* Neither is chosen for them: a private circle must not become public by accident. */}
+        <FormMessage message={issues()['visibility']} />
         <VisibilityOption
           value="public"
           title="Public"
@@ -55,13 +57,7 @@ function NewCircleForm() {
 function VisibilityOption(props: { value: 'public' | 'private'; title: string; text: string }) {
   return (
     <label class="flex cursor-pointer gap-3 rounded-xl border border-line p-4 has-checked:border-accent has-checked:bg-tint has-focus-visible:outline-2 has-focus-visible:outline-accent">
-      <input
-        class="sr-only"
-        type="radio"
-        name="visibility"
-        value={props.value}
-        checked={props.value === 'public'}
-      />
+      <input class="sr-only" type="radio" name="visibility" value={props.value} required />
       <Emblem class="size-8" circleKey={props.value} private={props.value === 'private'} />
       <span>
         <span class="block font-semibold">{props.title}</span>
