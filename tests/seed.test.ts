@@ -35,20 +35,20 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('seed
       assert.notInclude(theirs.body, 'Surprise')
 
       // Someone undoes part of the seed and adds something. Both have to last.
-      const { key } = yield* app.findCircle(rngesus, 'Back Room')
+      const { key, uri } = yield* app.findCircle(rngesus, 'Back Room')
       const members = `/api/circles/rngesus.test/${key}/members`
       yield* app.request(rngesus, 'DELETE', `${members}/jonas.test`)
       yield* app.request(rngesus, 'POST', `/api/circles/rngesus.test/${key}/threads`, {
         title: 'Mine',
         text: 'Written by hand',
-        isPrivate: true,
+        circle: uri,
       })
       const jonas = yield* app.signIn('jonas')
       const tools = yield* app.findCircle(jonas, 'Tiny Tools')
       yield* app.request(
         jonas,
         'DELETE',
-        `/api/circles/rngesus.test/${tools.key}/subscription?isPrivate=false`,
+        `/api/circles/rngesus.test/${tools.key}/subscription?circle=${encodeURIComponent(tools.uri)}`,
       )
       const mine = yield* app.request(jonas, 'GET', '/api/circles')
       const changed = yield* app.request(rngesus, 'GET', feed)
@@ -66,8 +66,10 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('seed
       // without some of the records. The next run completes it.
       const { key: plot } = yield* app.findCircle(rngesus, 'Allotment 14')
       const threads = `/api/circles/mara.test/${plot}/threads?sort=top`
-      const whole = yield* app.request(rngesus, 'GET', threads)
       const mara = yield* app.signIn('mara')
+      const plotMembers = `/api/circles/mara.test/${plot}/members`
+      yield* app.request(mara, 'DELETE', `${plotMembers}/priya.test`)
+      const whole = yield* app.request(rngesus, 'GET', threads)
       yield* Effect.promise(() =>
         atproto.openSpace(mara.client, spaceUri(mara.did, plot)).clearRecords(),
       )
@@ -75,6 +77,10 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('seed
       yield* seed({ pdsUrl, publicUrl })
       const restored = yield* app.eventually(rngesus, threads, ({ status }) => status === 200)
       assert.strictEqual(restored.body, whole.body)
+      // Completing it doesn't let anyone back in.
+      const { body: plotters } = yield* app.request(mara, 'GET', plotMembers)
+      assert.include(plotters, 'theo.test')
+      assert.notInclude(plotters, 'priya.test')
     }),
   )
 })

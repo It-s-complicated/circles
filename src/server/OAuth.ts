@@ -15,6 +15,7 @@ import { SqlClient, SqlSchema } from 'effect/sql'
 import { Did, SignInRequired } from '#domain/Circle'
 import { circle } from '#lexicons/de/einzelmensch/circles'
 import { Agents } from './Agents.ts'
+import { makeFetch } from './Atproto.ts'
 import { collections } from './Records.ts'
 import { Sessions } from './Sessions.ts'
 import { Settings } from './Settings.ts'
@@ -50,8 +51,11 @@ export class OAuth extends Context.Service<
   OAuth,
   {
     readonly metadata: OAuthClientMetadataInput
-    /** The page of the user's PDS to send the browser to, and a secret for its cookie. */
-    start(handle: string): Effect.Effect<{ url: URL; browser: string }, SignInFailed>
+    /**
+     * The page of the PDS to send the browser to, and a secret for its cookie.
+     * Without an account the PDS shows its form for a new account.
+     */
+    start(did: Did | null): Effect.Effect<{ url: URL; browser: string }, SignInFailed>
     /** Fails unless `browser` is the secret from `start`, so nobody can be signed in by a link. */
     finish(params: URLSearchParams, browser: string | undefined): Effect.Effect<Did, SignInFailed>
     revoke(did: Did): Effect.Effect<void>
@@ -63,7 +67,8 @@ export class OAuth extends Context.Service<
       const sql = yield* SqlClient.SqlClient
       const sessions = yield* Sessions
       const { randomBytes } = yield* SecureRandom.SecureRandom
-      const { allowPrivateHosts, pdsUrl, plcUrl, publicUrl } = yield* Settings
+      const { pdsUrl, plcUrl, publicUrl } = yield* Settings
+      const safeFetch = yield* makeFetch
       const services = yield* Effect.context<never>()
       const run = Effect.runPromiseWith(services)
 
@@ -124,7 +129,8 @@ export class OAuth extends Context.Service<
               handleResolver: pdsUrl,
               plcDirectoryUrl: plcUrl,
               requestLock: requestLocalLock,
-              ...(allowPrivateHosts && { allowHttp: true, safeFetch: globalThis.fetch }),
+              allowHttp: pdsUrl.startsWith('http:'),
+              safeFetch,
               stateStore: {
                 get: (key) => run(getState(key)),
                 set: (key, state) => run(setState(key, state)),
@@ -147,10 +153,13 @@ export class OAuth extends Context.Service<
           OAuth,
           OAuth.of({
             metadata,
-            start: Effect.fn('OAuth.start')(function* (handle) {
+            start: Effect.fn('OAuth.start')(function* (did) {
               const browser = Base64Url.encode(yield* randomBytes(24))
               const url = yield* attempt((signal) =>
-                client.authorize(handle, { signal, state: browser }),
+                did === null
+                  ? // https://openid.net/specs/openid-connect-prompt-create-1_0.html
+                    client.authorize(pdsUrl, { signal, state: browser, prompt: 'create' })
+                  : client.authorize(did, { signal, state: browser }),
               )
               return { url, browser }
             }),

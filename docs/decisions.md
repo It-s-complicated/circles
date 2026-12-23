@@ -11,3 +11,8 @@ Choices that aren't obvious from the code, and what would change them.
 - **Spaces are new in atproto** and the packages are 0.x. All versions are exact.
 - **One PDS.** Signing in with an account from any other PDS is refused, as its public records would never reach the index. More PDSes would need a relay in place of the one firehose.
 - **The seed writes a circle's group record last**, and skips circles that have one. So a run that was stopped halfway gets completed, and a finished circle keeps every change people made to it.
+- **Our own page handler instead of `HtmlServerHttp.layerHttp`.** That layer shares its services between requests, and a page here depends on who is asking. `src/server/Pages.ts` gives every render its own HTTP client with that request's cookie. Effect's docs point to this for per-request services.
+- **Pages read the API over HTTP**, also on the server. It costs a round trip on the same machine, and leaves one place that decides what a viewer may see.
+- **The quick switch depends on Vite's command, not on `NODE_ENV` or a mode**, because `vp build --mode development` would turn `import.meta.env.DEV` on.
+- **The local network uses atproto's `dev-env` package**, with its stand-ins for Bluesky services and its DNS lookups switched off, so nothing leaves the machine. Its PLC directory only keeps data in memory, so `local/LocalNetwork.ts` writes the operations to a file and replays them.
+- **No optimistic comments or threads.** The server answers after its index has them. Votes are the exception, as people expect those to react at once.

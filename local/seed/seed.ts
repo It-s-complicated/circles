@@ -11,9 +11,9 @@ import { AtUri, SpaceRef } from '@atproto/syntax'
 import { DateTime, Duration, Effect, HashMap, Schema } from 'effect'
 import { circle as circleSpace } from '#lexicons/de/einzelmensch/circles'
 import * as garden from '#lexicons/garden/msg'
-import { devPassword } from '../LocalNetwork.ts'
 import {
   circles,
+  devPassword,
   people,
   type PersonName,
   type SeedCircle,
@@ -175,16 +175,22 @@ export const seed = Effect.fn('seed')(function* (options: {
     )
     if (groups.has(key.rkey)) return
 
-    if (circle.members !== undefined) {
-      yield* createSpace(
-        as(circle.owner),
-        space,
-        circle.members.map((name) => as(name).assertDid),
-      )
-    }
+    const members =
+      circle.members === undefined
+        ? undefined
+        : yield* createSpace(
+            as(circle.owner),
+            space,
+            circle.members.map((name) => as(name).assertDid),
+          )
     const [group, ...records] = entries
     yield* Effect.forEach(
-      new Set(records.map(({ by }) => by)),
+      // Whoever was removed since the run that made the space can't write to it.
+      new Set(
+        records
+          .map(({ by }) => by)
+          .filter((by) => by === circle.owner || (members?.has(as(by).assertDid) ?? true)),
+      ),
       (by) =>
         write(
           as(by),
@@ -217,9 +223,11 @@ const signIn = (service: string, name: PersonName) => {
 const open = (client: Client, space: SpaceRef) =>
   SpaceClient.openSpace(circleSpace, space, { agent: client.agent, safeFetch: fetch })
 
+/** Makes the space if it's missing, and says who its members are. */
 const createSpace = (owner: Client, space: SpaceRef, members: ReadonlyArray<l.DidString>) =>
   attempt(`create ${space.toString()}`, async () => {
     const policy = memberspace.policy.$build({ publicRead: false, publicWrite: false })
+    let isNew = true
     try {
       await SpaceClient.createSpace(
         owner.agent,
@@ -228,13 +236,16 @@ const createSpace = (owner: Client, space: SpaceRef, members: ReadonlyArray<l.Di
         { safeFetch: fetch },
       )
     } catch (cause) {
-      // Left behind by a run that was stopped halfway.
       if (!hasCode(cause, 'SpaceAlreadyExists')) throw cause
+      isNew = false
     }
     const manager = await SpaceManager.open(owner.agent, space, {
       policies: [MemberspacePolicyManager],
     })
+    // The owner may have removed people since, so a space that's there keeps its members.
+    if (!isNew) return new Set(await Array.fromAsync(manager.members(), ({ did }) => did))
     await manager.putMembers(members.map((did) => ({ did, read: true, write: true })))
+    return new Set(members)
   })
 
 /** The keys of someone's own records of one kind, in public or in a space. */

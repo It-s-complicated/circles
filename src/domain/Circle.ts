@@ -41,6 +41,8 @@ export type ThreadRef = typeof ThreadRef.Type
 
 export const Circle = Schema.Struct({
   ...CircleRef.fields,
+  /** Which circle this really is. Handles move, so an address can come to mean another one. */
+  uri: Schema.String,
   name: Schema.String,
   description: Schema.String,
   isPrivate: Schema.Boolean,
@@ -120,20 +122,19 @@ export const NewCircle = Schema.Struct({
 })
 export type NewCircle = typeof NewCircle.Type
 
-/** Whether the writer was looking at a private circle. A write that would land elsewhere is refused. */
-const isPrivate = Schema.Boolean
-
 export const NewThread = Schema.Struct({
   title: trimmed(limits.title),
   text: trimmed(limits.text),
-  isPrivate,
+  /** The `uri` of the circle the writer was looking at. A write that would land elsewhere is refused. */
+  circle: Schema.String,
 })
 export type NewThread = typeof NewThread.Type
 
 export const NewComment = Schema.Struct({
   text: trimmed(limits.text),
   replyTo: Schema.NullOr(RecordUri),
-  isPrivate,
+  /** The thread the writer was looking at, as for `NewThread`. */
+  thread: RecordUri,
 })
 export type NewComment = typeof NewComment.Type
 

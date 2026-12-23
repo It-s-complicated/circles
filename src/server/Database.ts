@@ -1,5 +1,6 @@
+import { NodeServices } from '@effect/platform-node'
 import { SqliteClient, SqliteMigrator } from '@effect/sql-sqlite-node'
-import { Config, Effect, Layer } from 'effect'
+import { Config, Effect, FileSystem, Layer, Path } from 'effect'
 import { SqlClient } from 'effect/sql'
 
 /**
@@ -142,8 +143,17 @@ export const layerMemory = migrations.pipe(
 
 export const layer = migrations.pipe(
   Layer.provideMerge(
-    SqliteClient.layerConfig({
-      filename: Config.String('DATABASE_FILE').pipe(Config.withDefault('.data/index.sqlite')),
-    }),
+    Layer.unwrap(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const filename = yield* Config.String('DATABASE_FILE').pipe(
+          Config.withDefault('.data/index.sqlite'),
+        )
+        yield* fs.makeDirectory(path.dirname(filename), { recursive: true })
+        return SqliteClient.layer({ filename })
+      }),
+    ),
   ),
+  Layer.provide(NodeServices.layer),
 )

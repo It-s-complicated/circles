@@ -7,10 +7,16 @@
     "#*": "./src/*.ts"
   },
   "scripts": {
+    "dev": "node local/main.ts",
+    "dev:https": "dev-https --port 3200 --map 3201:13201 -- sh -c 'PUBLIC_URL=$DEV_HTTPS_ORIGIN PDS_PUBLIC_URL=https://$DEV_HTTPS_HOST:13201 DATA_DIR=.data/https pnpm dev'",
+    "build": "NODE_ENV=production vp build",
+    "start": "NODE_ENV=production node server.ts",
+    "preview": "node local/main.ts --built",
     "check": "effect-tsgo vp check",
     "check:rules": "scripts/check-rules.sh",
     "test": "vp test run",
     "seed": "node local/seed/main.ts",
+    "reset": "rm -rf .data",
     "lexicons": "lex build --lexicons lexicons --out src/lexicons --clear --import-ext .ts"
   },
   "dependencies": {
@@ -27,6 +33,7 @@
     "@atproto/syntax": "0.8.0",
     "@effect/platform-node": "4.2.1",
     "@effect/sql-sqlite-node": "4.2.1",
+    "@fontsource-variable/schibsted-grotesk": "5.3.1",
     "effect": "4.2.1"
   },
   "devDependencies": {

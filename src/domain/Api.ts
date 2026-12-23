@@ -58,14 +58,13 @@ const page = Schema.Int.pipe(
 )
 const sort = Sort.pipe(Schema.withDecodingDefaultKey(Effect.succeed('new' as const)))
 const circlePath = '/circles/:owner/:key'
-/** Whether the viewer is looking at a private circle, see `NewThread`. */
-const membership = { isPrivate: Schema.Boolean }
+/** The `uri` of the circle the viewer is looking at, see `NewThread`. */
+const membership = { circle: Schema.String }
 const threadPath = `${circlePath}/threads/:author/:rkey`
 
 export class CirclesApi extends HttpApiGroup.make('circles')
   .add(
     HttpApiEndpoint.get('session', '/session', { success: Session, error: PdsUnavailable }),
-    HttpApiEndpoint.post('signOut', '/sign-out', { success: HttpApiSchema.NoContent }),
     HttpApiEndpoint.get('feed', '/feed', {
       query: { scope: FeedScope, sort, page },
       success: ThreadPage,

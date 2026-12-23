@@ -93,7 +93,7 @@ export class Index extends Context.Service<
           Result: json(Circle),
           execute: () => sql`
             SELECT json_object(
-              'owner', ${handle('c.owner')}, 'key', c.key,
+              'owner', ${handle('c.owner')}, 'key', c.key, 'uri', c.id,
               'name', c.name, 'description', c.description,
               'isPrivate', ${bool(sql`c.space <> ''`)},
               'members', (

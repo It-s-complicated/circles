@@ -2,14 +2,14 @@ import { type Client, l } from '@atproto/lex'
 import { MemberspacePolicyManager, SpaceManager } from '@atproto/lex-space'
 import { AtUri, SpaceRef } from '@atproto/syntax'
 import { TID } from '@atproto/common-web'
-import { Context, DateTime, Effect, Layer, Option, Schedule } from 'effect'
+import { Context, DateTime, Effect, Layer, Option, Schedule, Schema } from 'effect'
 import {
   AccountNotFound,
   type Actor,
   type Circle,
   CircleNotFound,
   type CircleRef,
-  type Did,
+  Did,
   type FeedScope,
   type NewCircle,
   type NewComment,
@@ -66,7 +66,7 @@ export class Circles extends Context.Service<
     setJoined(
       viewer: MaybeViewer,
       ref: CircleRef,
-      membership: { readonly isPrivate: boolean; readonly joined: boolean },
+      membership: { readonly circle: string; readonly joined: boolean },
     ): Effect.Effect<void, CircleNotFound | SignInRequired | PdsUnavailable>
     createThread(
       viewer: MaybeViewer,
@@ -291,7 +291,7 @@ export class Circles extends Context.Service<
           const { circle, own } = yield* access.circle(viewer, ref, ({ circle, visibility }) =>
             index.ownSubscriptions(visibility, circle).pipe(Effect.map((own) => ({ circle, own }))),
           )
-          yield* assertExpected(circle, membership)
+          if (circle.id !== membership.circle) return yield* new CircleNotFound()
           if (joined && own.length > 0) return
           yield* write(
             client,
@@ -315,7 +315,10 @@ export class Circles extends Context.Service<
         createThread: Effect.fn('Circles.createThread')(function* (maybeViewer, ref, input) {
           const { client, viewer } = yield* signedIn(maybeViewer)
           const circle = yield* access.circle(viewer, ref, ({ circle }) => Effect.succeed(circle))
-          yield* assertExpected(circle, input)
+          // The address can mean another circle by now: its handle moved, or its
+          // owner put a public circle under the key of a private one. What was
+          // written for one circle must not end up in the other.
+          if (circle.id !== input.circle) return yield* new CircleNotFound()
           const createdAt = yield* now
           const rkey = yield* nextKey
           const uri = (
@@ -357,7 +360,7 @@ export class Circles extends Context.Service<
               return { circle: found.circle, thread }
             }),
           )
-          yield* assertExpected(circle, input)
+          if (thread.uri !== input.thread) return yield* new ThreadNotFound()
           const rkey = yield* nextKey
           yield* write(client, circle, viewer.did, [
             {
@@ -412,12 +415,15 @@ export class Circles extends Context.Service<
         }),
         setMember: Effect.fn('Circles.setMember')(function* (viewer, ref, name, isMember) {
           const { circle, client, manager } = yield* owned(viewer, ref)
-          const did = yield* identities
-            .findNow(name.trim().replace(/^@/, ''))
-            .pipe(
-              Effect.catch(unavailable),
-              Effect.flatMap(Effect.fromOption(() => new AccountNotFound({ account: name }))),
-            )
+          // Another app can have added people from elsewhere, and they can be removed.
+          const did = yield* (
+            !isMember && Schema.is(Did)(name)
+              ? Effect.succeedSome(name)
+              : identities.findNow(name.trim().replace(/^@/, ''))
+          ).pipe(
+            Effect.catch(unavailable),
+            Effect.flatMap(Effect.fromOption(() => new AccountNotFound({ account: name }))),
+          )
           // The owner's access isn't a membership, so there is nothing to change.
           if (did === circle.owner) return
           yield* attempt((signal) =>
@@ -473,14 +479,6 @@ const operation =
           rkey: write.rkey,
           value: write.record,
         }
-
-/**
- * An owner can have a public circle and a private one under the same key, made
- * with another app, and the public one answers for that URL. Whoever is writing
- * for a private circle must not end up in the public one.
- */
-const assertExpected = (circle: FoundCircle, { isPrivate }: { readonly isPrivate: boolean }) =>
-  (circle.space !== '') === isPrivate ? Effect.void : Effect.fail(new CircleNotFound())
 
 /**
  * The last line of defence before a write leaves: a reference to a private

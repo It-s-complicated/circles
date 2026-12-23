@@ -26,11 +26,14 @@ import { Agents } from '#server/Agents'
 import { Atproto, spaceUri } from '#server/Atproto'
 import { ApiRoutes } from '#server/ApiHandlers'
 import * as Database from '#server/Database'
+import { SecurityHeaders } from '#server/Security'
 import * as Services from '#server/Services'
 import { Identities } from '#server/Identities'
+import { Pages } from '#server/Pages'
 import { Sessions } from '#server/Sessions'
 import { Settings } from '#server/Settings'
-import { devPassword, LocalNetwork } from '../../local/LocalNetwork.ts'
+import { LocalNetwork } from '../../local/LocalNetwork.ts'
+import { devPassword } from '../../local/seed/world.ts'
 
 export const publicUrl = 'http://127.0.0.1:3299'
 
@@ -49,6 +52,10 @@ export interface Answer {
 }
 
 const decodeCircles = Schema.decodeEffect(Schema.fromJsonString(Schema.Array(Circle)))
+const Named = Schema.Struct({ uri: Schema.String })
+const decodeShown = Schema.decodeEffect(
+  Schema.fromJsonString(Schema.Union([Schema.Struct({ thread: Named }), Named])),
+)
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
 
 const testConfig = Layer.unwrap(
@@ -75,7 +82,6 @@ const settings = Layer.effect(
       internalUrl: publicUrl,
       pdsUrl,
       plcUrl,
-      allowPrivateHosts: true,
     })
   }),
 )
@@ -118,6 +124,8 @@ export class TestApp extends Context.Service<
       condition: (answer: Answer) => boolean,
     ): Effect.Effect<Answer>
     findCircle(as: Person | null, name: string): Effect.Effect<Circle>
+    /** The `uri` of what an API path shows, a circle or a thread, which writes have to name. */
+    uriOf(as: Person | null, path: string): Effect.Effect<string>
     request(
       as: Person | null,
       method: 'GET' | 'POST' | 'PUT' | 'DELETE',
@@ -146,12 +154,24 @@ export class TestApp extends Context.Service<
       const http = yield* HttpClient.HttpClient
       const context =
         yield* Effect.context<
-          Layer.Services<typeof ApiRoutes> extends infer R
+          Layer.Services<typeof ApiRoutes | typeof Pages> extends infer R
             ? Exclude<R, HttpRouter.HttpRouter>
             : never
         >()
       const { dispose, handler } = HttpRouter.toWebHandler(
-        ApiRoutes.pipe(Layer.provide(Layer.succeedContext(context))),
+        Layer.mergeAll(ApiRoutes, Pages, SecurityHeaders).pipe(
+          // Pages read the API over HTTP. Here those requests stay in the process.
+          Layer.provide(
+            FetchHttpClient.layer.pipe(
+              Layer.provide(
+                Layer.succeed(FetchHttpClient.Fetch, (input, init): Promise<Response> =>
+                  handler(new Request(input, init)),
+                ),
+              ),
+            ),
+          ),
+          Layer.provide(Layer.succeedContext(context)),
+        ),
         { disableLogger: true },
       )
       yield* Effect.addFinalizer(() => Effect.promise(() => dispose()))
@@ -177,6 +197,7 @@ export class TestApp extends Context.Service<
               new Request(`${publicUrl}${path}`, {
                 method,
                 headers: {
+                  host: new URL(publicUrl).host,
                   origin,
                   ...(as && { cookie: as.cookie }),
                   ...(body !== undefined && { 'content-type': 'application/json' }),
@@ -212,6 +233,13 @@ export class TestApp extends Context.Service<
           request(as, 'GET', path).pipe(
             Effect.repeat({ until: condition, schedule: Schedule.spaced('100 millis') }),
             Effect.timeout('20 seconds'),
+            Effect.orDie,
+          ),
+        ),
+        uriOf: Effect.fn('TestApp.uriOf')((as, path) =>
+          request(as, 'GET', path).pipe(
+            Effect.flatMap(({ body }) => decodeShown(body)),
+            Effect.map((shown) => ('thread' in shown ? shown.thread.uri : shown.uri)),
             Effect.orDie,
           ),
         ),

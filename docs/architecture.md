@@ -31,7 +31,7 @@ The index is one `record` table plus SQL views (`circle`, `thread`, `comment`, `
 
 Public records come from one PDS, set with `PDS_URL`. There is one way in: `PublicSync` fetches a whole repo as a CAR file, verifies it and swaps it in, in one transaction. It fetches the repo named in each firehose event, which makes it quick, and every ten seconds each repo whose revision differs from the index, which makes it complete. What an event contains isn't used. So events may come late, twice or in part, or get lost in a reconnect, and a failed fetch needs no retry of its own. Fetching whole repos is wasteful for big ones, and simple. When it gets too slow, `getRepo` takes a `since` revision.
 
-A public account on another PDS can't sign in and isn't indexed.
+A public account on another PDS can't sign in and isn't indexed. Names in URLs and forms, and DID documents, could lead to any host. So a name only counts when it belongs to an account on this PDS, `did:web` isn't resolved at all, and the `fetch` the atproto SDKs get refuses every origin except the PDS and the PLC directory (`makeFetch` in `src/server/Atproto.ts`).
 
 ## Access to private circles
 
@@ -44,13 +44,13 @@ The space host is the only authority on who may read. The app never decides from
 
 One lock per space covers the access check and the sync, in that order. A slow sync can't finish after a newer one and put back what it removed, and the check is never older than the data. After pulling something the credential is renewed before anything is released, because the viewer may have been removed meanwhile. The index can still change between the check and the read, when someone else's sync brings in something new. So a read runs inside `Access.all` or `Access.circle`, which compare the version of the circle afterwards and start over when it moved. Everything in a response was there when the space host said yes to this viewer.
 
-The guarantee is a fresh check for every request. Bytes a browser already has can't be taken back.
+The guarantee is a fresh check for every request. An open page follows within a minute. What someone copied can't be taken back.
 
 The sync always reads the full list of writers when the space changed. Whoever is missing from it loses their records here, even when the host forgot the removal (it may after 72 hours). If one writer's PDS is down, their last known records stay and the space is synced again on the next read, so one broken PDS doesn't take the circle away from everyone.
 
 A viewer's candidate circles come from `candidate`, which is filled when an owner adds a member, when a viewer opens a link and is let in, and when an owner opens a circle the index doesn't know. Their own `listSpaces` adds the circles they wrote to. A candidate only means "ask the host about this one", and it's dropped when the host says no. So after deleting the index, a member who never wrote anything sees the circle in lists again once its owner has visited, or they open its link.
 
-Pages are rendered per request with a client that forwards only that request's cookie to the API, so server rendering has no read path of its own. Pages and API responses are `Cache-Control: private, no-store`. The router doesn't save page state in `history.state`, and signing in or out reloads the page, so nothing from one account is shown to the next.
+Pages are rendered per request with a client that forwards only that request's cookie to the API, so server rendering has no read path of its own. Pages and API responses are `Cache-Control: private, no-store`. The router doesn't save page state in `history.state`. Signing in or out reloads the page, and tabs tell each other which account they show (`src/client/account.ts`), so every other tab reloads too. Private circles and threads have the page title of one that doesn't exist, because browsers keep titles in their history. Every query on an open page runs again each minute, so what someone may no longer read goes away.
 
 Spaces are access control, not encryption. The operators of the members' PDSes and of this app can read private circles.
 
@@ -60,7 +60,7 @@ Every write goes to the author's PDS through their session: `com.atproto.repo.*`
 
 Where a record goes is decided by the circle `Access` returned, never by the request. What it refers to (circle, thread, parent, subject) is looked up in that same circle first. Otherwise a public vote on a private thread would publish the private circle's URI, and hiding it in the index afterwards would be too late. `assertSamePlace` checks this once more on every record before it leaves.
 
-An owner can use another app to make a public circle with the key of their private one. The public one then answers for that URL. So a new thread, a comment, joining and leaving say whether the viewer was looking at a private circle (`isPrivate`), and if the circle found isn't of that kind the write is refused instead of ending up in public.
+An address can come to mean another circle: a handle moves to someone else, or an owner uses another app to make a public circle with the key of their private one, which then answers for that URL. So a new thread, joining and leaving name the circle the viewer was looking at by its `uri`, and a comment names its thread. If that isn't what the address leads to now, the write is refused. A new thread's draft is tied to its circle in the same way and can't be continued or sent when the page shows another one.
 
 After a write the app waits until its own sync has picked the record up, for up to four seconds, so the author sees it on the next read. There is one path into the index, so there is no local copy of a write to reconcile. If the sync is slower than that the write still counts as done, because it is: it's in the author's repo.
 
@@ -72,4 +72,6 @@ Threads and comments can be voted on. The vote goes on the `garden.msg.thread` f
 
 The browser holds a random id in an `HttpOnly`, `SameSite=Lax` cookie. OAuth tokens stay on the server. Requests that change something must come from the app's own origin.
 
-In development the sign-in page also lists the seeded users for one-click sign-in. That code is behind `import.meta.env.DEV`, so a production build doesn't contain it, and `tests/build.test.ts` checks that.
+In development the sign-in page also lists the seeded users for one-click sign-in. That code is behind `import.meta.env.QUICK_SWITCH`, which `vite.config.ts` sets to false for every build whatever the environment says. So a build doesn't contain it, and `tests/build.test.ts` checks that.
+
+Vite's dev server serves files below the project root. `server.fs.allow` limits it to source files and packages, which keeps the index, the sessions and the PDS's keys in `.data` out of reach.
