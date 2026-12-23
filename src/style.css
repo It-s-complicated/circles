@@ -1,1 +1,70 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/bricolage-grotesque/index.css';
+@import '@fontsource-variable/instrument-sans/index.css';
+
+@theme {
+  --font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', var(--font-sans);
+
+  --color-page: light-dark(#eef1f8, #0e1020);
+  --color-card: light-dark(#ffffff, #171a2f);
+  --color-ink: light-dark(#161937, #e8eafa);
+  --color-soft: light-dark(#565c80, #a3a9cc);
+  --color-line: light-dark(#d5daea, #2c3152);
+  --color-accent: light-dark(#3a45d6, #a0a8ff);
+  --color-on-accent: light-dark(#ffffff, #10132b);
+  --color-tint: light-dark(#e4e7fd, #252b56);
+  --color-private: light-dark(#8a2562, #f09ac8);
+  --color-private-tint: light-dark(#fbe6f2, #3d1c32);
+  --color-danger: light-dark(#b3261e, #ff9d94);
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+
+  body {
+    @apply bg-page font-sans text-ink antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display font-bold text-balance;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+
+  /* The router marks forms and links while their request is under way. */
+  form[aria-busy='true'] button {
+    @apply pointer-events-none opacity-60;
+  }
+
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+}
+
+@utility card {
+  @apply rounded-2xl border border-line bg-card;
+}
+
+@utility button {
+  @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-line bg-card px-4 text-sm font-semibold text-ink transition-colors hover:border-accent;
+}
+
+@utility button-primary {
+  @apply border-accent bg-accent text-on-accent hover:opacity-90;
+}
+
+@utility input {
+  @apply w-full rounded-xl border border-line bg-card px-3 py-2 text-base text-ink placeholder:text-soft/70 aria-invalid:border-danger;
+}
+
+@utility quiet-link {
+  @apply rounded font-medium text-soft underline-offset-4 hover:text-ink hover:underline;
+}
