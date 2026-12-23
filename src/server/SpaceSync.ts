@@ -173,6 +173,7 @@ export class SpaceSync extends Context.Service<
           const members = yield* attempt(async (signal) => {
             const manager = await SpaceManager.open(client.agent, ref, {
               policies: [MemberspacePolicyManager],
+              signal,
             })
             return Array.fromAsync(manager.members({ signal }))
           })
@@ -183,6 +184,7 @@ export class SpaceSync extends Context.Service<
                 ON CONFLICT DO NOTHING`,
             { concurrency: 1, discard: true },
           )
+          suggested.add(ref.toString())
         },
         Effect.catch((error) => Effect.logWarning('Could not list the members of a circle', error)),
       )
@@ -196,7 +198,6 @@ export class SpaceSync extends Context.Service<
         )
         // Once per start is enough, as the index can't be deleted while running.
         if (client.did === space.ref.spaceDid && !suggested.has(uri)) {
-          suggested.add(uri)
           yield* suggestToMembers(client, space.ref)
         }
         const known = yield* findRev(uri).pipe(Effect.orDie)

@@ -31,6 +31,8 @@ The index is one `record` table plus SQL views (`circle`, `thread`, `comment`, `
 
 Public records come from one PDS, set with `PDS_URL`. On start `PublicSync` compares the revision of every repo there with the index and fetches the ones that differ as verified CAR files. Then it follows the firehose from the last stored position. A public account on another PDS can't sign in and isn't indexed.
 
+A commit with several records arrives as several firehose events with one sequence number, so the stored position is always one behind: stopping halfway replays the whole commit. When an event can't be indexed, the repo is fetched again until that works, because the firehose client moves on regardless.
+
 ## Access to private circles
 
 The space host is the only authority on who may read. The app never decides from its own data.

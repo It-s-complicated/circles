@@ -51,8 +51,8 @@ const clockId = 14
 
 /**
  * Creates the seeded accounts, circles, threads, comments and votes with the
- * PDS's own API, like any app would. Records that are already there are left
- * alone, so running it again only fills in what is missing.
+ * PDS's own API, like any app would. A circle that's already there is left
+ * alone, with everything people changed in it, so running it again is safe.
  */
 export const seed = Effect.fn('seed')(function* (options: {
   readonly pdsUrl: string
@@ -89,8 +89,8 @@ export const seed = Effect.fn('seed')(function* (options: {
         : AtUri.make(as(by).assertDid, collection, rkey)
       ).toString()
 
-    const group = uri(circle.owner, garden.group.$type, key.rkey)
-    const entries: Array<Entry> = [
+    const groupUri = uri(circle.owner, garden.group.$type, key.rkey)
+    const entries: [Entry, ...Array<Entry>] = [
       {
         by: circle.owner,
         rkey: key.rkey,
@@ -143,12 +143,16 @@ export const seed = Effect.fn('seed')(function* (options: {
     }
 
     for (const by of [circle.owner, ...circle.joined]) {
-      add(by, '11 minutes', (createdAt) => ({ $type: garden.subscription.$type, group, createdAt }))
+      add(by, '11 minutes', (createdAt) => ({
+        $type: garden.subscription.$type,
+        group: groupUri,
+        createdAt,
+      }))
     }
     for (const thread of circle.threads) {
       const uri = add(thread.by, '19 hours', (publishedAt) => ({
         $type: garden.thread.$type,
-        group,
+        group: groupUri,
         title: thread.title,
         publishedAt,
       }))
@@ -162,6 +166,15 @@ export const seed = Effect.fn('seed')(function* (options: {
       addComments(uri, thread.comments)
     }
 
+    // The group is what makes a circle show up, and it's written last. So when
+    // it's there, everything else was too, and what's missing now was removed by
+    // someone. Leave it that way.
+    const place = isPrivate ? space : null
+    const groups = yield* attempt('look for the circle', () =>
+      recordKeys(as(circle.owner), place, garden.group.$type),
+    )
+    if (groups.has(key.rkey)) return
+
     if (circle.members !== undefined) {
       yield* createSpace(
         as(circle.owner),
@@ -169,16 +182,18 @@ export const seed = Effect.fn('seed')(function* (options: {
         circle.members.map((name) => as(name).assertDid),
       )
     }
+    const [group, ...records] = entries
     yield* Effect.forEach(
-      new Set(entries.map(({ by }) => by)),
+      new Set(records.map(({ by }) => by)),
       (by) =>
         write(
           as(by),
-          isPrivate ? space : null,
-          entries.filter((entry) => entry.by === by),
+          place,
+          records.filter((entry) => entry.by === by),
         ),
       { concurrency: 4, discard: true },
     )
+    yield* write(as(circle.owner), place, [group])
   })
 
   yield* Effect.forEach(circles, seedCircle, { concurrency: 1, discard: true })
@@ -199,56 +214,57 @@ const signIn = (service: string, name: PersonName) => {
   ).pipe(Effect.map((session) => new Client(session)))
 }
 
-/**
- * The group record is written last, so when it's there the circle is complete.
- * Its members may have been changed since, and that is not the seed's to undo.
- */
+const open = (client: Client, space: SpaceRef) =>
+  SpaceClient.openSpace(circleSpace, space, { agent: client.agent, safeFetch: fetch })
+
 const createSpace = (owner: Client, space: SpaceRef, members: ReadonlyArray<l.DidString>) =>
   attempt(`create ${space.toString()}`, async () => {
-    const opened = SpaceClient.openSpace(circleSpace, space, {
-      agent: owner.agent,
-      safeFetch: fetch,
-    })
-    const group = await opened
-      .listRecords({ collection: garden.group.$type })
-      .catch((cause: unknown) => {
-        if (hasCode(cause, 'SpaceNotFound') || hasCode(cause, 'RepoNotFound')) return undefined
-        throw cause
-      })
-    if (group !== undefined && group.body.records.length > 0) return
-    await SpaceClient.createSpace(
-      owner.agent,
-      circleSpace,
-      {
-        skey: space.skey,
-        policy: memberspace.policy.$build({ publicRead: false, publicWrite: false }),
-      },
-      { safeFetch: fetch },
-    )
+    const policy = memberspace.policy.$build({ publicRead: false, publicWrite: false })
+    try {
+      await SpaceClient.createSpace(
+        owner.agent,
+        circleSpace,
+        { skey: space.skey, policy },
+        { safeFetch: fetch },
+      )
+    } catch (cause) {
+      // Left behind by a run that was stopped halfway.
+      if (!hasCode(cause, 'SpaceAlreadyExists')) throw cause
+    }
     const manager = await SpaceManager.open(owner.agent, space, {
       policies: [MemberspacePolicyManager],
     })
     await manager.putMembers(members.map((did) => ({ did, read: true, write: true })))
   })
 
+/** The keys of someone's own records of one kind, in public or in a space. */
+const recordKeys = async (client: Client, space: SpaceRef | null, collection: l.NsidString) => {
+  const keys = new Set<string>()
+  let cursor: string | undefined
+  try {
+    do {
+      const options = { limit: 100, ...(cursor !== undefined && { cursor }) }
+      const { body } = await (space === null
+        ? client.listRecords(collection, options)
+        : open(client, space).listRecords({ ...options, collection }))
+      for (const record of body.records) {
+        keys.add('uri' in record ? new AtUri(record.uri).rkey : record.rkey)
+      }
+      cursor = body.cursor
+    } while (cursor !== undefined)
+  } catch (cause) {
+    // The space, or this person's part of it, isn't there yet.
+    if (!hasCode(cause, 'SpaceNotFound') && !hasCode(cause, 'RepoNotFound')) throw cause
+  }
+  return keys
+}
+
 /** Writes the entries that aren't in the person's repo yet. */
 const write = (client: Client, space: SpaceRef | null, entries: ReadonlyArray<Entry>) =>
   attempt(`write as ${client.assertDid}`, async () => {
-    const inSpace =
-      space && SpaceClient.openSpace(circleSpace, space, { agent: client.agent, safeFetch: fetch })
     const existing = new Set<string>()
     for (const collection of new Set(entries.map(({ record }) => record.$type))) {
-      let cursor: string | undefined
-      do {
-        const options = { limit: 100, ...(cursor !== undefined && { cursor }) }
-        const { body } = await (inSpace
-          ? inSpace.listRecords({ ...options, collection })
-          : client.listRecords(collection, options))
-        for (const record of body.records) {
-          existing.add('uri' in record ? new AtUri(record.uri).rkey : record.rkey)
-        }
-        cursor = body.cursor
-      } while (cursor !== undefined)
+      for (const key of await recordKeys(client, space, collection)) existing.add(key)
     }
     const missing = entries.filter(({ rkey }) => !existing.has(rkey))
     if (missing.length === 0) return
@@ -259,7 +275,7 @@ const write = (client: Client, space: SpaceRef | null, entries: ReadonlyArray<En
         rkey,
         value: record,
       }))
-    await (inSpace
-      ? inSpace.applyWrites(() => create('space'))
-      : client.applyWrites(() => create('repo')))
+    await (space === null
+      ? client.applyWrites(() => create('repo'))
+      : open(client, space).applyWrites(() => create('space')))
   })

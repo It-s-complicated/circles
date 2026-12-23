@@ -121,13 +121,15 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
 
       for (const person of [owner, member, removed]) {
         for (const path of world.reads) {
-          if (path.endsWith('/members') && person !== owner) continue
           const answer = yield* app.request(person, 'GET', path)
-          assert.strictEqual(answer.status, 200, `${person.name} ${path}`)
-          // The member list only has names.
-          if (!path.endsWith('/members')) {
-            assert.include(answer.body, secret, `${person.name} ${path}`)
+          const label = `${person.name} ${path}`
+          if (path.endsWith('/members') && person !== owner) {
+            assert.strictEqual(answer.status, 403, label)
+            for (const { name } of [member, removed]) assert.notInclude(answer.body, name, label)
+            continue
           }
+          assert.strictEqual(answer.status, 200, label)
+          assert.include(answer.body, path.endsWith('/members') ? member.name : secret, label)
         }
       }
 

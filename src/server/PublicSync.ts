@@ -1,6 +1,6 @@
 import { type Event, Firehose } from '@atproto/sync'
 import { getAndParseRecord, readCarWithRoot, verifyRepo } from '@atproto/repo'
-import { Context, Effect, Layer, Option, Schema, Stream } from 'effect'
+import { Context, Effect, Layer, Option, Schedule, Schema, Stream } from 'effect'
 import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
 import { SqlClient, SqlSchema } from 'effect/sql'
 import { Did } from '#domain/Circle'
@@ -80,20 +80,33 @@ export class PublicSync extends Context.Service<
           ),
       )
 
+      /** Tries until it works, as nothing else would bring back what was missed. */
+      const resyncUntilDone = (did: Did) =>
+        resync(did).pipe(
+          Effect.tapCause((cause) => Effect.logWarning(`Could not read the repo of ${did}`, cause)),
+          Effect.sandbox,
+          Effect.retry(
+            Schedule.min([Schedule.exponential('500 millis'), Schedule.spaced('1 minute')]),
+          ),
+          Effect.orDie,
+        )
+
       const heads = yield* records.heads('')
-      yield* listRepos.pipe(
-        Stream.filter(({ active, did, rev }) => active !== false && heads.get(did)?.rev !== rev),
-        Stream.mapEffect(
-          ({ did }) =>
-            resync(did).pipe(
-              Effect.catch((error) =>
-                Effect.logWarning(`Could not read the repo of ${did}`, error),
-              ),
-            ),
-          { concurrency: 8 },
-        ),
-        Stream.runDrain,
-        Effect.orDie,
+      const listed = yield* listRepos.pipe(Stream.runCollect, Effect.orDie)
+      const active = listed.filter((repo) => repo.active !== false)
+      const gone = new Set(heads.keys()).difference(new Set(active.map(({ did }) => did)))
+      yield* Effect.forEach(gone, (repo) => records.removeRepo({ space: '', repo }), {
+        concurrency: 1,
+        discard: true,
+      })
+      yield* Effect.forEach(
+        active.filter(({ did, rev }) => heads.get(did)?.rev !== rev),
+        ({ did }) =>
+          resync(did).pipe(
+            // One broken repo mustn't keep the app from starting.
+            Effect.catchCause(() => resyncUntilDone(did).pipe(Effect.forkScoped)),
+          ),
+        { concurrency: 8, discard: true },
       )
 
       const findCursor = SqlSchema.findOneOption({
@@ -123,20 +136,31 @@ export class PublicSync extends Context.Service<
             // A resync may already have gone past this commit.
             const indexed = yield* records.rev(place)
             if (Option.exists(indexed, (rev) => rev > event.rev)) break
-            if (event.event === 'delete') {
-              yield* records.remove(place, event.collection, event.rkey)
-            } else {
-              yield* identities.remember([event.did])
-              yield* records.put(place, event)
-            }
-            yield* records.setHead(place, { rev: event.rev })
+            if (event.event !== 'delete') yield* identities.remember([event.did])
+            yield* records.transaction(
+              Effect.andThen(
+                event.event === 'delete'
+                  ? records.remove(place, event.collection, event.rkey)
+                  : records.put(place, event),
+                records.setHead(place, { rev: event.rev }),
+              ),
+            )
           }
         }
-        // A commit with several records arrives as several events with one
-        // number. Stopping between them must replay all of it, and replaying
-        // what's already there changes nothing.
-        yield* saveCursor(event.seq - 1)
-      }, records.transaction)
+      })
+      const process = (event: Event) =>
+        handle(event).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning('An event could not be indexed', cause).pipe(
+              Effect.andThen(resyncUntilDone(event.did)),
+            ),
+          ),
+          // A commit with several records arrives as several events with one
+          // number. Stopping between them must replay all of it, and replaying
+          // what's already there changes nothing.
+          Effect.andThen(saveCursor(event.seq - 1)),
+          Effect.asVoid,
+        )
 
       const services = yield* Effect.context<never>()
       yield* Effect.acquireRelease(
@@ -154,7 +178,7 @@ export class PublicSync extends Context.Service<
                 Effect.map(Option.match({ onNone: () => 0, onSome: ({ cursor }) => cursor })),
                 Effect.runPromiseWith(services),
               ),
-            handleEvent: (event) => Effect.runPromiseWith(services)(handle(event)),
+            handleEvent: (event) => Effect.runPromiseWith(services)(process(event)),
             onError: (error) =>
               Effect.runForkWith(services)(Effect.logWarning('The firehose had an error', error)),
           })

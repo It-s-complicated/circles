@@ -181,9 +181,10 @@ export class Circles extends Context.Service<
         if (circle.space === '' || circle.owner !== me.viewer.did) {
           return yield* new NotCircleOwner()
         }
-        const manager = yield* attempt(() =>
+        const manager = yield* attempt((signal) =>
           SpaceManager.open(me.client.agent, SpaceRef.parse(circle.space), {
             policies: [MemberspacePolicyManager],
+            signal,
           }),
         ).pipe(Effect.catch(unavailable))
         return { ...me, circle, manager }

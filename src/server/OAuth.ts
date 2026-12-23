@@ -165,6 +165,13 @@ export class OAuth extends Context.Service<
               if (state === null || state !== browser) {
                 return yield* new SignInFailed({ cause: 'This sign-in started in another browser' })
               }
+              // Only this PDS is indexed, so an account from elsewhere would
+              // write things that never show up.
+              const { aud } = yield* attempt(() => session.getTokenInfo())
+              if (new URL(aud).origin !== pdsUrl) {
+                yield* attempt(() => client.revoke(session.did)).pipe(Effect.ignore)
+                return yield* new SignInFailed({ cause: 'The account is on another PDS' })
+              }
               return session.did
             }),
             revoke: Effect.fn('OAuth.revoke')((did) =>

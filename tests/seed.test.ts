@@ -1,7 +1,8 @@
 import { assert, layer } from '@effect/vitest'
 import { Effect } from 'effect'
+import { Atproto, spaceUri } from '#server/Atproto'
 import { seed } from '../local/seed/seed.ts'
-import { circles, people } from '../local/seed/world.ts'
+import { circles } from '../local/seed/world.ts'
 import { LocalNetwork } from '../local/LocalNetwork.ts'
 import { publicUrl, TestApp } from './support/TestApp.ts'
 
@@ -9,6 +10,7 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('seed
   it.effect('fills the network once, and running it again changes nothing', () =>
     Effect.gen(function* () {
       const app = yield* TestApp
+      const atproto = yield* Atproto
       const { pdsUrl } = yield* LocalNetwork
       yield* seed({ pdsUrl, publicUrl })
       const [rngesus, imke] = yield* Effect.all([app.signIn('rngesus'), app.signIn('imke')], {
@@ -40,16 +42,34 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('seed
         title: 'Mine',
         text: 'Written by hand',
       })
+      const jonas = yield* app.signIn('jonas')
+      const tools = yield* app.findCircle(jonas, 'Tiny Tools')
+      yield* app.request(jonas, 'DELETE', `/api/circles/rngesus.test/${tools.key}/subscription`)
+      const mine = yield* app.request(jonas, 'GET', '/api/circles')
       const changed = yield* app.request(rngesus, 'GET', feed)
       const changedMembers = yield* app.request(rngesus, 'GET', members)
       yield* seed({ pdsUrl, publicUrl })
       yield* Effect.sleep('500 millis')
       assert.strictEqual((yield* app.request(rngesus, 'GET', feed)).body, changed.body)
+      assert.strictEqual((yield* app.request(jonas, 'GET', '/api/circles')).body, mine.body)
       const after = yield* app.request(rngesus, 'GET', members)
       assert.strictEqual(after.body, changedMembers.body)
       assert.notInclude(after.body, 'jonas')
       assert.include(changed.body, 'Mine')
-      assert.isAtLeast(people.length, 7)
+
+      // A first run that stopped halfway left a space without its group, and
+      // without some of the records. The next run completes it.
+      const { key: plot } = yield* app.findCircle(rngesus, 'Allotment 14')
+      const threads = `/api/circles/mara.test/${plot}/threads?sort=top`
+      const whole = yield* app.request(rngesus, 'GET', threads)
+      const mara = yield* app.signIn('mara')
+      yield* Effect.promise(() =>
+        atproto.openSpace(mara.client, spaceUri(mara.did, plot)).clearRecords(),
+      )
+      assert.strictEqual((yield* app.request(rngesus, 'GET', threads)).status, 404)
+      yield* seed({ pdsUrl, publicUrl })
+      const restored = yield* app.eventually(rngesus, threads, ({ status }) => status === 200)
+      assert.strictEqual(restored.body, whole.body)
     }),
   )
 })

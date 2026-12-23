@@ -1,4 +1,10 @@
-import { type AtUriString, type DidString, isValidAtUri, isValidDid } from '@atproto/syntax'
+import {
+  type AtUriString,
+  type DidString,
+  isValidAtUri,
+  isValidDid,
+  isValidRecordKey,
+} from '@atproto/syntax'
 import { Schema } from 'effect'
 
 const isDid = (value: unknown): value is DidString => isValidDid(value)
@@ -8,7 +14,7 @@ export const Did = Schema.declare(isDid, { identifier: 'Did' })
 export type Did = typeof Did.Type
 
 export const RecordKey = Schema.String.pipe(
-  Schema.check(Schema.isPattern(/^(?!\.{1,2}$)[A-Za-z0-9._:~-]{1,512}$/)),
+  Schema.check(Schema.makeFilter(isValidRecordKey)),
   Schema.brand('RecordKey'),
 )
 export type RecordKey = typeof RecordKey.Type
