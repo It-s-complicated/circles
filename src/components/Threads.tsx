@@ -23,7 +23,6 @@ type ThreadsProps = {
 /** A page of threads, with links to the next and previous one. */
 export function Threads(props: ThreadsProps) {
   const location = useLocation()
-  const number = () => Math.max(1, Number(location.query['page'] ?? 1) || 1)
   const pageLink = (page: number) => withQuery(location.search, { page: String(page) })
   return (
     <>
@@ -38,15 +37,15 @@ export function Threads(props: ThreadsProps) {
           </For>
         </ul>
       </Show>
-      <Show when={number() > 1 || props.page.hasMore}>
+      <Show when={props.page.number > 1 || props.page.hasMore}>
         <nav aria-label="Pages" class="flex justify-between gap-3">
-          <Show when={number() > 1} fallback={<span />}>
-            <a class="button" rel="prev" href={pageLink(number() - 1)}>
+          <Show when={props.page.number > 1} fallback={<span />}>
+            <a class="button" rel="prev" href={pageLink(props.page.number - 1)}>
               Previous
             </a>
           </Show>
           <Show when={props.page.hasMore}>
-            <a class="button" rel="next" href={pageLink(number() + 1)}>
+            <a class="button" rel="next" href={pageLink(props.page.number + 1)}>
               More threads
             </a>
           </Show>

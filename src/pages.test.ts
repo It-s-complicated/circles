@@ -152,8 +152,15 @@ describe('sign-in', () => {
     expect(signIn.headers.get('location')).toMatch('http://localhost:3131/oauth/authorize?')
     const signUp = await post('/oauth/sign-up', { returnTo: '/' })
     expect(signUp.headers.get('location')).toMatch('http://localhost:3131/oauth/authorize?')
-    const elsewhere = await post('/oauth/dev', { user: 'petra', returnTo: '//example.com' })
-    expect(elsewhere.headers.get('location')).toBe('/')
+    for (const returnTo of [
+      '//example.com',
+      '/\\example.com',
+      '/\t/example.com',
+      'https://example.com',
+    ]) {
+      const elsewhere = await post('/oauth/dev', { user: 'petra', returnTo })
+      expect([returnTo, elsewhere.headers.get('location')]).toEqual([returnTo, '/'])
+    }
   })
 
   it('explains when a handle does not exist', async () => {
