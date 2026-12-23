@@ -19,6 +19,12 @@ export function currentAccess(): Access {
   return access
 }
 
+/** Every page's data goes through here. See `Access.read`. */
+export function read<T>(load: (access: Access) => Promise<T>): Promise<T> {
+  const access = currentAccess()
+  return access.read(() => load(access))
+}
+
 export function requestEvent(): StartRequestEvent {
   const event = getRequestEvent()
   if (!event) throw new Error('No request in scope')

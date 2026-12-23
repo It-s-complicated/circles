@@ -21,7 +21,16 @@ const NOTHING_TO_READ = new Set([
 /** For one person's records. One slow PDS shouldn't use up the time for everyone else's. */
 const REPO_TIMEOUT = 2000
 
-const running = new Map<string, Promise<boolean>>()
+const running = new Map<string, Promise<void>>()
+
+/** Counts the changes to each space in the index since the server started. */
+const versions = new Map<string, number>()
+
+export const indexVersion = (space: SpaceRefString): number => versions.get(space) ?? 0
+
+function changed(space: SpaceRefString): void {
+  versions.set(space, indexVersion(space) + 1)
+}
 
 export function isIndexed(space: SpaceRefString, revision: string): boolean {
   const row = db.select().from(spaces).where(eq(spaces.uri, space)).get()
@@ -30,24 +39,23 @@ export function isIndexed(space: SpaceRefString, revision: string): boolean {
 
 /**
  * Copies whatever changed in a space into the index, reading with a credential
- * that the viewer was just granted. One at a time per space. False if someone's
- * records couldn't be fetched. Whoever left the space is gone from the index
- * either way.
+ * that the viewer was just granted. One at a time per space. If someone's records
+ * can't be fetched, the revision isn't noted, and the next visit tries again.
  */
 export async function syncSpace(
   reader: SpaceReader,
   revision: string,
   signal: AbortSignal,
-): Promise<boolean> {
+): Promise<void> {
   const previous = running.get(reader.uri)
   const current = (async () => {
     // Whoever started that one reports its failure.
     await previous?.catch(() => {})
-    return isIndexed(reader.uri, revision) || copyChanges(reader, revision, signal)
+    if (!isIndexed(reader.uri, revision)) await copyChanges(reader, revision, signal)
   })()
   running.set(reader.uri, current)
   try {
-    return await current
+    await current
   } finally {
     if (running.get(reader.uri) === current) running.delete(reader.uri)
   }
@@ -55,6 +63,7 @@ export async function syncSpace(
 
 /** Forgets a space entirely, once its owner deleted it. */
 export function forgetSpace(uri: SpaceRefString): void {
+  changed(uri)
   removeAllUnder(uri)
   db.delete(spaceRepos).where(eq(spaceRepos.space, uri)).run()
   db.delete(spaceHints).where(eq(spaceHints.space, uri)).run()
@@ -65,7 +74,7 @@ async function copyChanges(
   reader: SpaceReader,
   revision: string,
   signal: AbortSignal,
-): Promise<boolean> {
+): Promise<void> {
   const space = reader.uri
   const indexed = new Map(
     db
@@ -97,13 +106,11 @@ async function copyChanges(
     }
   }
 
-  // Without this row the next visit tries again.
-  if (!isComplete) return false
+  if (!isComplete) return
   db.insert(spaces)
     .values({ uri: space, revision })
     .onConflictDoUpdate({ target: spaces.uri, set: { revision } })
     .run()
-  return true
 }
 
 async function copyRepo(reader: SpaceReader, repo: DidString, signal: AbortSignal): Promise<void> {
@@ -128,6 +135,7 @@ async function copyRepo(reader: SpaceReader, repo: DidString, signal: AbortSigna
 }
 
 function dropRepo(space: SpaceRefString, did: DidString): void {
+  changed(space)
   removeAllUnder(`${space}/${did}`)
   db.delete(spaceRepos)
     .where(and(eq(spaceRepos.space, space), eq(spaceRepos.did, did)))

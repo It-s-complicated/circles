@@ -280,6 +280,25 @@ describe('a private circle', () => {
     expect(await as('milo', () => data.loadCircle(circle))).not.toBeNull()
   })
 
+  it('never shows what was written after someone left, even in a request already running', async () => {
+    const viewer = new access.Access({ did: dids.get('petra')!, kind: 'dev' })
+    await as('odessa', () => data.submitMember(circle, form({ handle: 'petra.test' })))
+    const text = 'Petra has left, finally'
+    const answers: string[] = []
+    const result = await viewer.read(async () => {
+      const found = await viewer.circle(circle.owner, circle.key)
+      answers.push(found ? 'open' : 'closed')
+      if (answers.length === 1) {
+        await as('odessa', () => data.submitMemberRemoval(circle, dids.get('petra')!))
+        await as('juno', () => data.submitComment(thread, null, form({ text })))
+        await everythingFor('odessa')
+      }
+      return found
+    })
+    expect(answers).toEqual(['open', 'closed'])
+    expect(result).toBeNull()
+  })
+
   it('lets a newly added person in', async () => {
     expect(await as('petra', () => data.loadCircle(circle))).toBeNull()
     await as('odessa', () => data.submitMember(circle, form({ handle: 'petra.test' })))
