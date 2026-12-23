@@ -108,7 +108,12 @@ export async function startNetwork(options: NetworkOptions): Promise<Network> {
       }
     }
     const pds = await startPds(state.lexiconAuthority)
-    await publishLexicons(pds)
+    try {
+      await publishLexicons(pds)
+    } catch (error) {
+      await pds.close()
+      throw error
+    }
     return {
       plcUrl: plc.url,
       pdsUrl: pds.url,
