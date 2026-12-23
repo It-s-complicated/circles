@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vp dev",
+    "dev": "node network/dev.ts",
+    "dev:reset": "node network/dev.ts --reset",
+    "dev:seed": "node network/dev.ts --seed",
     "build": "vp build",
     "check": "vp check",
     "start": "node dist/server/node.js",

@@ -18,7 +18,7 @@ export default defineConfig({
       ...solidStrict.rules,
       'import/no-unassigned-import': [
         'error',
-        { allow: ['server-only', '**/*.css', '@fontsource-variable/*', '**/public-origins.ts'] },
+        { allow: ['server-only', '**/*.css', '@fontsource-variable/*', '**/local-only.ts'] },
       ],
     },
     ignorePatterns: generated,
@@ -57,11 +57,17 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  server: {
+    // Vite's defaults, and the PDS's accounts and keys.
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/data/**'] },
+    // Set by `dev-https`, which shares the dev server with other devices.
+    allowedHosts: process.env.DEV_HTTPS_HOST ? [process.env.DEV_HTTPS_HOST] : [],
+    watch: { ignored: ['**/data/**'] },
+  },
   build: {
     target: 'esnext',
   },
   test: {
-    passWithNoTests: true,
     projects: [
       {
         extends: true,
