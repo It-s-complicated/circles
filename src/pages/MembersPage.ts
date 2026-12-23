@@ -8,6 +8,7 @@ import { ListMembers } from '#client/queries'
 import { TextField } from '#components/fields'
 import { Failure, isNotFound, Loading } from '#components/states'
 import { circleHref } from '#components/threads'
+import { Actor } from '#domain/Circle'
 import { AppRoute } from '#routes'
 import { PageEvents } from './events.ts'
 
@@ -15,7 +16,7 @@ const MembersMessage = UiSchema.TaggedEnum({
   FailedLoad: {},
   UpdatedName: { name: Schema.String },
   SubmittedForm: {},
-  ClickedRemove: { name: Schema.String },
+  ClickedRemove: Actor.fields,
   ChangedMembers: { notice: Schema.String, isAdded: Schema.Boolean },
   FailedChange: { reason: Schema.String },
 })
@@ -55,9 +56,9 @@ const MembersPageNoDeps = Html.component({
         ),
       )
     },
-    ClickedRemove: ($, { name }) =>
+    ClickedRemove: ($, { did, name }) =>
       $.evolve({ notice: '', error: null }).run(
-        RemoveMember.make({ params: { ...$.props.route.params, member: name } }).pipe(
+        RemoveMember.make({ params: { ...$.props.route.params, member: did } }).pipe(
           Command.match({
             onSuccess: () =>
               MembersMessage.ChangedMembers({ notice: `${name} is out`, isAdded: false }),
@@ -131,7 +132,7 @@ const MembersPageNoDeps = Html.component({
                         .attrs({ type: 'button', 'aria-label': `Remove ${member.name}` })
                         .disabled(isBusy)
                         .class('button')
-                        .on('click', MembersMessage.ClickedRemove({ name: member.name }))
+                        .on('click', MembersMessage.ClickedRemove(member))
                         .children('Remove'),
                     ),
                 ),
