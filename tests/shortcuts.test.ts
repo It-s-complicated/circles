@@ -30,8 +30,9 @@ layer(Layer.merge(NodeHttpServer.layerTest, FetchHttpClient.layer))('the local n
   it.effect('reaches its public names locally and nothing else', () =>
     Effect.gen(function* () {
       yield* HttpServer.serveEffect(echo)
-      const local = yield* HttpServer.addressFormattedWith(Effect.succeed)
-      stayLocal({ [name]: local.replace('0.0.0.0', '127.0.0.1') })
+      const address = yield* HttpServer.addressFormattedWith(Effect.succeed)
+      const local = address.replace('0.0.0.0', '127.0.0.1')
+      stayLocal({ [name]: local })
       const client = yield* HttpClient.HttpClient
 
       const answer = yield* client.post(`${name}/oauth/token?a=1`, {
@@ -41,6 +42,7 @@ layer(Layer.merge(NodeHttpServer.layerTest, FetchHttpClient.layer))('the local n
 
       const refusals = {
         [`${name}/away`]: 'unexpected redirect',
+        [`${local}/away`]: 'unexpected redirect',
         'https://elsewhere.invalid': 'not part of the local network',
         'http://192.0.2.1': 'not part of the local network',
       }
