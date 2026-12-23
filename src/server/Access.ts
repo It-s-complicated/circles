@@ -11,19 +11,16 @@ import { SpaceSync } from './SpaceSync.ts'
  * What one viewer may read during one request: everything public, and the
  * private circles in `spaces`. Every read on `Index` takes one.
  *
- * Only this module can make one. The class isn't exported, and the private
+ * Only this module can make one. The class isn't exported, and the protected
  * field keeps look-alike objects from passing as one.
  */
 class GrantedVisibility {
-  readonly #granted = true
+  protected readonly granted = true
   readonly viewer: Did | null
   readonly spaces: ReadonlyArray<string>
   constructor(viewer: Did | null, spaces: ReadonlyArray<string>) {
     this.viewer = viewer
     this.spaces = spaces
-  }
-  static isGranted(value: GrantedVisibility) {
-    return value.#granted
   }
 }
 export type Visibility = GrantedVisibility

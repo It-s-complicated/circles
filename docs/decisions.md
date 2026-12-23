@@ -9,3 +9,5 @@ Choices that aren't obvious from the code, and what would change them.
 - **Service methods have no `*NoDeps` twins.** Everything is wired in `src/server/Services.ts`, and tests replace only how people sign in.
 - **Access tests use a real PLC directory and PDS**, not fakes. What matters most is what the space host answers, and a fake would only repeat our assumptions about it.
 - **Spaces are new in atproto** and the packages are 0.x. All versions are exact.
+- **One PDS.** Signing in with an account from any other PDS is refused, as its public records would never reach the index. More PDSes would need a relay in place of the one firehose.
+- **The seed writes a circle's group record last**, and skips circles that have one. So a run that was stopped halfway gets completed, and a finished circle keeps every change people made to it.

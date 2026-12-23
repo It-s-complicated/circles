@@ -43,7 +43,7 @@ const recordUri = ({ space, repo }: Place, collection: string, rkey: string): Re
 export class Records extends Context.Service<
   Records,
   {
-    heads(space: string): Effect.Effect<ReadonlyMap<string, Head>>
+    heads(space: string): Effect.Effect<ReadonlyMap<Did, Head>>
     rev(place: Place): Effect.Effect<Option.Option<string>>
     cid(place: Place, collection: string, rkey: string): Effect.Effect<Option.Option<string>>
     put(place: Place, record: FoundRecord): Effect.Effect<void>
