@@ -16,8 +16,10 @@ seed and removes accounts and posts made in the preview. A restart keeps them.
 label in [`compose.preview.yaml`](../compose.preview.yaml), and Coolify adds it to the routers it makes for both
 domains. Never expose a preview through a public tunnel.
 
-**Nothing reaches the real network.** `network/local-only.ts` refuses every connection that leaves the container. The
-app and the PDS know each other by their public addresses, and take the loopback port instead.
+**Nothing is published to the real network.** `network/local-only.ts` makes the Node processes refuse connections to
+other machines, and the PDS has no crawler to announce itself to. The app and the PDS know each other by their
+public addresses, and take the loopback port instead. This guards against our own mistakes, not against hostile
+code: Docker itself lets the container out, so don't deploy pull requests from people you don't trust.
 
 ## How Coolify is set up
 
@@ -31,7 +33,7 @@ Project `circles-solid`, one application from the GitHub app, build pack Docker 
 | Preview deployments  | On                                                                                                                                      |
 | Automatic deployment | Off: `main` itself isn't deployed                                                                                                       |
 
-Try the container without Coolify:
+See if the container builds and starts, without Coolify. Signing in needs the two HTTPS addresses:
 
 ```sh
 docker build -f deploy/Dockerfile -t circles-preview .

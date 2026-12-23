@@ -2,6 +2,8 @@
 .claude
 .env*
 .vitest
+*.local
+*.log
 data
 dist
 node_modules

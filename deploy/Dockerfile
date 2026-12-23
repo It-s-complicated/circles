@@ -6,10 +6,11 @@ WORKDIR /app
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY lexicons ./lexicons
+# Also generates src/lexicons.
 RUN pnpm install --frozen-lockfile
 
 COPY . .
-RUN pnpm lexicons && pnpm build && mkdir data && chown node:node data
+RUN pnpm build && mkdir data && chown node:node data
 
 USER node
 ENV NODE_ENV=production
