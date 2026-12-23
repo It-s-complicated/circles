@@ -11,6 +11,7 @@ import { env } from 'virtual:solid-env/server'
 
 import { db } from '../db/client.ts'
 import { handles, publicCursor } from '../db/schema.ts'
+import { logFailure } from '../log.ts'
 import {
   INDEXED_COLLECTIONS,
   indexRecord,
@@ -22,6 +23,7 @@ import {
 /** Hosts replay a limited window of events (a day by default). Older positions start over. */
 const MAX_CURSOR_AGE = 12 * 60 * 60 * 1000
 const COMMIT_TIMEOUT = 3000
+const RETRY_DELAY = 1000
 
 /** The last commit indexed for each account since the server started. */
 const indexedRevs = new Map<string, string>()
@@ -33,17 +35,37 @@ const firehose = new Firehose({
   filterCollections: INDEXED_COLLECTIONS,
   getCursor: () => db.select().from(publicCursor).get()?.cursor ?? 0,
   handleEvent,
-  onError: (error) => console.error('Public index:', error),
+  onError: (error) => logFailure('A public record could not be indexed', error),
 })
+
+const stopping = new AbortController()
 
 /** Resolves once existing public records are indexed. New ones then follow live. */
 export const publicIndexReady: Promise<void> = start()
 
-export const stopPublicIndex = (): Promise<void> => firehose.destroy()
+export function stopPublicIndex(): Promise<void> {
+  stopping.abort()
+  return firehose.destroy()
+}
 
 import.meta.hot?.dispose(stopPublicIndex)
 
 async function start(): Promise<void> {
+  // The PDS may be starting or restarting. Without its records there is nothing to show.
+  while (!stopping.signal.aborted) {
+    try {
+      await copyMissedChanges()
+      break
+    } catch (error) {
+      logFailure('Public circles could not be read, trying again', error)
+      await setTimeout(RETRY_DELAY)
+    }
+  }
+  // Replaying events that the copy above already covers changes nothing.
+  if (!stopping.signal.aborted) void firehose.start()
+}
+
+async function copyMissedChanges(): Promise<void> {
   const position = db.select().from(publicCursor).get()
   if (!position || position.savedAt < Date.now() - MAX_CURSOR_AGE) {
     db.delete(publicCursor).run()
@@ -52,8 +74,6 @@ async function start(): Promise<void> {
     removePublicRecords()
     for (const did of repos) await copyRepo(did)
   }
-  // Replaying events that the copy above already covers changes nothing.
-  void firehose.start()
 }
 
 async function listRepos(): Promise<DidString[]> {

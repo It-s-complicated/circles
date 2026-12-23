@@ -14,7 +14,10 @@ const line = (max: number, empty: string) =>
 const segment = v.pipe(v.string(), v.nonEmpty(), v.maxLength(513))
 
 export const Sort = v.fallback(v.picklist(['new', 'top']), 'new')
-export const Page = v.fallback(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(500)), 1)
+export const Page = v.fallback(
+  v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(LIMITS.pages)),
+  1,
+)
 
 export const CircleAddress = v.object({ owner: segment, key: segment })
 export const ThreadAddress = v.object({
