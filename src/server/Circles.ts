@@ -413,7 +413,7 @@ export class Circles extends Context.Service<
         setMember: Effect.fn('Circles.setMember')(function* (viewer, ref, name, isMember) {
           const { circle, client, manager } = yield* owned(viewer, ref)
           const did = yield* identities
-            .find(name.trim().replace(/^@/, ''))
+            .findNow(name.trim().replace(/^@/, ''))
             .pipe(
               Effect.catch(unavailable),
               Effect.flatMap(Effect.fromOption(() => new AccountNotFound({ account: name }))),
@@ -426,7 +426,7 @@ export class Circles extends Context.Service<
               : manager.removeMembers([did], { signal }),
           ).pipe(Effect.catch(unavailable))
           if (isMember) {
-            yield* identities.remember([did])
+            yield* identities.refresh(did)
             yield* access.suggest(did, circle.space)
           } else {
             // Takes the removed member's own records out of the index now.

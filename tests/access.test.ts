@@ -1,5 +1,6 @@
 import { assert, layer } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
+import { SqlClient } from 'effect/sql'
 import { MemberspacePolicyManager, SpaceManager } from '@atproto/lex-space'
 import { SpaceRef } from '@atproto/syntax'
 import { spaceUri } from '#server/Atproto'
@@ -351,6 +352,22 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
       yield* app.request(owner, 'GET', circle)
       const { body } = yield* app.request(outsider, 'GET', '/api/circles')
       assert.include(body, secret)
+    }),
+  )
+
+  it.effect('adding someone by handle means whoever has the handle now', () =>
+    Effect.gen(function* () {
+      const { app, circle, outsider, owner } = yield* makeWorld('moved')
+      const sql = yield* SqlClient.SqlClient
+      const heir = yield* app.person('moved-heir')
+      // The handle was the outsider's before, and the index missed the change.
+      yield* sql`UPDATE actor SET handle = NULL WHERE did = ${heir.did}`
+      yield* sql`UPDATE actor SET handle = ${heir.name} WHERE did = ${outsider.did}`
+      yield* app.request(owner, 'PUT', `${circle}/members/${heir.name}`).pipe(Effect.flatMap(ok))
+      assert.strictEqual((yield* app.request(outsider, 'GET', circle)).status, 404)
+      assert.strictEqual((yield* app.request(heir, 'GET', circle)).status, 200)
+      const members = yield* app.request(owner, 'GET', `${circle}/members`)
+      assert.include(members.body, heir.name)
     }),
   )
 
