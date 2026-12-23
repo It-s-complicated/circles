@@ -20,7 +20,20 @@ services:
       timeout: 5s
       retries: 3
       start_period: 90s
+      start_interval: 1s
     labels:
       # Everybody knows the seeded passwords, so only the home network and the
       # tailnet get in. Coolify adds middlewares it finds here to its own routers.
       - traefik.http.middlewares.circles-private.ipallowlist.sourcerange=192.168.1.0/24,100.64.0.0/10,fd7a:115c:a1e0::/48
+
+  # Coolify calls a deployment successful as soon as `docker compose up` returns.
+  # Because of this service, that is when both apps answer. If they never do, the
+  # deployment fails.
+  ready:
+    image: busybox:1.37
+    command: 'true'
+    # Coolify leaves containers that don't restart out of the preview's status.
+    restart: 'no'
+    depends_on:
+      circles:
+        condition: service_healthy
