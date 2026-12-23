@@ -1,0 +1,247 @@
+import { Context, Effect, Layer, Option, Schema } from 'effect'
+import { SqlClient, SqlSchema, type Statement } from 'effect/sql'
+import {
+  Circle,
+  Comment,
+  type Did,
+  type FeedScope,
+  RecordUri,
+  RecordKey,
+  type Sort,
+  Thread,
+  type ThreadPage,
+} from '#domain/Circle'
+import type { FoundCircle, Visibility } from './Access.ts'
+
+const pageSize = 20
+const excerptLength = 400
+
+export interface ListOptions {
+  readonly circle?: FoundCircle
+  readonly scope: FeedScope
+  readonly sort: Sort
+  readonly page: number
+}
+
+/** Rows are JSON in the shape of the domain types, so their schemas decode them. */
+const json = <S extends Schema.Constraint>(schema: S) =>
+  Schema.Struct({ json: Schema.fromJsonString(schema) })
+
+/**
+ * Reads from the index. Every read takes the viewer's `Visibility` and starts
+ * from `visible`, the circles it covers.
+ */
+export class Index extends Context.Service<
+  Index,
+  {
+    circles(visibility: Visibility): Effect.Effect<ReadonlyArray<Circle>>
+    circle(visibility: Visibility, id: string): Effect.Effect<Option.Option<Circle>>
+    threads(visibility: Visibility, options: ListOptions): Effect.Effect<ThreadPage>
+    thread(
+      visibility: Visibility,
+      circle: FoundCircle,
+      author: Did,
+      rkey: RecordKey,
+    ): Effect.Effect<Option.Option<Thread>>
+    comments(visibility: Visibility, thread: RecordUri): Effect.Effect<ReadonlyArray<Comment>>
+    /** Whether `subject` is a thread or comment in this circle. */
+    canVoteOn(
+      visibility: Visibility,
+      circle: FoundCircle,
+      subject: RecordUri,
+    ): Effect.Effect<boolean>
+    /** Record keys of the viewer's own votes on a subject, or subscriptions to a circle. */
+    ownVotes(
+      visibility: Visibility,
+      circle: FoundCircle,
+      subject: RecordUri,
+    ): Effect.Effect<ReadonlyArray<string>>
+    ownSubscriptions(
+      visibility: Visibility,
+      circle: FoundCircle,
+    ): Effect.Effect<ReadonlyArray<string>>
+  }
+>()('circles-effect/server/Index') {
+  static readonly layer = Layer.effect(
+    Index,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+
+      /** The condition every read has: the circle is one the viewer may read. */
+      const visible = ({ spaces }: Visibility) => sql.in('c.space', ['', ...spaces])
+
+      const bool = (condition: Statement.Fragment) => sql`json(iif(${condition}, 'true', 'false'))`
+      const handle = (did: string) =>
+        sql`coalesce((SELECT handle FROM actor WHERE did = ${sql.literal(did)}), ${sql.literal(did)})`
+      const votes = (subject: string, viewer: Did | null) => sql`
+        'score', (
+          SELECT coalesce(sum(v.value), 0) FROM vote v
+          WHERE v.subject = ${sql.literal(subject)}.uri AND v.space = c.space
+        ),
+        'vote', (
+          SELECT iif(v.value > 0, 'up', 'down') FROM vote v
+          WHERE v.subject = ${sql.literal(subject)}.uri AND v.space = c.space AND v.voter = ${viewer}
+        )`
+      const joined = (viewer: Did | null) => sql`EXISTS (
+        SELECT 1 FROM subscription s
+        WHERE s.circle = c.id AND s.space = c.space AND s.did = ${viewer}
+      )`
+
+      const selectCircles = (visibility: Visibility, id?: string) =>
+        SqlSchema.findAll({
+          Request: Schema.Void,
+          Result: json(Circle),
+          execute: () => sql`
+            SELECT json_object(
+              'owner', ${handle('c.owner')}, 'key', c.key,
+              'name', c.name, 'description', c.description,
+              'isPrivate', ${bool(sql`c.space <> ''`)},
+              'members', (
+                SELECT count(*) FROM subscription s WHERE s.circle = c.id AND s.space = c.space
+              ),
+              'threads', (
+                SELECT count(*) FROM thread t WHERE t.circle = c.id AND t.space = c.space
+              ),
+              'isOwner', ${bool(sql`c.owner IS ${visibility.viewer}`)},
+              'isJoined', ${bool(joined(visibility.viewer))}
+            ) AS json
+            FROM circle c
+            WHERE ${sql.and([visible(visibility), ...(id === undefined ? [] : [sql`c.id = ${id}`])])}
+            ORDER BY c.name COLLATE NOCASE, c.id`,
+        })().pipe(
+          Effect.map((rows) => rows.map((row) => row.json)),
+          Effect.orDie,
+        )
+
+      const selectThreads = (
+        visibility: Visibility,
+        where: ReadonlyArray<Statement.Fragment>,
+        options: { sort: Sort; limit: number; offset: number; excerpt: boolean },
+      ) =>
+        SqlSchema.findAll({
+          Request: Schema.Void,
+          Result: json(Thread),
+          execute: () => sql`
+            SELECT json_object(
+              'uri', t.uri, 'rkey', t.rkey, 'title', t.title, 'createdAt', t.created_at,
+              'circle', json_object(
+                'owner', ${handle('c.owner')}, 'key', c.key, 'name', c.name,
+                'isPrivate', ${bool(sql`c.space <> ''`)}
+              ),
+              'author', json_object('did', t.author, 'name', ${handle('t.author')}),
+              'text', coalesce((
+                SELECT ${
+                  options.excerpt
+                    ? sql`substr(p.value ->> '$.textContent', 1, ${excerptLength})`
+                    : sql`p.value ->> '$.textContent'`
+                } FROM record p WHERE p.uri = t.opening
+              ), ''),
+              ${votes('t', visibility.viewer)},
+              'comments', (
+                SELECT count(*) FROM comment m WHERE m.thread = t.uri AND m.space = t.space
+              )
+            ) AS json
+            FROM thread t
+            JOIN circle c ON c.id = t.circle AND c.space = t.space
+            WHERE ${sql.and([visible(visibility), ...where])}
+            ORDER BY ${
+              options.sort === 'top'
+                ? sql`json ->> '$.score' DESC, t.created_at DESC`
+                : sql`t.created_at DESC`
+            }, t.uri
+            LIMIT ${options.limit} OFFSET ${options.offset}`,
+        })().pipe(
+          Effect.map((rows) => rows.map((row) => row.json)),
+          Effect.orDie,
+        )
+
+      /** The viewer's own records, in the place of this circle and nowhere else. */
+      const ownKeys = (visibility: Visibility, { space }: FoundCircle, where: Statement.Fragment) =>
+        SqlSchema.findAll({
+          Request: Schema.Void,
+          Result: Schema.Struct({ rkey: RecordKey }),
+          execute: () =>
+            sql`SELECT rkey FROM record
+              WHERE space = ${space} AND repo = ${visibility.viewer} AND ${where}`,
+        })().pipe(
+          Effect.map((rows) => rows.map(({ rkey }) => rkey)),
+          Effect.orDie,
+        )
+
+      return Index.of({
+        circles: Effect.fn('Index.circles')((visibility) => selectCircles(visibility)),
+        circle: Effect.fn('Index.circle')((visibility, id) =>
+          selectCircles(visibility, id).pipe(
+            Effect.map(([circle]) => Option.fromNullishOr(circle)),
+          ),
+        ),
+        threads: Effect.fn('Index.threads')(function* (visibility, { circle, page, scope, sort }) {
+          const threads = yield* selectThreads(
+            visibility,
+            [
+              ...(circle === undefined ? [] : [sql`c.id = ${circle.id}`]),
+              ...(scope === 'joined' ? [joined(visibility.viewer)] : []),
+            ],
+            // One more than a page, to know whether there is a next one.
+            { sort, limit: pageSize + 1, offset: (page - 1) * pageSize, excerpt: true },
+          )
+          return { threads: threads.slice(0, pageSize), hasMore: threads.length > pageSize }
+        }),
+        thread: Effect.fn('Index.thread')((visibility, circle, author, rkey) =>
+          selectThreads(
+            visibility,
+            [sql`c.id = ${circle.id}`, sql`t.author = ${author}`, sql`t.rkey = ${rkey}`],
+            { sort: 'new', limit: 1, offset: 0, excerpt: false },
+          ).pipe(Effect.map(([thread]) => Option.fromNullishOr(thread))),
+        ),
+        comments: Effect.fn('Index.comments')((visibility, thread) =>
+          SqlSchema.findAll({
+            Request: Schema.Void,
+            Result: json(Comment),
+            execute: () => sql`
+              SELECT json_object(
+                'uri', m.uri, 'parent', m.parent, 'text', m.text, 'createdAt', m.created_at,
+                'author', json_object('did', m.author, 'name', ${handle('m.author')}),
+                ${votes('m', visibility.viewer)}
+              ) AS json
+              FROM comment m
+              JOIN thread t ON t.uri = m.thread AND t.space = m.space
+              JOIN circle c ON c.id = t.circle AND c.space = t.space
+              WHERE ${visible(visibility)} AND t.uri = ${thread}
+              ORDER BY m.created_at, m.uri`,
+          })().pipe(
+            Effect.map((rows) => rows.map((row) => row.json)),
+            Effect.orDie,
+          ),
+        ),
+        canVoteOn: Effect.fn('Index.canVoteOn')((visibility, circle, subject) =>
+          sql`
+            SELECT 1 FROM thread t
+            JOIN circle c ON c.id = t.circle AND c.space = t.space
+            WHERE ${visible(visibility)} AND c.id = ${circle.id} AND (
+              t.uri = ${subject} OR EXISTS (
+                SELECT 1 FROM comment m
+                WHERE m.uri = ${subject} AND m.thread = t.uri AND m.space = t.space
+              )
+            )
+            LIMIT 1`.pipe(
+            Effect.map((rows) => rows.length > 0),
+            Effect.orDie,
+          ),
+        ),
+        ownVotes: (visibility, circle, subject) =>
+          ownKeys(
+            visibility,
+            circle,
+            sql`collection = 'garden.msg.recommend' AND subject = ${subject}`,
+          ),
+        ownSubscriptions: (visibility, circle) =>
+          ownKeys(
+            visibility,
+            circle,
+            sql`collection = 'garden.msg.subscription' AND thread IS NULL AND circle = ${circle.id}`,
+          ),
+      })
+    }),
+  )
+}
