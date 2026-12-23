@@ -4,27 +4,48 @@
 
 Public visitors can browse circles and threads. Signed-in users can create public or private circles, join or leave their feeds, start threads, reply and vote. Both apps sort thread lists by New or Top. Private circle owners control who has access. Leaving a feed and losing access are separate operations.
 
-[The first shared test](../tests/parity.test.mjs) checks the directory as a visitor, as a private circle's owner, then as a visitor again. Run it with `pnpm test:parity` while `pnpm dev` is running.
+Both apps run on one [local network](../packages/network/README.md) with one seed. The [parity test](../tests/parity.test.mjs) checks that the same person finds the same circles, comments and scores in both. The [interop test](../tests/interop.test.mjs) uses one circle through both. Neither needs `pnpm dev`.
 
-## Open choices
+One known difference is left out of the parity test until owner moderation is there: Effect ignores overrides, so it still shows the comment that the seed hides in Repair, Don't Replace.
 
-These describe the imported versions. Decide each one as it becomes relevant.
+## Agreed behavior
 
-| Scenario | Solid | Effect |
-| --- | --- | --- |
-| Browse beyond joined circles | Public threads | All visible threads including accessible private circles |
-| Read replies | New or Top at every level | By score, with collapsible branches |
-| Create a circle | Explicit visibility choice | Public selected initially |
-| Remove a member with a page open | Rechecks on navigation or return to the tab | Refreshes the open page every minute |
-| Apply existing owner overrides | Honors hide, lock, pin and rename | Ignores them |
-| Read timestamps | Relative | Calendar dates |
-| Enter a circle name | 80 characters | 60 characters |
-| Write a post or comment | 20,000 characters | 10,000 characters |
+These are decisions for both apps. Implementation is pending.
 
-Neither app has controls to create moderation overrides.
+1. **Feeds.** Home shows threads from joined circles. Public shows all public threads. A private circle you can access but haven't joined remains discoverable in the directory.
+2. **Comment sorting.** Offer New, Top and Old at every level of the conversation. Default to Top, with older comments first when scores tie.
+3. **Collapsible comments.** Start expanded. Let readers collapse individual branches or expand and collapse all. Show how many replies are hidden. Keep collapsed branches when sorting within the thread and reset them on a new visit.
+4. **Circle visibility.** Require an explicit choice between public and private. Explain public indexing and the limits of Space access controls, including server operators' access. Keep visibility fixed after creation.
+5. **Refresh and access revocation.** Refresh on navigation, when returning to a tab and every 60 seconds while the tab is visible. Pause polling in background tabs. Preserve scroll position, drafts and collapsed comments during ordinary refreshes. If a check denies access, immediately clear the affected private content from view. Keep checking access on every server request.
+6. **Owner moderation.** Only circle owners can hide and restore threads and comments, lock and unlock threads, and pin and unpin threads. Give owners these controls in both apps. Show readers when content has been moderated without exposing hidden text. Leave title overrides out of the shared feature set.
+7. **Timestamps.** Show “Just now” for the first minute, then relative minutes up to one hour, hours up to 24 hours and days up to seven days. From seven days onward, show the calendar date and include the year only for dates outside the current year. Use the viewer's locale and time zone. Show the exact date and time on hover, keyboard focus or tap. Update relative timestamps during periodic refreshes.
+8. **Circle names.** Allow up to 80 graphemes when creating a circle. Accept existing names that satisfy the [group lexicon](../packages/lexicons/definitions/garden/msg/group.json), up to 500 graphemes. Truncate names only where space is limited and always show the full name on the circle page.
+9. **Thread titles, posts and comments.** When writing, allow 200 graphemes for a thread title, 40,000 for an opening post and 10,000 for a comment or reply. Show the remaining count as each field approaches its limit. When reading, accept valid records up to the shared lexicon limits of 500 graphemes for [titles](../packages/lexicons/definitions/garden/msg/thread.json) and 100,000 for [opening posts, comments and replies](../packages/lexicons/definitions/garden/msg/post.json).
+10. **Private page titles and link previews.** Use generic, branded browser titles such as “Thread · Circles” and “Members · Circles” on private pages, even for signed-in members. Keep private circle names and thread titles out of URLs. Use generic metadata and link previews that reveal neither private content nor whether the resource exists. Keep public page titles descriptive.
+11. **Following and leaving.** Use Follow and Unfollow for Home feed subscriptions in both public and private circles. Explain that unfollowing preserves access. Reserve membership for private Space access. The goal is a separate Leave circle action for non-owner members, even when they already unfollowed. Ask for confirmation and explain what happens to their contributions and that only the owner can grant access again. Until the Space host supports voluntary departure, offer Follow and Unfollow only and explain that the owner can remove members.
 
-## An experiment to try later
+## Next experiment — real-time updates
 
-Run both indexes against one test network. Create a private circle in Solid and open it as a member in Effect. Reply in Effect, read the reply in Solid, then remove the member and observe both pages. Record what each app learns from the Space host, what its index retains and when its UI changes.
+Try this soon after establishing the 60-second polling baseline. Explore which changes each app can observe through atproto synchronization for public repositories and permissioned Spaces. Try server-sent events to tell the browser when to refresh, keeping polling as a fallback.
 
-Today each app starts its own network. Sharing the same JSON definitions is only the first step toward that experiment.
+In each app, open a thread as a member. From another session, add a reply, then revoke the member's access to the private circle. Compare how quickly the reply appears and private content disappears. Repeat with the event stream disconnected. Check that events reveal nothing about private circles to unauthorized viewers.
+
+## Experiment — voluntary departure from a private Space
+
+On a temporary local network with `@atproto/pds` 0.7.3, a member calling `com.atproto.memberspace.removeMembers` with their own DID received `NotAuthorized` and remained a member. The owner could remove the same DID. The [Effect access test](../apps/effect/tests/access.test.ts) verifies that a removed member’s contributions and votes disappear from the circle. Disappearance does not guarantee permanent deletion.
+
+Someone the owner adds again can open the circle at once, but what they wrote before stays gone from both apps until they write something new. Then all of it comes back. Their records were in their own repo the whole time, and the Space host only lists a repo again when it changes. So leaving isn't deleting, and the confirmation message has to say so.
+
+Revisit self-removal when the local PDS supports it. Test with a member who has posted, replied, voted and unfollowed. Verify access from a fresh session, what other members see, and whether the same records reappear when the owner adds the member again. Use the results to write the confirmation message.
+
+## Experiment — one network for both apps
+
+Done. Both indexes follow one PDS, and `pnpm dev` runs them that way.
+
+- **Conversations carry over.** Threads, replies and votes made in either app show up in the other, in public and private circles. Changing a vote in the other app replaces it instead of adding one.
+- **Removal works across apps.** An owner removed a member in Effect who had been let in through Solid. Solid refused the member's next request, and their thread was gone from both. Neither app has to be told, because both ask the Space host on every request.
+- **Invitations don't carry over.** Someone who was added but hasn't written anything can open the circle by its address in either app. The other app's directory doesn't list it yet, because only the owner's PDS knows the member list. Effect finds out when the owner next opens it, Solid when the owner next signs in. This matters for decision 1, which promises that such a circle is discoverable.
+- **Addresses differ.** Solid puts a `!` before a private circle's key and Effect doesn't, so a link to a private circle only works in the app it came from.
+- **Top-level comments are written differently.** Solid points them at the opening post, and Effect leaves `replyTo` out as the lexicon says. Both read both.
+
+Still open: how an app could learn about an invitation by itself, whether the two should agree on one address format, and what changes with more than one PDS.

@@ -1,0 +1,37 @@
+{
+  "name": "@circles/network",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./local-only": "./src/local-only.ts",
+    "./network": "./src/network.ts",
+    "./seed": "./src/seed.ts",
+    "./world": "./src/world.ts"
+  },
+  "scripts": {
+    "check": "vp check",
+    "test": "vp test run",
+    "lexicons": "lex build --clear --lexicons ../lexicons/definitions --out src/lexicons --import-ext .ts --index-file",
+    "prepare": "pnpm lexicons"
+  },
+  "dependencies": {
+    "@atproto/common-web": "0.5.23",
+    "@atproto/dev-env": "0.10.3",
+    "@atproto/lex": "0.8.5",
+    "@atproto/lex-password-session": "0.4.2",
+    "@atproto/lex-space": "0.2.0",
+    "@did-plc/server": "0.0.1"
+  },
+  "devDependencies": {
+    "@atproto-labs/did-resolver": "0.5.0",
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}

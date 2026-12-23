@@ -1,5 +1,5 @@
 import type { Html } from 'effect/ui/html'
-import { people } from '../../local/seed/world.ts'
+import { people } from '@circles/network/world'
 
 /**
  * Plain forms that the server answers with a redirect to the PDS. The password
@@ -25,7 +25,7 @@ export const SignInPage = <M>(h: Html.H<M>, options: { readonly hasFailed: boole
             h.p
               .attr('id', 'handle-hint')
               .class('text-sm text-muted')
-              .children('Your full name on this server, like mara.test'),
+              .children('Your full name on this server, like odessa.test'),
             h.input
               .attrs({
                 id: 'handle',

@@ -2,7 +2,7 @@ import { NodeServices } from '@effect/platform-node'
 import { assert, layer } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { devPassword } from '../local/seed/world.ts'
+import { devPassword } from '@circles/network/world'
 
 layer(NodeServices.layer, { excludeTestServices: true, timeout: '60 seconds' })('build', (it) => {
   it.effect('has no way to sign in without a password, whatever the environment says', () =>

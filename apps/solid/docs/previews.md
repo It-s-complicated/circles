@@ -6,7 +6,7 @@ Coolify builds Solid and [Effect](../../effect/docs/previews.md) from the same m
 - Its PDS: `https://pr-<number>-solid-circles-pds.homelab.einzelmensch.de`
 
 One container holds the production build, a PLC directory, a PDS and the index
-([`network/preview.ts`](../network/preview.ts)). It starts with the [seeded people](../README.md#seeded-people)
+([`preview.ts`](../../../packages/network/src/preview.ts)). It starts with the [seeded people](../../../packages/network/README.md#people)
 and also lets you create an account. The development account switcher isn't in it, because it is a production build.
 
 **A redeploy starts over.** Nothing is stored outside the container, so every push to the pull request brings back the
@@ -16,7 +16,7 @@ seed and removes accounts and posts made in the preview. A restart keeps them.
 label in [`compose.solid.yaml`](../../../compose.solid.yaml), and Coolify adds it to the routers it makes for both
 domains. Never expose a preview through a public tunnel.
 
-**Nothing is published to the real network.** `network/local-only.ts` makes the Node processes refuse connections to
+**Nothing is published to the real network.** [`local-only.ts`](../../../packages/network/src/local-only.ts) makes the Node processes refuse connections to
 other machines, and the PDS has no crawler to announce itself to. The app and the PDS know each other by their
 public addresses, and take the loopback port instead. This guards against our own mistakes, not against hostile
 code: Docker itself lets the container out, so don't deploy pull requests from people you don't trust.

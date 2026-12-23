@@ -44,6 +44,6 @@
       }
     ]
   },
-  "include": ["src", "local", "tests", "server.ts", "dist.d.ts", "vite.config.ts"],
+  "include": ["src", "tests", "server.ts", "dist.d.ts", "vite.config.ts"],
   "exclude": ["src/lexicons"]
 }

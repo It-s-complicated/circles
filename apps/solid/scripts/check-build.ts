@@ -2,9 +2,9 @@
 // that code must not exist outside development. See src/server/auth/dev.ts.
 import { glob, readFile } from 'node:fs/promises'
 
-import { SEED_PASSWORD, SEED_USERS } from '../network/seed-data.ts'
+import { devPassword, people } from '@circles/network/world'
 
-const markers = [SEED_PASSWORD, 'seed-data', 'signInAsSeedUser', `"${SEED_USERS[1]}"`]
+const markers = [devPassword, '@circles/network', 'signInAsSeedUser', `"${people[1].name}"`]
 let files = 0
 for await (const file of glob('dist/**/*.{js,css,html,json}')) {
   files += 1

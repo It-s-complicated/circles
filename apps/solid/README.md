@@ -14,25 +14,12 @@ pnpm install
 pnpm dev
 ```
 
-Then open <http://127.0.0.1:3100>. This starts a PLC directory, a PDS and the app on this machine, and
-seeds them the first time. See [development](docs/development.md).
+Then open <http://127.0.0.1:3100>. This starts the [local network](../../packages/network/README.md) and
+the app, and seeds it the first time. Run `pnpm dev` at the repository root for both apps. See
+[development](docs/development.md).
 
 See [preview configuration](docs/previews.md) for the monorepo Coolify deployment.
 
 ## Seeded people
 
-Sign in as `<name>.test` with the password `circles-dev`.
-
-| Person      | Private circles                                                                                                                    |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| **rngesus** | Yours. Owns Pocket Projects (public) and The Back Room (private). Member of Maple Street Supper Club, but not of The Velvet Kazoos |
-| odessa      | Owns Maple Street Supper Club                                                                                                      |
-| tobias      | Owns The Velvet Kazoos                                                                                                             |
-| milo        | Member of Maple Street Supper Club and The Velvet Kazoos                                                                           |
-| juno        | Member of Maple Street Supper Club and The Back Room                                                                               |
-| wren        | Member of Maple Street Supper Club                                                                                                 |
-| priya       | Member of The Velvet Kazoos and The Back Room                                                                                      |
-| hal         | Member of The Velvet Kazoos and The Back Room                                                                                      |
-| petra       | None: sign in as Petra to see what an outsider sees                                                                                |
-
-The seed never posts or votes as rngesus. Everyone else, and everything they say, is made up.
+Sign in as `rngesus.test` with the password `circles-dev`, or as [anyone else](../../packages/network/README.md#people).

@@ -74,4 +74,4 @@ The browser holds a random id in an `HttpOnly`, `SameSite=Lax` cookie. OAuth tok
 
 In development the sign-in page also lists the seeded users for one-click sign-in. That code is behind `import.meta.env.QUICK_SWITCH`, which `vite.config.ts` sets to false for every build whatever the environment says. So a build doesn't contain it, and `tests/build.test.ts` checks that.
 
-Vite's dev server serves files below the project root. `server.fs.allow` limits it to source files and packages, which keeps the index, the sessions and the PDS's keys in `.data` out of reach.
+Vite's dev server serves files below the project root. `server.fs.allow` limits it to source files and packages, which keeps the index, the sessions and the PDS's keys in the repository's `.data` out of reach.

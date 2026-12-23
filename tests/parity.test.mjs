@@ -1,51 +1,69 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { after, before, test } from 'node:test'
 
-// Run against both seeded development servers. The two apps use different
-// development sign-ins, but a visitor and an owner should see the same behavior.
-const apps = [
-  {
-    name: 'Solid',
-    origin: 'http://127.0.0.1:3100',
-    signIn: '/oauth/dev',
-    fields: { user: 'rngesus', returnTo: '/' },
-    publicCircle: 'Pocket Projects',
-    privateCircle: 'The Back Room',
-  },
-  {
-    name: 'Effect',
-    origin: 'http://127.0.0.1:3200',
-    signIn: '/dev/sign-in',
-    fields: { handle: 'rngesus.test' },
-    publicCircle: 'Tiny Tools',
-    privateCircle: 'Back Room',
-  },
-]
+import { circles } from '../packages/network/src/world.ts'
+import { decode, keyOf, places, scoresIn, startApps } from './support.mjs'
 
-for (const app of apps) {
-  test(`${app.name} shows a private circle to its owner and hides it from visitors`, async () => {
-    const directory = async (cookie = '') => {
-      const response = await fetch(app.origin + '/circles', {
-        headers: { cookie },
-        redirect: 'error',
-      })
-      assert.equal(response.status, 200)
-      const html = await response.text()
-      assert.ok(html.includes(app.publicCircle), 'Expected the seeded public circle')
-      return html
+// Both apps read the same records. What they show should be the same too,
+// except where docs/comparison.md says that a decision is still pending.
+
+let apps
+before(async () => {
+  apps = await startApps(0)
+})
+after(() => apps?.stop())
+
+const hidden = new Set()
+const collectHidden = (posts = []) => {
+  for (const post of posts) {
+    if (post.hidden) hidden.add(post.text)
+    collectHidden(post.replies)
+  }
+}
+for (const circle of circles) for (const thread of circle.threads) collectHidden(thread.replies)
+
+const canRead = (name, { owner, members }) => !members || owner === name || members.includes(name)
+const sorted = (names) => names.toSorted((a, b) => a.localeCompare(b))
+
+for (const name of [undefined, 'petra', 'rngesus', 'juno', 'tobias']) {
+  test(`${name ?? 'a visitor'} finds the same circles in both apps`, async () => {
+    const { solid, effect } = await apps.browser(name)
+    const expected = circles.filter((circle) => canRead(name, circle)).map((circle) => circle.name)
+    const listed = await effect.api('/circles')
+    assert.deepEqual(sorted(listed.body.map((circle) => circle.name)), sorted(expected))
+    for (const app of [solid, effect]) {
+      const { html, status } = await app.page('/circles')
+      assert.equal(status, 200)
+      const text = decode(html)
+      const shown = circles.filter((circle) => text.includes(circle.name))
+      assert.deepEqual(sorted(shown.map((circle) => circle.name)), sorted(expected))
     }
+  })
+}
 
-    assert.ok(!(await directory()).includes(app.privateCircle), 'Private circle visible to visitor')
-    const response = await fetch(app.origin + app.signIn, {
-      method: 'POST',
-      headers: { origin: app.origin, 'sec-fetch-site': 'same-origin' },
-      body: new URLSearchParams(app.fields),
-      redirect: 'manual',
-    })
-    assert.equal(response.status, 303)
-    const cookie = response.headers.getSetCookie().map((entry) => entry.split(';')[0]).join('; ')
-    assert.ok(cookie, 'Expected a session cookie')
-    assert.ok((await directory(cookie)).includes(app.privateCircle), 'Owner cannot see their circle')
-    assert.ok(!(await directory()).includes(app.privateCircle), 'Private circle cached across viewers')
+for (const name of [undefined, 'juno']) {
+  test(`${name ?? 'a visitor'} sees the same threads, comments and scores in both apps`, async () => {
+    const { solid, effect } = await apps.browser(name)
+    const { body: listed } = await effect.api('/circles')
+    for (const circle of listed) {
+      const at = places(circle)
+      const { threads } = (await effect.api(`${at.effect}/threads`)).body
+      const seeded = circles.find((other) => other.name === circle.name)
+      assert.equal(threads.length, seeded.threads.length)
+      const page = await solid.page(at.solid)
+      const scores = Object.fromEntries(threads.map((thread) => [thread.rkey, thread.score]))
+      assert.deepEqual(scoresIn(page.html), scores, circle.name)
+
+      for (const { author, rkey, title } of threads) {
+        const detail = (await effect.api(`${at.effect}/threads/${author.name}/${rkey}`)).body
+        const { html } = await solid.page(`${at.solid}/t/${author.name}/${rkey}`)
+        // Effect doesn't know overrides yet, so it still shows what an owner hid.
+        const comments = detail.comments.filter(({ text }) => !hidden.has(text))
+        const expected = Object.fromEntries(comments.map(({ uri, score }) => [keyOf(uri), score]))
+        assert.deepEqual(scoresIn(html), expected, title)
+        for (const { text } of comments) assert.ok(decode(html).includes(text), text)
+        for (const text of hidden) assert.ok(!decode(html).includes(text), text)
+      }
+    }
   })
 }

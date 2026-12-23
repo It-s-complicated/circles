@@ -4,9 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node network/dev.ts",
-    "dev:reset": "node network/dev.ts --reset",
-    "dev:seed": "node network/dev.ts --seed",
+    "dev": "node ../../packages/network/src/dev.ts solid",
     "build": "vp build && node scripts/check-build.ts",
     "check": "vp check",
     "start": "node dist/server/node.js",
@@ -39,9 +37,8 @@
     "valibot": "1.6.0"
   },
   "devDependencies": {
-    "@atproto/dev-env": "0.10.3",
     "@atproto/lex-password-session": "0.4.2",
-    "@did-plc/server": "0.0.1",
+    "@circles/network": "workspace:*",
     "@solidjs/diagnostics": "2.0.6",
     "@solidjs/testing-library": "1.0.0-rc.2",
     "@solidjs/vite-plugin": "3.0.1",

@@ -24,13 +24,13 @@ export class PlcFileDatabase extends MockDatabase {
         if (!line) continue
         const { did, operation }: { did: string; operation: Operation } = JSON.parse(line)
         // eslint-disable-next-line no-await-in-loop -- operations build on each other
-        await database.replay(did, operation)
+        await database.#replay(did, operation)
       }
     }
     return database
   }
 
-  private replay(did: string, operation: Operation): Promise<void> {
+  #replay(did: string, operation: Operation): Promise<void> {
     return super.validateAndAddOp(did, operation)
   }
 

@@ -2,14 +2,18 @@
   "name": "circles",
   "private": true,
   "scripts": {
-    "dev": "pnpm run dev:isolated",
-    "dev:isolated": "pnpm --filter './apps/*' --parallel run dev",
-    "dev:solid": "pnpm --filter circles-solid dev",
-    "dev:effect": "pnpm --filter circles-effect dev",
+    "dev": "node packages/network/src/dev.ts solid effect",
+    "dev:solid": "node packages/network/src/dev.ts solid",
+    "dev:effect": "node packages/network/src/dev.ts effect",
+    "dev:isolated": "node packages/network/src/dev.ts solid effect --isolated",
+    "dev:https": "dev-https --port 3100 --map 3200:13200 --map 3301:13301 -- pnpm dev",
+    "reset": "node packages/network/src/reset.ts",
     "check": "pnpm -r check && pnpm --filter circles-effect check:rules",
     "build": "pnpm -r build",
-    "test": "pnpm -r test",
+    "test": "pnpm -r test && pnpm test:shared",
+    "test:shared": "node --test tests/*.test.mjs",
     "test:parity": "node --test tests/parity.test.mjs",
+    "test:interop": "node --test tests/interop.test.mjs",
     "lexicons": "pnpm -r lexicons"
   },
   "devEngines": {

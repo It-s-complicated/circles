@@ -8,6 +8,7 @@
 **/*.log
 **/dist
 **/node_modules
+.data
 apps/solid/data
 apps/effect/.data
 **/playwright-report

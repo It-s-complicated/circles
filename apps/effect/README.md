@@ -15,46 +15,23 @@ pnpm install
 pnpm dev
 ```
 
-Open <http://127.0.0.1:3200>. The first start also creates the people and circles below. After installing, it works without internet and never contacts the real atproto network.
-
-| Port | What                                       |
-| ---- | ------------------------------------------ |
-| 3200 | The app                                    |
-| 3201 | The PDS, with its sign-in and sign-up page |
-| 3202 | The PLC directory                          |
+Open <http://127.0.0.1:3200>. This starts the [local network](../../packages/network/README.md) and the app, and seeds it the first time. After installing, it works without internet and never contacts the real atproto network. Run `pnpm dev` at the repository root for both apps.
 
 Use `127.0.0.1` for the app and `localhost` for the PDS. OAuth's rules for local apps ask for that, and the app redirects you if you get it wrong.
 
 ## Who you can be
 
-Everyone's password is `circles-dev`. In development, the sign-in page also has a button for each of them. It is left out of every build.
-
-| Account        |                                                                                              |
-| -------------- | -------------------------------------------------------------------------------------------- |
-| `rngesus.test` | **Yours.** Owns Tiny Tools (public) and Back Room (private), and is a member of Allotment 14 |
-| `mara.test`    | Owns Balcony Harvest and Allotment 14 (private), and is in Back Room                         |
-| `theo.test`    | Owns Slow Bikes, and is in Allotment 14 and Surprise for Imke                                |
-| `imke.test`    | Owns Night Sky Log, and must not find out about the surprise                                 |
-| `wren.test`    | Owns Crumb & Crust and Surprise for Imke (private)                                           |
-| `jonas.test`   | In Surprise for Imke and Back Room                                                           |
-| `priya.test`   | In Allotment 14                                                                              |
-| `otis.test`    | In no private circle                                                                         |
-| `lena.test`    | In no private circle, and joined only one public one                                         |
+Sign in as `rngesus.test` with the password `circles-dev`, or as [anyone else](../../packages/network/README.md#people). In development, the sign-in page also has a button for each of them. It is left out of every build.
 
 Or choose **Create account** on the sign-in page. It opens the PDS's own form and brings you back signed in. No invite code is needed and no mail is sent, so any made-up address will do.
 
-To see what privacy means here, open Back Room as `rngesus`, copy the address, and open it as `imke` or signed out.
+To see what privacy means here, open The Back Room as `rngesus`, copy the address, and open it as `petra` or signed out.
 
 ## Your data
 
-Everything is in `.data`. Accounts and posts you make survive restarts.
+Accounts and posts live on the network that both apps share, in `.data/shared` at the repository root. This app's index is `effect.db` in there. Delete it to have it rebuilt from the PDS. `pnpm reset` at the root deletes everything, including accounts you made.
 
-- `pnpm seed`, while `pnpm dev` runs, adds seeded circles that are missing. It never changes or removes anything, so circles you left and votes you took back stay that way.
-- `pnpm reset` deletes `.data`, including accounts you made. Stop `pnpm dev` first.
-
-## From another device
-
-`pnpm dev:https` runs the app at `https://<machine>.<tailnet>.ts.net:13200` and the PDS at port 13201, for devices in your tailnet only. It uses [dev-https](/root/.agents/skills/dev-https/SKILL.md) and has its own data in `.data/https`, because an account's address is fixed when it's made.
+For other devices in your tailnet, run `pnpm dev:https` at the root.
 
 ## Commands
 

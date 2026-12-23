@@ -267,15 +267,12 @@ importers:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
-      '@atproto/dev-env':
-        specifier: 0.10.3
-        version: 0.10.3(@opentelemetry/api@1.10.0)(debug@4.4.3)
       '@atproto/lex-password-session':
         specifier: 0.4.2
         version: 0.4.2
-      '@atproto/pds':
-        specifier: 0.7.3
-        version: 0.7.3
+      '@circles/network':
+        specifier: workspace:*
+        version: link:../../packages/network
       '@effect/tsgo':
         specifier: 0.79.0
         version: 0.79.0
@@ -370,15 +367,12 @@ importers:
         specifier: 1.6.0
         version: 1.6.0(typescript@7.1.2)
     devDependencies:
-      '@atproto/dev-env':
-        specifier: 0.10.3
-        version: 0.10.3(@opentelemetry/api@1.10.0)(debug@4.4.3)
       '@atproto/lex-password-session':
         specifier: 0.4.2
         version: 0.4.2
-      '@did-plc/server':
-        specifier: 0.0.1
-        version: 0.0.1(debug@4.4.3)
+      '@circles/network':
+        specifier: workspace:*
+        version: link:../../packages/network
       '@solidjs/diagnostics':
         specifier: 2.0.6
         version: 2.0.6(@solidjs/web@2.0.6(solid-js@2.0.6))(solid-js@2.0.6)(vitest@5.1.2)
@@ -409,6 +403,46 @@ importers:
       tailwindcss:
         specifier: 4.3.5
         version: 4.3.5
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+      vite:
+        specifier: 'catalog:'
+        version: '@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)'
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.11.1(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jiti@2.7.0)(jsdom@31.0.0(@noble/hashes@1.8.2))(typescript@7.1.2)(yaml@2.9.1)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(jsdom@31.0.0(@noble/hashes@1.8.2))
+
+  packages/network:
+    dependencies:
+      '@atproto/common-web':
+        specifier: 0.5.23
+        version: 0.5.23
+      '@atproto/dev-env':
+        specifier: 0.10.3
+        version: 0.10.3(@opentelemetry/api@1.10.0)(debug@4.4.3)
+      '@atproto/lex':
+        specifier: 0.8.5
+        version: 0.8.5
+      '@atproto/lex-password-session':
+        specifier: 0.4.2
+        version: 0.4.2
+      '@atproto/lex-space':
+        specifier: 0.2.0
+        version: 0.2.0
+      '@did-plc/server':
+        specifier: 0.0.1
+        version: 0.0.1(debug@4.4.3)
+    devDependencies:
+      '@atproto-labs/did-resolver':
+        specifier: 0.5.0
+        version: 0.5.0
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
       typescript:
         specifier: 7.1.2
         version: 7.1.2
@@ -5605,7 +5639,7 @@ snapshots:
     dependencies:
       '@atproto/common': 0.1.0
       '@atproto/crypto': 0.1.0
-      '@did-plc/lib': 0.0.1(debug@4.4.3)
+      '@did-plc/lib': 1.0.0
       axios: 1.22.0(debug@4.4.3)
       cors: 2.8.6
       express: 4.22.3

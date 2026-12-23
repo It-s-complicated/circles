@@ -6,8 +6,8 @@ writes circles: **private circles must never leak**, not even that they exist.
 
 ## Commands from this app directory
 
-- `pnpm dev` – everything on this machine: PLC, PDS, seed, app ([how](docs/development.md))
-- `pnpm dev:reset` – the same, starting over from the seed
+- `pnpm dev` – the shared local network and this app ([how](docs/development.md)). `pnpm reset` at the
+  root starts over from the seed
 - `pnpm check` – format, lint (type-aware) and type check; `pnpm exec vp check --fix` fixes
 - `pnpm test` – all tests
 - `pnpm build` – production build into `dist/`
