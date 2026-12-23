@@ -17,7 +17,7 @@ pnpm dev
 Then open <http://127.0.0.1:3100>. This starts a PLC directory, a PDS and the app on this machine, and
 seeds them the first time. See [development](docs/development.md).
 
-See [preview configuration](docs/previews.md) for the original Coolify deployment.
+See [preview configuration](docs/previews.md) for the monorepo Coolify deployment.
 
 ## Seeded people
 

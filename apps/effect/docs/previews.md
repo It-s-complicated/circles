@@ -1,11 +1,11 @@
 # Pull request previews
 
-In the original standalone repository, every pull request against `main` gets its own copy of everything on Coolify: the production build, a PDS with Spaces and a PLC directory in one container, seeded when it starts. It is what `pnpm preview` runs.
+Each monorepo pull request against `main` gets an Effect preview alongside the [Solid preview](../../solid/docs/previews.md). The Effect container runs the production build, a PDS with Spaces and a PLC directory and seeds the PDS when it starts. It is what `pnpm preview` runs.
 
 | What    | Address                                                          |
 | ------- | ---------------------------------------------------------------- |
-| The app | `https://pr-<number>-circles-effect.homelab.einzelmensch.de`     |
-| The PDS | `https://pr-<number>-circles-effect-pds.homelab.einzelmensch.de` |
+| The app | `https://pr-<number>-effect-circles.homelab.einzelmensch.de`     |
+| The PDS | `https://pr-<number>-effect-circles-pds.homelab.einzelmensch.de` |
 
 After a deployment it takes about half a minute until everything is seeded. Until then Coolify shows "Site not available".
 
@@ -23,10 +23,8 @@ The allow list also refuses the container itself. The app and its PDS have to re
 
 ## Coolify
 
-The settings below describe the original deployment. For this monorepo, use the repository root and `/apps/effect/docker-compose.yaml`. Configure a separate preview application before switching repositories.
-
-Project **circles-effect**, application **circles-effect**. Everything that matters is in `Dockerfile` and `docker-compose.yaml`. What Coolify itself holds:
+In the `circles` project, `circles-effect-pr` uses the GitHub app for `It-s-complicated/circles`. Use the repository root as the base directory and `/apps/effect/docker-compose.yaml` as the Compose file.
 
 - Build pack Docker Compose, base branch `main`, previews on, automatic deployment of `main` off. Nothing runs outside of previews.
-- Domains of the service `circles`: the app on port 3200, then the PDS on port 3201. The order matters, as the container gets both in one variable.
+- For the service `circles`, set `https://effect-circles.homelab.einzelmensch.de:3200` first, then `https://effect-circles-pds.homelab.einzelmensch.de:3201`. The order matters, as the container gets both in one variable.
 - Preview URL template `pr-{{pr_id}}-{{domain}}`. The names have one label below `homelab.einzelmensch.de`, which is what its wildcard certificate covers.

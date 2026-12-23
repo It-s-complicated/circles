@@ -1,9 +1,9 @@
 # Previews
 
-The original standalone repository uses these Coolify settings. The monorepo has its own Compose path and needs a separate deployment configuration.
+Coolify builds Solid and [Effect](../../effect/docs/previews.md) from the same monorepo pull request. Use the pull request number in both addresses.
 
-- App: `https://pr-<number>-circles-solid.homelab.einzelmensch.de`
-- Its PDS: `https://pr-<number>-pds-circles-solid.homelab.einzelmensch.de`
+- App: `https://pr-<number>-solid-circles.homelab.einzelmensch.de`
+- Its PDS: `https://pr-<number>-solid-circles-pds.homelab.einzelmensch.de`
 
 One container holds the production build, a PLC directory, a PDS and the index
 ([`network/preview.ts`](../network/preview.ts)). It starts with the [seeded people](../README.md#seeded-people)
@@ -23,12 +23,12 @@ code: Docker itself lets the container out, so don't deploy pull requests from p
 
 ## How Coolify is set up
 
-Project `circles-solid`, one application from the GitHub app, build pack Docker Compose:
+In the `circles` project, `circles-solid-pr` uses the GitHub app for `It-s-complicated/circles`, branch `main`, and the Docker Compose build pack with the repository root as the base directory.
 
 | Setting              | Value                                                                                                                                   |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | Compose file         | `/apps/solid/compose.preview.yaml`                                                                                                      |
-| Domains of `circles` | `https://circles-solid.homelab.einzelmensch.de:3100`, then `https://pds-circles-solid.homelab.einzelmensch.de:3101` (the order matters) |
+| Domains of `circles` | `https://solid-circles.homelab.einzelmensch.de:3100`, then `https://solid-circles-pds.homelab.einzelmensch.de:3101` (the order matters) |
 | Preview URL template | `pr-{{pr_id}}-{{domain}}`: one label, which is all the wildcard certificate covers                                                      |
 | Preview deployments  | On                                                                                                                                      |
 | Automatic deployment | Off: `main` itself isn't deployed                                                                                                       |
