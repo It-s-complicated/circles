@@ -5,7 +5,8 @@ import { Title } from '@solidjs/meta'
 import { Field, FormMessage, PageTitle } from '@/components/Form.tsx'
 
 const ERRORS: Record<string, string> = {
-  start: "That account's server could not be found. Check the handle, for example wren.test.",
+  'sign-in': "That account's server could not be found. Check the handle, for example wren.test.",
+  'sign-up': "This app's server can't create accounts right now. Please try again later.",
   callback: 'The sign-in was cancelled or took too long. Please try again.',
 }
 
