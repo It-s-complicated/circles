@@ -55,7 +55,7 @@ const main = Effect.gen(function* () {
       PLC_URL: plcUrl,
       DATABASE_FILE: path.join(dataDirectory, 'index.db'),
       [shortcutsVariable]: yield* encodeJson(shortcuts),
-      NODE_OPTIONS: `--import=${path.resolve('local/shortcuts.ts')}`,
+      NODE_OPTIONS: `--import=${import.meta.resolve('./shortcuts.ts')}`,
     },
     extendEnv: true,
     stdin: 'inherit',

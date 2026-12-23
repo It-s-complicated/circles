@@ -24,7 +24,9 @@ export const stayLocal = (shortcuts: Shortcuts) => {
     )
     const target = shortcuts[origin]
     if (target !== undefined) {
-      return fetch(new Request(`${target}${pathname}${search}`, new Request(input, init)))
+      const request = new Request(`${target}${pathname}${search}`, new Request(input, init))
+      // Neither server redirects these, and a redirect would skip the check below.
+      return fetch(request, { redirect: 'error' })
     }
     if (loopback.has(hostname)) return fetch(input, init)
     throw new TypeError(`${origin} is not part of the local network`)
