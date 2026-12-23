@@ -49,8 +49,10 @@ const AppNoDeps = Html.component({
   subscriptions: ({ model }) => [
     Router.subscription(AppRoute, model.route, (route) => AppMessage.ChangedRoute({ route })),
   ],
-  head: () => [
+  head: ({ model: { route } }) => [
     Head.titleTemplate((title) => `${title} · Circles`),
+    // Pages with a name of their own replace this.
+    Head.title(route._tag === 'NotFound' ? 'Nothing here' : 'Sign in'),
     HtmlHead.lang('en'),
     HtmlHead.meta({ name: 'robots', content: 'noindex' }),
   ],

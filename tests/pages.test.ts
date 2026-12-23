@@ -1,0 +1,106 @@
+import { assert, layer } from '@effect/vitest'
+import { Effect, Schema } from 'effect'
+import { type Person, TestApp } from './support/TestApp.ts'
+
+const secret = 'Midnight swim'
+
+const makeWorld = Effect.fnUntraced(function* () {
+  const app = yield* TestApp
+  const [owner, member, removed, outsider] = yield* Effect.all(
+    [
+      app.person('page-owner'),
+      app.person('page-member'),
+      app.person('page-removed'),
+      app.person('page-outsider'),
+    ],
+    { concurrency: 4 },
+  )
+  const { key } = yield* app
+    .request(owner, 'POST', '/api/circles', { name: secret, description: '', isPrivate: true })
+    .pipe(
+      Effect.flatMap(({ body }) =>
+        Schema.decodeEffect(Schema.fromJsonString(Schema.Struct({ key: Schema.String })))(body),
+      ),
+    )
+  const circle = `${owner.name}/${key}`
+  for (const { name } of [member, removed]) {
+    yield* app.request(owner, 'PUT', `/api/circles/${circle}/members/${name}`)
+  }
+  const { body } = yield* app.request(owner, 'POST', `/api/circles/${circle}/threads`, {
+    title: `${secret} on Friday`,
+    text: `${secret} means a towel`,
+  })
+  const { rkey } = yield* Schema.decodeEffect(
+    Schema.fromJsonString(Schema.Struct({ rkey: Schema.String })),
+  )(body)
+  for (const person of [member, removed]) {
+    yield* app.request(person, 'PUT', `/api/circles/${circle}/subscription`)
+  }
+  return {
+    app,
+    owner,
+    member,
+    removed,
+    outsider,
+    circle,
+    thread: `${circle}/t/${owner.name}/${rkey}`,
+  }
+})
+
+/** Without what differs between any two renders: the nonce and when queries were answered. */
+const stable = (html: string) => html.replaceAll(/nonce="[^"]*"/g, '').replaceAll(/,\d{13}\]/g, ']')
+
+layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('pages', (it) => {
+  it.effect('a rendered page holds what its viewer may read, also when many load at once', () =>
+    Effect.gen(function* () {
+      const { app, circle, member, outsider, owner, removed, thread } = yield* makeWorld()
+      yield* app.request(owner, 'DELETE', `/api/circles/${circle}/members/${removed.name}`)
+
+      const shared = ['/', '/all', '/all?sort=top', '/circles']
+      const own = [`/c/${circle}`, `/c/${circle}?sort=top`, `/c/${thread}`]
+      const viewers: ReadonlyArray<Person | null> = [owner, outsider, member, null, removed]
+      yield* Effect.forEach(
+        [...shared, ...own, `/c/${circle}/members`, `/c/${circle}/new`].flatMap((path) =>
+          viewers.map((viewer) => ({ path, viewer })),
+        ),
+        Effect.fnUntraced(function* ({ path, viewer }) {
+          const label = `${viewer?.name ?? 'signed out'} ${path}`
+          const page = yield* app.request(viewer, 'GET', path)
+          assert.strictEqual(page.headers['cache-control'], 'private, no-store', label)
+          if (viewer === owner || viewer === member) {
+            assert.strictEqual(page.status, 200, label)
+            // Every page lists the viewer's circles in the menu.
+            assert.include(page.body, secret, label)
+          } else {
+            assert.notInclude(page.body, secret, label)
+            if (own.includes(path)) assert.strictEqual(page.status, 404, label)
+            if (shared.includes(path)) assert.notInclude(page.body, circle, label)
+          }
+        }),
+        { concurrency: 'unbounded', discard: true },
+      )
+    }),
+  )
+
+  it.effect('a private circle and one that never existed give the same page', () =>
+    Effect.gen(function* () {
+      const app = yield* TestApp
+      const [owner, outsider] = yield* Effect.all(
+        [app.signIn('page-owner'), app.signIn('page-outsider')],
+        { concurrency: 2 },
+      )
+      const { key } = yield* app.findCircle(owner, secret)
+      const invented = '3zzzzzzzzzz22'
+      for (const viewer of [outsider, null]) {
+        for (const page of ['', '/new', '/members', `/t/${owner.name}/${invented}`]) {
+          const load = (circle: string) =>
+            app.request(viewer, 'GET', `/c/${owner.name}/${circle}${page}`)
+          const hidden = yield* load(key)
+          const missing = yield* load(invented)
+          assert.strictEqual(hidden.status, missing.status)
+          assert.strictEqual(stable(hidden.body).replaceAll(key, invented), stable(missing.body))
+        }
+      }
+    }),
+  )
+})

@@ -70,4 +70,4 @@ Threads and comments can be voted on. The vote goes on the `garden.msg.thread` f
 
 The browser holds a random id in an `HttpOnly`, `SameSite=Lax` cookie. OAuth tokens stay on the server. Requests that change something must come from the app's own origin.
 
-In development the sign-in page also lists the seeded users for one-click sign-in. That code is behind `import.meta.env.DEV`, so a production build doesn't contain it, and `tests/build.test.ts` checks that.
+In development the sign-in page also lists the seeded users for one-click sign-in. That code is behind `import.meta.env.QUICK_SWITCH`, which `vite.config.ts` sets to false for every build whatever the environment says. So a build doesn't contain it, and `tests/build.test.ts` checks that.

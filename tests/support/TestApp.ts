@@ -29,6 +29,7 @@ import * as Database from '#server/Database'
 import { SecurityHeaders } from '#server/Security'
 import * as Services from '#server/Services'
 import { Identities } from '#server/Identities'
+import { Pages } from '#server/Pages'
 import { Sessions } from '#server/Sessions'
 import { Settings } from '#server/Settings'
 import { LocalNetwork } from '../../local/LocalNetwork.ts'
@@ -148,12 +149,24 @@ export class TestApp extends Context.Service<
       const http = yield* HttpClient.HttpClient
       const context =
         yield* Effect.context<
-          Layer.Services<typeof ApiRoutes> extends infer R
+          Layer.Services<typeof ApiRoutes | typeof Pages> extends infer R
             ? Exclude<R, HttpRouter.HttpRouter>
             : never
         >()
       const { dispose, handler } = HttpRouter.toWebHandler(
-        Layer.merge(ApiRoutes, SecurityHeaders).pipe(Layer.provide(Layer.succeedContext(context))),
+        Layer.mergeAll(ApiRoutes, Pages, SecurityHeaders).pipe(
+          // Pages read the API over HTTP. Here those requests stay in the process.
+          Layer.provide(
+            FetchHttpClient.layer.pipe(
+              Layer.provide(
+                Layer.succeed(FetchHttpClient.Fetch, (input, init): Promise<Response> =>
+                  handler(new Request(input, init)),
+                ),
+              ),
+            ),
+          ),
+          Layer.provide(Layer.succeedContext(context)),
+        ),
         { disableLogger: true },
       )
       yield* Effect.addFinalizer(() => Effect.promise(() => dispose()))
@@ -179,6 +192,7 @@ export class TestApp extends Context.Service<
               new Request(`${publicUrl}${path}`, {
                 method,
                 headers: {
+                  host: new URL(publicUrl).host,
                   origin,
                   ...(as && { cookie: as.cookie }),
                   ...(body !== undefined && { 'content-type': 'application/json' }),

@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "node local/main.ts",
-    "build": "vp build",
+    "build": "NODE_ENV=production vp build",
     "start": "NODE_ENV=production node server.ts",
     "preview": "node local/main.ts --built",
     "check": "effect-tsgo vp check",

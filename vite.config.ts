@@ -12,6 +12,14 @@ export default defineConfig({
   },
   build: { outDir: 'dist/client' },
   plugins: [
+    {
+      name: 'quick-switch',
+      // Follows the command, not `NODE_ENV` or a mode, so no setting can bring
+      // the password-free sign-in into a build.
+      config: (_config, { command }) => ({
+        define: { 'import.meta.env.QUICK_SWITCH': command === 'serve' },
+      }),
+    },
     effectUi({ entry: '/src/entry.server.ts', serverOutDir: 'dist/server' }),
     tailwindcss(),
   ],

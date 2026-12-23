@@ -1,9 +1,6 @@
 import type { Html } from 'effect/ui/html'
 import { people } from '../../local/seed/world.ts'
 
-/** A production build replaces the condition with false and drops the list. */
-const devPeople = import.meta.env.DEV ? people.map(({ name }) => name) : []
-
 /**
  * Plain forms that the server answers with a redirect to the PDS. The password
  * is only ever typed there.
@@ -51,17 +48,20 @@ export const SignInPage = <M>(h: Html.H<M>, options: { readonly hasFailed: boole
         h.h2.class('text-xl font-bold').children('New here?'),
         h.p
           .class('text-muted')
-          .children('Pick a name and a password on the next page. That is all it takes.'),
+          .children(
+            'The next page asks for a name, an email address and a password. No mail is ever sent, so the address can be made up.',
+          ),
         h.form
           .attrs({ method: 'post', action: '/oauth/sign-up' })
           .children(h.button.attr('type', 'submit').class('button').children('Create account')),
       ),
-    devPeople.length > 0 &&
+    // A build replaces this with false and drops the section and the names.
+    import.meta.env.QUICK_SWITCH &&
       h.section.class('grid gap-3 border-t border-line pt-8').children(
         h.h2.class('text-xl font-bold').children('Development'),
         h.p.class('text-muted').children('Switch to a seeded person without a password.'),
         h.div.class('flex flex-wrap gap-2').children(
-          devPeople.map((name) =>
+          people.map(({ name }) =>
             h.form
               .key(name)
               .attrs({ method: 'post', action: '/dev/sign-in' })
