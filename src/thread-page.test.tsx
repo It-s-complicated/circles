@@ -1,0 +1,220 @@
+import { fireEvent, screen, within } from '@solidjs/testing-library'
+import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+
+import type { ThreadView, Viewer } from './data/api.ts'
+import type * as Api from './data/api.ts'
+
+const api = vi.hoisted(() => ({
+  viewer: null as Viewer | null,
+  view: null as ThreadView | null,
+  submitVote: vi.fn<typeof Api.submitVote>(),
+  submitComment: vi.fn<typeof Api.submitComment>(),
+  loadViewer: vi.fn<typeof Api.loadViewer>(),
+}))
+
+vi.mock('./data/api.ts', async (load) => ({
+  ...(await load<typeof Api>()),
+  loadViewer: api.loadViewer,
+  loadThread: async () => api.view,
+  submitVote: api.submitVote,
+  submitComment: api.submitComment,
+}))
+
+const milo = { did: 'did:plc:milo', handle: 'milo.test' } as const
+const wren = { did: 'did:plc:wren', handle: 'wren.test' } as const
+const circle = { owner: milo, key: 'circle', name: 'Slow Trains', description: '', private: false }
+
+function makeView(): ThreadView {
+  return {
+    circle: { circle, members: 2, isOwner: false, hasJoined: true },
+    thread: {
+      uri: 'at://did:plc:milo/garden.msg.thread/thread',
+      key: 'thread',
+      title: 'Best station bakery?',
+      excerpt: '',
+      author: milo,
+      circle,
+      publishedAt: '2026-12-01T10:00:00.000Z',
+      score: 4,
+      vote: 0,
+      commentCount: 1,
+      pinned: false,
+      locked: false,
+    },
+    opening: { uri: 'at://did:plc:milo/garden.msg.post/opening', text: 'I need to know.' },
+    comments: [
+      {
+        uri: 'at://did:plc:wren/garden.msg.post/comment',
+        key: 'comment',
+        status: 'shown',
+        content: {
+          author: wren,
+          text: 'The one with the blue awning.',
+          createdAt: '2026-12-01T11:00:00.000Z',
+          score: 1,
+          vote: 0,
+        },
+        replyingTo: null,
+        replies: [],
+      },
+    ],
+  }
+}
+
+let dispose: (() => void) | undefined
+
+async function openThread() {
+  window.history.replaceState(null, '', '/c/milo.test/circle/t/milo.test/thread')
+  // The router and its cache live as long as their modules. `render` has to come
+  // from the same copy of Solid as the app.
+  vi.resetModules()
+  const [{ render }, { default: App }] = await Promise.all([
+    import('@solidjs/web'),
+    import('./App.tsx'),
+  ])
+  dispose = render(() => <App />, document.body)
+  return within(await screen.findByRole('main'))
+}
+
+beforeEach(() => {
+  api.viewer = { person: wren, circles: [circle] }
+  api.view = makeView()
+  api.loadViewer.mockReset().mockImplementation(async () => api.viewer)
+  api.submitVote.mockReset().mockResolvedValue()
+  api.submitComment.mockReset().mockResolvedValue()
+})
+afterEach(() => dispose?.())
+
+it('shows a vote right away, and takes it back if it could not be saved', async () => {
+  let fail!: (reason: Error) => void
+  api.submitVote.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)))
+  const main = await openThread()
+  const [up] = await main.findAllByRole('button', { name: 'Vote up' })
+  const [score] = main.getAllByLabelText('Score')
+
+  fireEvent.click(up!)
+  await vi.waitFor(() => expect(score).toHaveTextContent('5'))
+  expect(up).toHaveAttribute('aria-pressed', 'true')
+
+  fail(new Error('offline'))
+  await vi.waitFor(() => expect(score).toHaveTextContent('4'))
+  expect(main.getByRole('alert')).toHaveTextContent("Your vote wasn't saved")
+})
+
+it('says what is wrong with a comment, and keeps the text', async () => {
+  // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- what the server function answers
+  api.submitComment.mockImplementation(() => Promise.reject({ text: 'Write something first' }))
+  const main = await openThread()
+  const field = await main.findByLabelText('Your comment')
+  fireEvent.input(field, { target: { value: ' ' } })
+  fireEvent.click(main.getByRole('button', { name: 'Post' }))
+  expect(await main.findByRole('alert')).toHaveTextContent('Write something first')
+  expect(field).toHaveValue(' ')
+  expect(field).toHaveAccessibleDescription('Write something first')
+})
+
+it('answers a comment from a form that opens focused and closes when it is done', async () => {
+  const main = await openThread()
+  fireEvent.click(await main.findByRole('button', { name: /Reply/ }))
+  const field = await main.findByLabelText('Reply to @wren.test')
+  await vi.waitFor(() => expect(field).toHaveFocus())
+  fireEvent.input(field, { target: { value: 'Agreed' } })
+  fireEvent.submit(field.closest('form')!)
+  await vi.waitFor(() => expect(field).not.toBeInTheDocument())
+  const [address, replyTo, form] = api.submitComment.mock.calls[0]!
+  expect(address).toMatchObject({ owner: 'milo.test', thread: 'thread' })
+  expect(replyTo).toBe('at://did:plc:wren/garden.msg.post/comment')
+  expect(form.get('text')).toBe('Agreed')
+})
+
+it('sends a comment once, and keeps what was typed since', async () => {
+  let finish!: () => void
+  api.submitComment.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+  const main = await openThread()
+  const field = await main.findByLabelText('Your comment')
+  fireEvent.input(field, { target: { value: 'First' } })
+  fireEvent.submit(field.closest('form')!)
+  await vi.waitFor(() => expect(field.closest('form')).toHaveAttribute('aria-busy', 'true'))
+  fireEvent.submit(field.closest('form')!)
+  fireEvent.input(field, { target: { value: 'First, and second' } })
+  finish()
+  await vi.waitFor(() => expect(field.closest('form')).not.toHaveAttribute('aria-busy', 'true'))
+  expect(api.submitComment).toHaveBeenCalledOnce()
+  expect(field).toHaveValue('First, and second')
+})
+
+it('never carries a draft over to another circle', async () => {
+  const main = await openThread()
+  const field = await main.findByLabelText('Your comment')
+  fireEvent.input(field, { target: { value: 'Between us' } })
+
+  // Going back several pages at once can lead straight to the same kind of page.
+  window.history.replaceState(null, '', '/c/milo.test/elsewhere/t/milo.test/thread')
+  window.dispatchEvent(new PopStateEvent('popstate'))
+  await vi.waitFor(() => expect(main.getByLabelText('Your comment')).toHaveValue(''))
+  fireEvent.submit(main.getByLabelText('Your comment').closest('form')!)
+  await vi.waitFor(() => expect(api.submitComment).toHaveBeenCalled())
+  const [address, , form] = api.submitComment.mock.calls[0]!
+  expect(address.key).toBe('elsewhere')
+  expect(form.get('text')).toBe('')
+})
+
+it('ignores how a comment on another page turned out', async () => {
+  let fail!: (reason: unknown) => void
+  api.submitComment.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)))
+  const main = await openThread()
+  const field = await main.findByLabelText('Your comment')
+  fireEvent.input(field, { target: { value: 'Same words' } })
+  fireEvent.submit(field.closest('form')!)
+  await vi.waitFor(() => expect(api.submitComment).toHaveBeenCalled())
+
+  window.history.replaceState(null, '', '/c/milo.test/elsewhere/t/milo.test/thread')
+  window.dispatchEvent(new PopStateEvent('popstate'))
+  await vi.waitFor(() => expect(main.getByLabelText('Your comment')).toHaveValue(''))
+  fail({ text: 'Too long' })
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(main.queryByRole('alert')).toBeNull()
+})
+
+it('shows that a thread was locked while someone was replying', async () => {
+  const main = await openThread()
+  fireEvent.click(await main.findByRole('button', { name: /Reply/ }))
+  api.submitComment.mockImplementation(() => {
+    api.view = makeView()
+    api.view.thread.locked = true
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- what the server function answers
+    return Promise.reject({ form: 'This thread is locked' })
+  })
+  const field = await main.findByLabelText('Reply to @wren.test')
+  fireEvent.input(field, { target: { value: 'Too late' } })
+  fireEvent.submit(field.closest('form')!)
+  expect(await main.findByText(/You can read it, but not reply/)).toBeVisible()
+  expect(main.queryByRole('textbox')).toBeNull()
+})
+
+it('drops a private circle everywhere once a page in it is refused', async () => {
+  const main = await openThread()
+  const menu = document.querySelector<HTMLElement>('#menu')!
+  expect(await within(menu).findByText('Slow Trains')).toBeInTheDocument()
+  await main.findByText('I need to know.')
+
+  api.view = null
+  api.viewer = { person: wren, circles: [] }
+  fireEvent.click(main.getByRole('link', { name: 'Top' }))
+  expect(await main.findByRole('heading', { name: 'Nothing here for you' })).toBeVisible()
+  expect(within(menu).queryByText('Slow Trains')).toBeNull()
+})
+
+it('offers no way to answer in a locked thread', async () => {
+  api.view!.thread.locked = true
+  const main = await openThread()
+  expect(await main.findByText(/This thread is locked/)).toBeVisible()
+  expect(main.queryByRole('button', { name: /Reply/ })).toBeNull()
+  expect(main.queryByRole('textbox')).toBeNull()
+})
+
+it('shows the not-found page when the thread is not there for the viewer', async () => {
+  api.view = null
+  const main = await openThread()
+  expect(await main.findByRole('heading', { name: 'Nothing here for you' })).toBeVisible()
+})

@@ -8,7 +8,7 @@ export const getViewer = query(api.loadViewer, 'viewer')
 export const getFeed = query(api.loadFeed, 'feed')
 export const getCircles = query(api.loadCircles, 'circles')
 export const getCircle = query(api.loadCircle, 'circle')
-export const getCircleThreads = query(api.loadCircleThreads, 'circle-threads')
+export const getCirclePage = query(api.loadCirclePage, 'circle-page')
 export const getThread = query(api.loadThread, 'thread')
 export const getMembers = query(api.loadMembers, 'members')
 
@@ -18,3 +18,13 @@ export const createComment = formAction(api.submitComment)
 export const joinCircle = formAction(api.submitJoin)
 export const addMember = formAction(api.submitMember)
 export const removeMember = formAction(api.submitMemberRemoval)
+
+/** Every form's action. */
+export const actions = [
+  createCircle,
+  createThread,
+  createComment,
+  joinCircle,
+  addMember,
+  removeMember,
+]

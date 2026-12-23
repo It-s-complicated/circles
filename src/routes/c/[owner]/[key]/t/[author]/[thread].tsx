@@ -1,0 +1,114 @@
+import { createMemo, Show } from 'solid-js'
+import type { RouteProps } from '@solidjs/router'
+import { useLocation } from '@solidjs/router'
+import { defineFileRoute } from '@solidjs/router/fs'
+import { Title } from '@solidjs/meta'
+
+import { BackToCircle } from '@/components/CirclePage.tsx'
+import { CommentForm, Comments } from '@/components/Comments.tsx'
+import { PerAddress } from '@/components/Form.tsx'
+import { NotFound } from '@/components/Notice.tsx'
+import { PersonName } from '@/components/Person.tsx'
+import { countOf, SortLinks, ThreadFlags } from '@/components/Threads.tsx'
+import { TimeAgo } from '@/components/TimeAgo.tsx'
+import { Votes } from '@/components/Votes.tsx'
+import { signInPath } from '@/data/address.ts'
+import type { ThreadAddress } from '@/data/address.ts'
+import type { ThreadView } from '@/data/circles.ts'
+import { getThread, getViewer } from '@/data/circles.ts'
+
+export const route = defineFileRoute('/c/:owner/:key/t/:author/:thread', {})
+
+export default function ThreadPage(props: RouteProps<typeof route>) {
+  const location = useLocation()
+  const address = createMemo(() => ({
+    owner: props.params.owner,
+    key: props.params.key,
+    author: props.params.author,
+    thread: props.params.thread,
+  }))
+  const view = createMemo(() => getThread(address(), String(location.query['sort'] ?? '')))
+  return (
+    <Show when={view()} fallback={<NotFound />}>
+      {(found) => (
+        <>
+          <Title>
+            {found().thread.title} · {found().circle.circle.name}
+          </Title>
+          <BackToCircle circle={found().circle.circle} />
+          <OpeningPost view={found()} address={address()} />
+          <Discussion view={found()} address={address()} />
+        </>
+      )}
+    </Show>
+  )
+}
+
+function OpeningPost(props: { view: ThreadView; address: ThreadAddress }) {
+  return (
+    <article class="card p-5 sm:p-6">
+      <h1 class="text-2xl leading-tight tracking-tight wrap-anywhere sm:text-3xl">
+        {props.view.thread.title}
+      </h1>
+      <p class="mt-2 text-sm text-soft">
+        <PersonName person={props.view.thread.author} /> ·{' '}
+        <TimeAgo date={props.view.thread.publishedAt} />
+      </p>
+      <Show when={props.view.opening?.text}>
+        {(text) => (
+          <p class="mt-4 text-lg leading-relaxed text-pretty wrap-anywhere whitespace-pre-line">
+            {text()}
+          </p>
+        )}
+      </Show>
+      <div class="mt-4 -mb-1 -ml-2 flex flex-wrap items-center gap-4">
+        <PerAddress address={props.address}>
+          <Votes
+            thread={props.address}
+            comment={null}
+            score={props.view.thread.score}
+            vote={props.view.thread.vote}
+          />
+        </PerAddress>
+        <ThreadFlags thread={props.view.thread} />
+      </div>
+    </article>
+  )
+}
+
+function Discussion(props: { view: ThreadView; address: ThreadAddress }) {
+  const viewer = createMemo(() => getViewer())
+  const location = useLocation()
+  return (
+    <section id="comments" class="space-y-5">
+      <div class="flex items-center justify-between gap-3">
+        <h2 class="text-xl">{countOf(props.view.thread.commentCount, 'comment')}</h2>
+        <SortLinks />
+      </div>
+      <Show
+        when={!props.view.thread.locked}
+        fallback={
+          <p class="card p-4 text-soft">This thread is locked. You can read it, but not reply.</p>
+        }
+      >
+        <Show
+          when={viewer()}
+          fallback={
+            <a class="button" href={signInPath(location.pathname)}>
+              Sign in to comment
+            </a>
+          }
+        >
+          <PerAddress address={props.address}>
+            <CommentForm thread={props.address} replyTo={null} label="Your comment" />
+          </PerAddress>
+        </Show>
+      </Show>
+      <Comments
+        comments={props.view.comments}
+        thread={props.address}
+        canReply={viewer() !== null && !props.view.thread.locked}
+      />
+    </section>
+  )
+}

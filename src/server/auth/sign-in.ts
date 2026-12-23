@@ -15,38 +15,49 @@ import type { Session } from './session.ts'
 import { cookieOptions, createSession, endSession, SESSION_COOKIE } from './session.ts'
 
 const STATE_COOKIE = 'circles_solid_sign_in'
+const PDS_TIMEOUT = 8000
 
 const AppState = v.object({ browser: v.string(), returnTo: v.string() })
 
 /** Sends the browser to the account's PDS to approve the sign-in. */
-export function startSignIn(identifier: string, returnTo: string): Promise<Response> {
-  return startAuthorization(identifier, returnTo, {})
+export function startSignIn(handle: string, returnTo: string): Promise<Response> {
+  return startAuthorization(returnTo, { error: 'sign-in', handle }, (options) =>
+    oauthClient.authorize(handle, options),
+  )
 }
 
 /** Sends the browser to the app's own PDS to create an account, and sign in with it. */
 export function startSignUp(returnTo: string): Promise<Response> {
-  return startAuthorization(env.PDS_URL, returnTo, { prompt: 'create' })
+  return startAuthorization(returnTo, { error: 'sign-up' }, async (options) =>
+    oauthClient.authorize(await publicPdsUrl(), { ...options, prompt: 'create' }),
+  )
+}
+
+/** Where browsers reach the PDS. `PDS_URL` is where this server does, which can be another address. */
+async function publicPdsUrl(): Promise<string> {
+  const response = await fetch(`${env.PDS_URL}/.well-known/oauth-protected-resource`, {
+    signal: AbortSignal.timeout(PDS_TIMEOUT),
+  })
+  return v.parse(v.object({ resource: v.string() }), await response.json()).resource
 }
 
 async function startAuthorization(
-  input: string,
   returnTo: string,
-  options: Pick<AuthorizeOptions, 'prompt'>,
+  onFailure: { error: string; handle?: string },
+  authorize: (options: AuthorizeOptions) => Promise<URL>,
 ): Promise<Response> {
   // Ties the callback to this browser, so that nobody can sign someone else in
   // to their own account with a prepared link.
   const browser = randomBytes(16).toString('base64url')
   let url: URL
   try {
-    url = await oauthClient.authorize(input, {
-      ...options,
+    url = await authorize({
       scope: clientMetadata.scope,
       state: JSON.stringify({ browser, returnTo: safePath(returnTo) }),
     })
   } catch (error) {
     logFailure('Sign-in could not start', error)
-    const query = new URLSearchParams({ error: 'start', returnTo: safePath(returnTo) })
-    if (!options.prompt) query.set('handle', input)
+    const query = new URLSearchParams({ ...onFailure, returnTo: safePath(returnTo) })
     return redirect(`/sign-in?${query.toString()}`)
   }
   return redirect(url.href, [

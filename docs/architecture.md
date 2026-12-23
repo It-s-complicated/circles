@@ -74,9 +74,9 @@ Spaces give access control, not encryption: PDS operators and this server can re
 8. **No mixing.** `records.ts` drops a public record that points at a space URI, and a space record that
    points outside its own space, so neither side can affect the other's threads or counts.
 9. **No caching.** Every response is `Cache-Control: private, no-store`. Hovering a link loads code, never
-   data. Coming back to a tab or going back in the history loads the data again, and signing out or
-   switching accounts is a full page load, which drops everything the page knew. Following links
-   reuses what the router loaded in the last five seconds.
+   data. Following a link, going back and coming back to a tab load everything on the page again, the menu
+   included, and so does a change that was refused. When the account changes, every open tab starts
+   over, which drops all it had loaded.
 10. **Access is given to accounts, not names.** Adding a member looks up who has the handle at that
     moment, past every cache, and removing one names the account's DID.
 11. **Logs say what failed, not where.** `log.ts` writes an operation and an error code. Error objects
