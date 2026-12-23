@@ -28,7 +28,8 @@ const ReplyFormNoDeps = Html.component({
   name: 'ReplyForm',
   props: Schema.Struct({
     thread: ThreadRef,
-    isPrivate: Schema.Boolean,
+    /** The thread itself, which `thread` is only the address of. */
+    uri: RecordUri,
     replyTo: Schema.NullOr(RecordUri),
     label: Schema.String,
   }),
@@ -55,7 +56,7 @@ const ReplyFormNoDeps = Html.component({
               payload: {
                 text: text.trim(),
                 replyTo: $.props.replyTo,
-                isPrivate: $.props.isPrivate,
+                thread: $.props.uri,
               },
             }).pipe(
               Command.match({

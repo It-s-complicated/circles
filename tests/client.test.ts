@@ -17,11 +17,12 @@ import { AppRoute } from '#routes'
 
 const params = { owner: 'mara.test', key: RecordKey.make('3n4egb4x2222i') }
 
-const circle = (isPrivate: boolean): Circle => ({
+const circle = (uri: string): Circle => ({
   ...params,
+  uri,
   name: 'Allotment 14',
   description: '',
-  isPrivate,
+  isPrivate: true,
   members: 2,
   threads: 1,
   isOwner: false,
@@ -29,27 +30,24 @@ const circle = (isPrivate: boolean): Circle => ({
 })
 
 describe('what a page keeps', () => {
-  it.effect('a draft never moves between a private circle and a public one', () =>
+  it.effect('a draft never moves to another circle at the same address', () =>
     Effect.gen(function* () {
-      for (const started of [true, false]) {
-        const page = yield* Story.make(NewThreadPage, { route: AppRoute.NewThread({ params }) })
-        const type = (name: 'title' | 'text', isPrivate: boolean) =>
-          page.send(NewThreadMessage.UpdatedField({ name, value: `${name} 1`, isPrivate }))
-        page.loaded('circle', circle(started))
-        type('title', started)
-        type('text', started)
-        const draft = page.model.form
-        // The other kind of circle takes over the address.
-        page.loaded('circle', circle(!started))
-        type('text', !started)
-        assert.strictEqual(page.model.form, draft)
-        page.send(NewThreadMessage.SubmittedForm({ isPrivate: !started }))
-        assert.isEmpty(page.pending)
-        assert.include(page.model.error, 'different circle')
-        page.loaded('circle', circle(started))
-        page.send(NewThreadMessage.SubmittedForm({ isPrivate: started })).expectExact(CreateThread)
-        page.fail(CreateThread, new CircleNotFound())
-      }
+      const page = yield* Story.make(NewThreadPage, { route: AppRoute.NewThread({ params }) })
+      const type = (name: 'title' | 'text', circle: string) =>
+        page.send(NewThreadMessage.UpdatedField({ name, value: `${name} 1`, circle }))
+      page.loaded('circle', circle('one'))
+      type('title', 'one')
+      type('text', 'one')
+      const draft = page.model.form
+      page.loaded('circle', circle('other'))
+      type('text', 'other')
+      assert.strictEqual(page.model.form, draft)
+      page.send(NewThreadMessage.SubmittedForm({ circle: 'other' }))
+      assert.isEmpty(page.pending)
+      assert.include(page.model.error, 'different circle')
+      page.loaded('circle', circle('one'))
+      page.send(NewThreadMessage.SubmittedForm({ circle: 'one' })).expectExact(CreateThread)
+      page.fail(CreateThread, new CircleNotFound())
     }),
   )
 
@@ -99,6 +97,10 @@ describe('what a page keeps', () => {
       control.props({ ...props, vote: 'down' })
       control.resolve(Vote, undefined)
       assert.deepInclude(control.model, { vote: 'up', saved: 'up' })
+      // What another tab voted meanwhile is what a failure goes back to.
+      click('down')
+      control.props({ ...props, vote: null }).fail(Vote, new PdsUnavailable())
+      assert.deepInclude(control.model, { vote: null, saved: null })
     }),
   )
 })

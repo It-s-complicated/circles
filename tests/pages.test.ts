@@ -26,28 +26,30 @@ const makeWorld = Effect.fnUntraced(function* () {
   for (const { name } of [member, removed]) {
     yield* app.request(owner, 'PUT', `/api/circles/${circle}/members/${name}`)
   }
+  const uri = yield* app.uriOf(owner, `/api/circles/${circle}`)
   const { body } = yield* app.request(owner, 'POST', `/api/circles/${circle}/threads`, {
     title: `${secret} on Friday`,
     text: `${secret} means a towel`,
-    isPrivate: true,
+    circle: uri,
   })
   const { rkey } = yield* Schema.decodeEffect(
     Schema.fromJsonString(Schema.Struct({ rkey: Schema.String })),
   )(body)
+  const threadPath = `/api/circles/${circle}/threads/${owner.name}/${rkey}`
+  const threadUri = yield* app.uriOf(owner, threadPath)
   for (const person of [owner, member]) {
-    yield* app.request(
-      person,
-      'POST',
-      `/api/circles/${circle}/threads/${owner.name}/${rkey}/comments`,
-      {
-        text: `${secret} is what ${person.name} wants`,
-        replyTo: null,
-        isPrivate: true,
-      },
-    )
+    yield* app.request(person, 'POST', `${threadPath}/comments`, {
+      text: `${secret} is what ${person.name} wants`,
+      replyTo: null,
+      thread: threadUri,
+    })
   }
   for (const person of [member, removed]) {
-    yield* app.request(person, 'PUT', `/api/circles/${circle}/subscription?isPrivate=true`)
+    yield* app.request(
+      person,
+      'PUT',
+      `/api/circles/${circle}/subscription?circle=${encodeURIComponent(uri)}`,
+    )
   }
   return {
     app,

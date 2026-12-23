@@ -52,6 +52,10 @@ export interface Answer {
 }
 
 const decodeCircles = Schema.decodeEffect(Schema.fromJsonString(Schema.Array(Circle)))
+const Named = Schema.Struct({ uri: Schema.String })
+const decodeShown = Schema.decodeEffect(
+  Schema.fromJsonString(Schema.Union([Schema.Struct({ thread: Named }), Named])),
+)
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
 
 const testConfig = Layer.unwrap(
@@ -121,6 +125,8 @@ export class TestApp extends Context.Service<
       condition: (answer: Answer) => boolean,
     ): Effect.Effect<Answer>
     findCircle(as: Person | null, name: string): Effect.Effect<Circle>
+    /** The `uri` of what an API path shows, a circle or a thread, which writes have to name. */
+    uriOf(as: Person | null, path: string): Effect.Effect<string>
     request(
       as: Person | null,
       method: 'GET' | 'POST' | 'PUT' | 'DELETE',
@@ -228,6 +234,13 @@ export class TestApp extends Context.Service<
           request(as, 'GET', path).pipe(
             Effect.repeat({ until: condition, schedule: Schedule.spaced('100 millis') }),
             Effect.timeout('20 seconds'),
+            Effect.orDie,
+          ),
+        ),
+        uriOf: Effect.fn('TestApp.uriOf')((as, path) =>
+          request(as, 'GET', path).pipe(
+            Effect.flatMap(({ body }) => decodeShown(body)),
+            Effect.map((shown) => ('thread' in shown ? shown.thread.uri : shown.uri)),
             Effect.orDie,
           ),
         ),
