@@ -11,7 +11,7 @@ const VoteMessage = UiSchema.TaggedEnum({
   ClickedVote: { direction: VoteDirection },
   /** The server knows better: a refetch, or a vote from another tab. */
   ReceivedVote: { vote: Schema.NullOr(VoteDirection) },
-  SucceededVote: {},
+  SucceededVote: { vote: Schema.NullOr(VoteDirection) },
   FailedVote: { reason: Schema.String },
 })
 
@@ -31,31 +31,35 @@ const VoteControlNoDeps = Html.component({
   }),
   model: Schema.Struct({
     vote: Schema.NullOr(VoteDirection),
+    /** The last vote the server took. Lists aren't refetched, so the props can be older. */
+    saved: Schema.NullOr(VoteDirection),
     error: Schema.NullOr(Schema.String),
   }),
   message: VoteMessage,
 }).make({
-  init: ($) => ({ vote: $.props.vote, error: null }),
+  init: ($) => ({ vote: $.props.vote, saved: $.props.vote, error: null }),
   onPropsChange: (props, previous) =>
     props.vote === previous.vote ? undefined : VoteMessage.ReceivedVote({ vote: props.vote }),
   update: {
     ClickedVote: ($, { direction }) => {
       const vote = $.model.vote === direction ? null : direction
-      return $.set({ vote, error: null }).run(
+      return $.evolve({ vote, error: null }).run(
         Vote.make({
           params: $.props.circle,
           payload: { subject: $.props.subject, direction: vote },
         }).pipe(
           Command.match({
-            onSuccess: () => VoteMessage.SucceededVote(),
+            onSuccess: () => VoteMessage.SucceededVote({ vote }),
             onFailure: (error) => VoteMessage.FailedVote({ reason: failureText(error) }),
           }),
         ),
       )
     },
-    ReceivedVote: ($, { vote }) => $.evolve({ vote }),
-    SucceededVote: ($) => $.model,
-    FailedVote: ($, { reason }) => $.set({ vote: $.props.vote, error: reason }),
+    ReceivedVote: ($, { vote }) => $.evolve({ vote, saved: vote }),
+    // With an error on screen, this vote waited behind one that failed and was taken back.
+    SucceededVote: ($, { vote }) =>
+      $.evolve({ saved: vote, error: null, ...($.model.error !== null && { vote }) }),
+    FailedVote: ($, { reason }) => $.evolve({ vote: $.model.saved, error: reason }),
   },
   view: (h, { error, vote }) => {
     const { isSignedIn, label } = h.props
