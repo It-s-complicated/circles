@@ -12,8 +12,13 @@ const isDid = Schema.is(Did)
 export class Identities extends Context.Service<
   Identities,
   {
-    /** The account a handle or DID names. Fails with `None` when there isn't one. */
+    /** The account a handle or DID names, if there is one. A handle's answer may be old. */
     find(name: string): Effect.Effect<Option.Option<Did>, AtprotoError>
+    /**
+     * Like `find`, but asks who has the handle now. Handles change hands, so
+     * giving someone access has to use this.
+     */
+    findNow(name: string): Effect.Effect<Option.Option<Did>, AtprotoError>
     /** Makes sure the accounts have a name to show. */
     remember(dids: ReadonlyArray<Did>): Effect.Effect<void>
     /** The accounts with the names to show for them. */
@@ -63,9 +68,11 @@ export class Identities extends Context.Service<
           sql`SELECT did FROM actor WHERE handle IS NOT NULL AND ${sql.in('did', dids)}`,
       })
 
-      const save = (did: Did, handle: string | null) =>
-        sql`INSERT INTO actor ${sql.insert({ did, handle })}
+      const save = Effect.fnUntraced(function* (did: Did, handle: string | null) {
+        yield* sql`UPDATE actor SET handle = NULL WHERE handle = ${handle} AND did <> ${did}`
+        yield* sql`INSERT INTO actor ${sql.insert({ did, handle })}
           ON CONFLICT (did) DO UPDATE SET handle = excluded.handle`
+      })
 
       const refresh = Effect.fn('Identities.refresh')(function* (did: Did) {
         const document = yield* attempt(() => resolver.did.resolve(did, true)).pipe(
@@ -103,6 +110,11 @@ export class Identities extends Context.Service<
           WHERE ${sql.in('did', dids)} ORDER BY name`,
       })
 
+      const findNow = Effect.fn('Identities.findNow')((input: string) => {
+        const name = input.toLowerCase()
+        return isDid(name) ? Effect.succeedSome(name) : resolveHandle(name)
+      })
+
       return Identities.of({
         actors: (dids) =>
           dids.length === 0 ? Effect.succeed([]) : selectActors(dids).pipe(Effect.orDie),
@@ -110,11 +122,10 @@ export class Identities extends Context.Service<
         refresh,
         remember,
         find: Effect.fn('Identities.find')(function* (input) {
-          const name = input.toLowerCase()
-          if (isDid(name)) return Option.some(name)
-          const known = yield* byHandle(name).pipe(Effect.orDie)
-          return Option.isSome(known) ? Option.some(known.value.did) : yield* resolveHandle(name)
+          const known = yield* byHandle(input.toLowerCase()).pipe(Effect.orDie)
+          return Option.isSome(known) ? Option.some(known.value.did) : yield* findNow(input)
         }),
+        findNow,
       })
     }),
   )
