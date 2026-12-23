@@ -1,16 +1,6 @@
 import { type Event, Firehose } from '@atproto/sync'
 import { getAndParseRecord, readCarWithRoot, verifyRepo } from '@atproto/repo'
-import {
-  Context,
-  Effect,
-  FiberMap,
-  Layer,
-  Option,
-  Schedule,
-  Schema,
-  Semaphore,
-  Stream,
-} from 'effect'
+import { Context, Effect, Layer, Option, Schedule, Schema, Semaphore, Stream } from 'effect'
 import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
 import { Did } from '#domain/Circle'
 import { Identities } from './Identities.ts'
@@ -33,6 +23,8 @@ class SyncError extends Schema.TaggedError<SyncError, { readonly brand: unique s
   { cause: Schema.Defect() },
 ) {}
 
+const compareEvery = '10 seconds'
+
 /** What `getRepo` says about an account that isn't active any more. */
 const Refusal = Schema.Struct({ error: Schema.String })
 const inactive = new Set(['RepoNotFound', 'RepoTakendown', 'RepoSuspended', 'RepoDeactivated'])
@@ -41,9 +33,10 @@ const inactive = new Set(['RepoNotFound', 'RepoTakendown', 'RepoSuspended', 'Rep
  * Keeps the index up to date with the public repos on the PDS.
  *
  * There is one way into the index: fetch a whole repo, verify it and put it in
- * place of what was there, in one transaction. The firehose only says whose repo
- * to fetch, so its events may come late, twice, in part or not at all, and the
- * next fetch of that repo still gets everything right.
+ * place of what was there, in one transaction. Two things say whose repo to
+ * fetch. The firehose makes it quick. Comparing the revision of every repo makes
+ * it complete, so nothing an event leaves out, or a failed fetch, is missing for
+ * longer than `compareEvery`.
  */
 export class PublicSync extends Context.Service<
   PublicSync,
@@ -91,30 +84,14 @@ export class PublicSync extends Context.Service<
 
       // One at a time, so a slow answer can't replace what a later one brought.
       const oneAtATime = yield* Semaphore.make(1)
-      const retries = yield* FiberMap.make<Did>()
-      /**
-       * Fetches a repo now. If that fails it keeps trying in the background, and
-       * the other repos don't wait for it.
-       */
-      const refresh = (did: Did) => {
-        const once = oneAtATime.withPermit(pull(did))
-        return once.pipe(
-          Effect.catchCause((cause) =>
-            Effect.logWarning(`Could not read the repo of ${did}`, cause).pipe(
-              Effect.andThen(
-                once.pipe(
-                  Effect.sandbox,
-                  Effect.retry(
-                    Schedule.min([Schedule.exponential('500 millis'), Schedule.spaced('1 minute')]),
-                  ),
-                  FiberMap.run(retries, did),
-                ),
-              ),
-              Effect.asVoid,
+      const refresh = (did: Did) =>
+        oneAtATime
+          .withPermit(pull(did))
+          .pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning(`Could not read the repo of ${did}`, cause),
             ),
-          ),
-        )
-      }
+          )
 
       const listRepos = Stream.paginate(Option.none<string>(), (cursor) =>
         http
@@ -127,18 +104,21 @@ export class PublicSync extends Context.Service<
             Effect.map((page) => [page.repos, pageAfter(page.cursor)] as const),
           ),
       )
-      const heads = yield* records.heads('')
-      const listed = yield* listRepos.pipe(Stream.runCollect, Effect.orDie)
-      const active = listed.filter((repo) => repo.active !== false)
-      const gone = new Set(heads.keys()).difference(new Set(active.map(({ did }) => did)))
-      yield* Effect.forEach(gone, (repo) => records.removeRepo({ space: '', repo }), {
-        concurrency: 1,
-        discard: true,
+      const compare = Effect.gen(function* () {
+        const heads = yield* records.heads('')
+        const listed = yield* Stream.runCollect(listRepos)
+        const active = new Map(
+          listed.filter((repo) => repo.active !== false).map(({ did, rev }) => [did, rev]),
+        )
+        const changed = [...active.keys()].filter((did) => heads.get(did)?.rev !== active.get(did))
+        const gone = [...heads.keys()].filter((did) => !active.has(did))
+        yield* Effect.forEach([...changed, ...gone], refresh, { concurrency: 1, discard: true })
       })
-      yield* Effect.forEach(
-        active.filter(({ did, rev }) => heads.get(did)?.rev !== rev),
-        ({ did }) => refresh(did),
-        { concurrency: 1, discard: true },
+      yield* compare.pipe(Effect.orDie)
+      yield* compare.pipe(
+        Effect.catch((error) => Effect.logWarning('Could not list the repos of the PDS', error)),
+        Effect.schedule(Schedule.spaced(compareEvery)),
+        Effect.forkScoped,
       )
 
       const handle = Effect.fnUntraced(function* (event: Event) {
@@ -152,9 +132,8 @@ export class PublicSync extends Context.Service<
       })
 
       const services = yield* Effect.context<never>()
-      // Not stored: the comparison above covers what happened while the app was
-      // off. From the start of the PDS's backlog, so nothing falls between that
-      // comparison and the connection. What's already indexed is skipped.
+      // Not stored, as comparing covers what happened while the app was off.
+      // What's already indexed is skipped.
       let cursor = 0
       yield* Effect.acquireRelease(
         Effect.sync(() => {

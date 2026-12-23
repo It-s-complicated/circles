@@ -45,7 +45,11 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('seed
       })
       const jonas = yield* app.signIn('jonas')
       const tools = yield* app.findCircle(jonas, 'Tiny Tools')
-      yield* app.request(jonas, 'DELETE', `/api/circles/rngesus.test/${tools.key}/subscription`)
+      yield* app.request(
+        jonas,
+        'DELETE',
+        `/api/circles/rngesus.test/${tools.key}/subscription?isPrivate=false`,
+      )
       const mine = yield* app.request(jonas, 'GET', '/api/circles')
       const changed = yield* app.request(rngesus, 'GET', feed)
       const changedMembers = yield* app.request(rngesus, 'GET', members)

@@ -66,7 +66,7 @@ export class Circles extends Context.Service<
     setJoined(
       viewer: MaybeViewer,
       ref: CircleRef,
-      joined: boolean,
+      membership: { readonly isPrivate: boolean; readonly joined: boolean },
     ): Effect.Effect<void, CircleNotFound | SignInRequired | PdsUnavailable>
     createThread(
       viewer: MaybeViewer,
@@ -285,11 +285,13 @@ export class Circles extends Context.Service<
           return { owner: viewer.name, key: RecordKey.make(space.ref.skey) }
         }),
 
-        setJoined: Effect.fn('Circles.setJoined')(function* (maybeViewer, ref, joined) {
+        setJoined: Effect.fn('Circles.setJoined')(function* (maybeViewer, ref, membership) {
+          const { joined } = membership
           const { client, viewer } = yield* signedIn(maybeViewer)
           const { circle, own } = yield* access.circle(viewer, ref, ({ circle, visibility }) =>
             index.ownSubscriptions(visibility, circle).pipe(Effect.map((own) => ({ circle, own }))),
           )
+          yield* assertExpected(circle, membership)
           if (joined && own.length > 0) return
           yield* write(
             client,

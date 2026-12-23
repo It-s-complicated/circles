@@ -29,7 +29,7 @@ Records are [`garden.msg.*`](https://github.com/erlend-sh/thread-lexicon), vendo
 
 The index is one `record` table plus SQL views (`circle`, `thread`, `comment`, `vote`, `subscription`) that give the JSON its meaning. A record in a space belongs to that space's circle, whatever its `group` field says, and a record can only refer to records in the same place (the public network, or the same space). So a public record can't attach itself to a private circle, and a private vote or reply can't change a public count.
 
-Public records come from one PDS, set with `PDS_URL`. There is one way in: `PublicSync` fetches a whole repo as a CAR file, verifies it and swaps it in, in one transaction. It does that for every repo whose revision differs on start, and for the repo named in each firehose event after that. What an event contains isn't used, so events may come late, twice or in part without doing harm. A repo that can't be fetched is retried in the background while the others go on. This is wasteful for big repos, and simple. When it gets too slow, `getRepo` takes a `since` revision.
+Public records come from one PDS, set with `PDS_URL`. There is one way in: `PublicSync` fetches a whole repo as a CAR file, verifies it and swaps it in, in one transaction. It fetches the repo named in each firehose event, which makes it quick, and every ten seconds each repo whose revision differs from the index, which makes it complete. What an event contains isn't used. So events may come late, twice or in part, or get lost in a reconnect, and a failed fetch needs no retry of its own. Fetching whole repos is wasteful for big ones, and simple. When it gets too slow, `getRepo` takes a `since` revision.
 
 A public account on another PDS can't sign in and isn't indexed.
 
@@ -60,7 +60,7 @@ Every write goes to the author's PDS through their session: `com.atproto.repo.*`
 
 Where a record goes is decided by the circle `Access` returned, never by the request. What it refers to (circle, thread, parent, subject) is looked up in that same circle first. Otherwise a public vote on a private thread would publish the private circle's URI, and hiding it in the index afterwards would be too late. `assertSamePlace` checks this once more on every record before it leaves.
 
-An owner can use another app to make a public circle with the key of their private one. The public one then answers for that URL. So a new thread or comment says whether its author was looking at a private circle (`isPrivate`), and if the circle found isn't of that kind the write is refused instead of ending up in public.
+An owner can use another app to make a public circle with the key of their private one. The public one then answers for that URL. So a new thread, a comment, joining and leaving say whether the viewer was looking at a private circle (`isPrivate`), and if the circle found isn't of that kind the write is refused instead of ending up in public.
 
 After a write the app waits until its own sync has picked the record up, for up to four seconds, so the author sees it on the next read. There is one path into the index, so there is no local copy of a write to reconcile. If the sync is slower than that the write still counts as done, because it is: it's in the author's repo.
 
