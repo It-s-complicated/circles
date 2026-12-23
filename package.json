@@ -1,0 +1,37 @@
+{
+  "name": "circles-effect",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@atproto/lex": "0.8.5",
+    "@atproto/lex-space": "0.2.0",
+    "@atproto/oauth-client-node": "0.7.0",
+    "@effect/platform-node": "4.2.1",
+    "@effect/sql-sqlite-node": "4.2.1",
+    "effect": "4.2.1"
+  },
+  "devDependencies": {
+    "@atproto/dev-env": "0.10.3",
+    "@atproto/pds": "0.7.3",
+    "@effect/tsgo": "0.79.0",
+    "@effect/vitest": "4.2.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "26.6.12",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.1.2",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.30.1",
+      "onFail": "download"
+    }
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}
