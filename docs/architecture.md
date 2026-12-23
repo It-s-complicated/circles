@@ -55,8 +55,10 @@ Spaces give access control, not encryption: PDS operators and this server can re
 2. **It fails closed.** A refusal, a timeout or an unreachable host all mean "not found".
 3. **The same call keeps the index fresh.** It returns the space's revision. If the index has another
    one, the app lists the space's writers, copies the repos that changed, drops the ones that are
-   gone, and asks for access once more, since copying takes time. There is no background sync, and
-   one person's session is never used on behalf of another.
+   gone, and asks for access once more, since copying takes time. A permission only counts for the state
+   the index was in when the host was asked: if another request changes it before the page's data is
+   read, the read starts over (`Access.read`). There is no background sync, and one person's session is
+   never used on behalf of another.
 4. **Reads need proof.** `feeds.ts` and `thread.ts` take a `ReadableCircle`, which only `access.ts`
    can make.
 5. **A list of possible circles is only a hint.** `space_hints` remembers which spaces to ask about

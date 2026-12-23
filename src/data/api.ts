@@ -20,7 +20,7 @@ import {
 import { findCircle, findThread } from '../server/lookup.ts'
 import type { Person } from '../server/people.ts'
 import { currentDid, people } from '../server/people.ts'
-import { currentAccess } from '../server/request.ts'
+import { currentAccess, read } from '../server/request.ts'
 import type { ThreadDetail } from '../server/thread.ts'
 import {
   addMember,
@@ -49,15 +49,16 @@ export type Issues = Record<string, string>
 
 export async function loadViewer(): Promise<Viewer | null> {
   'use server'
-  const access = currentAccess()
-  if (!access.viewerDid) return null
-  const privateCircles = await access.privateCircles()
-  const circles = [...joined(access, access.publicCircles()), ...privateCircles]
-  const person = await people([access.viewerDid, ...circles.map(({ ownerDid }) => ownerDid)])
-  return {
-    person: person(access.viewerDid),
-    circles: circles.map((circle) => summarize(circle, person)),
-  }
+  return read(async (access) => {
+    if (!access.viewerDid) return null
+    const privateCircles = await access.privateCircles()
+    const circles = [...joined(access, access.publicCircles()), ...privateCircles]
+    const person = await people([access.viewerDid, ...circles.map(({ ownerDid }) => ownerDid)])
+    return {
+      person: person(access.viewerDid),
+      circles: circles.map((circle) => summarize(circle, person)),
+    }
+  })
 }
 
 /** Threads from the viewer's circles, or from every public circle. */
@@ -67,31 +68,34 @@ export async function loadFeed(
   page: number,
 ): Promise<ThreadPage> {
   'use server'
-  const access = currentAccess()
-  const circles =
-    scope === 'mine'
-      ? joined(access, [...access.publicCircles(), ...(await access.privateCircles())])
-      : access.publicCircles()
-  return listThreads(access, circles, {
-    sort: v.parse(input.Sort, sort),
-    page: v.parse(input.Page, page),
+  return read(async (access) => {
+    const circles =
+      scope === 'mine'
+        ? joined(access, [...access.publicCircles(), ...(await access.privateCircles())])
+        : access.publicCircles()
+    return listThreads(access, circles, {
+      sort: v.parse(input.Sort, sort),
+      page: v.parse(input.Page, page),
+    })
   })
 }
 
 /** Every public circle, and the private ones the viewer can read. */
 export async function loadCircles(): Promise<CircleDetail[]> {
   'use server'
-  const access = currentAccess()
-  return describeCircles(access, [...(await access.privateCircles()), ...access.publicCircles()])
+  return read(async (access) => {
+    return describeCircles(access, [...(await access.privateCircles()), ...access.publicCircles()])
+  })
 }
 
 export async function loadCircle(address: CircleAddress): Promise<CircleDetail | null> {
   'use server'
-  const access = currentAccess()
-  const circle = await findCircle(access, v.parse(input.CircleAddress, address))
-  if (!circle) return null
-  const [detail] = await describeCircles(access, [circle])
-  return detail ?? null
+  return read(async (access) => {
+    const circle = await findCircle(access, v.parse(input.CircleAddress, address))
+    if (!circle) return null
+    const [detail] = await describeCircles(access, [circle])
+    return detail ?? null
+  })
 }
 
 export async function loadCircleThreads(
@@ -100,38 +104,41 @@ export async function loadCircleThreads(
   page: number,
 ): Promise<ThreadPage | null> {
   'use server'
-  const access = currentAccess()
-  const circle = await findCircle(access, v.parse(input.CircleAddress, address))
-  if (!circle) return null
-  return listThreads(access, [circle], {
-    sort: v.parse(input.Sort, sort),
-    page: v.parse(input.Page, page),
-    pinnedFirst: true,
+  return read(async (access) => {
+    const circle = await findCircle(access, v.parse(input.CircleAddress, address))
+    if (!circle) return null
+    return listThreads(access, [circle], {
+      sort: v.parse(input.Sort, sort),
+      page: v.parse(input.Page, page),
+      pinnedFirst: true,
+    })
   })
 }
 
 export async function loadThread(address: ThreadAddress, sort: string): Promise<ThreadView | null> {
   'use server'
-  const access = currentAccess()
-  const found = await findThread(
-    access,
-    v.parse(input.ThreadAddress, address),
-    v.parse(input.Sort, sort),
-  )
-  if (!found) return null
-  const [circle] = await describeCircles(access, [found.circle])
-  return { ...found.detail, circle: circle! }
+  return read(async (access) => {
+    const found = await findThread(
+      access,
+      v.parse(input.ThreadAddress, address),
+      v.parse(input.Sort, sort),
+    )
+    if (!found) return null
+    const [circle] = await describeCircles(access, [found.circle])
+    return { ...found.detail, circle: circle! }
+  })
 }
 
 /** The member list of a private circle, for its owner only. Null for everyone else. */
 export async function loadMembers(address: CircleAddress): Promise<Person[] | null> {
   'use server'
-  const access = currentAccess()
-  const circle = await findCircle(access, v.parse(input.CircleAddress, address))
-  if (!circle?.private || circle.ownerDid !== access.viewerDid) return null
-  const dids = await listMembers(access, circle)
-  const person = await people(dids)
-  return dids.map((did) => person(did))
+  return read(async (access) => {
+    const circle = await findCircle(access, v.parse(input.CircleAddress, address))
+    if (!circle?.private || circle.ownerDid !== access.viewerDid) return null
+    const dids = await listMembers(access, circle)
+    const person = await people(dids)
+    return dids.map((did) => person(did))
+  })
 }
 
 /** The viewer as a page address names them. */

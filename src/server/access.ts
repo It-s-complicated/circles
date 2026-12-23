@@ -14,14 +14,15 @@ import { agentFor } from './auth/agent.ts'
 import type { Session } from './auth/session.ts'
 import { db } from './db/client.ts'
 import { circles, spaceHints } from './db/schema.ts'
-import { forgetSpace, isIndexed, syncSpace } from './index/space.ts'
+import { hint } from './discover.ts'
+import { forgetSpace, indexVersion, isIndexed, syncSpace } from './index/space.ts'
 import { logFailure } from './log.ts'
 import { spaces } from './network.ts'
 
 const circleSpace = de.einzelmensch.circles.circle
 const CHECK_TIMEOUT = 8000
-/** A circle that changes during every copy can't be shown: someone may just have left it. */
-const MAX_COPIES = 3
+/** How often to ask again when a circle keeps changing. After that, nobody sees it for now. */
+const MAX_ATTEMPTS = 5
 
 const granted = Symbol('granted')
 
@@ -36,12 +37,22 @@ const grant = (circle: typeof circles.$inferSelect): ReadableCircle => ({
   [granted]: true,
 })
 
+/** What the space hosts said, and which version of the index that is good for. */
+class Answers {
+  readonly checks = new Map<SpaceRefString, Promise<boolean>>()
+  readonly versions = new Map<SpaceRefString, number>()
+
+  areCurrent(): boolean {
+    return [...this.versions].every(([space, version]) => indexVersion(space) === version)
+  }
+}
+
 /** What one request may see. Answers last for that request and are never shared with another. */
 export class Access {
   readonly viewerDid: DidString | null
   #session: Session | null
   #agent: Promise<AccountAgent> | undefined
-  #checks = new Map<SpaceRefString, Promise<boolean>>()
+  #answers = new Answers()
 
   constructor(session: Session | null) {
     this.#session = session
@@ -60,7 +71,24 @@ export class Access {
    * too, and that has to see the change, and access as it is after it.
    */
   recheck(): void {
-    this.#checks.clear()
+    this.#answers = new Answers()
+  }
+
+  /**
+   * Runs something that reads from the index, and starts over if a private
+   * circle changed there meanwhile. Someone removed a moment ago would
+   * otherwise get what was written after they left.
+   */
+  async read<T>(load: () => Promise<T>): Promise<T> {
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+      const answers = this.#answers
+      const result = await load()
+      // Another read of this request may have started over already.
+      if (answers !== this.#answers) continue
+      if (answers.areCurrent()) return result
+      this.recheck()
+    }
+    throw new Error('The index kept changing')
   }
 
   /** The circle at an address, or null. Never says why not. */
@@ -101,10 +129,11 @@ export class Access {
 
   async #private(space: SpaceRefString): Promise<ReadableCircle | null> {
     if (!this.viewerDid) return null
-    let check = this.#checks.get(space)
+    const answers = this.#answers
+    let check = answers.checks.get(space)
     if (!check) {
-      check = this.#ask(space)
-      this.#checks.set(space, check)
+      check = this.#ask(space, answers)
+      answers.checks.set(space, check)
     }
     if (!(await check)) return null
     const circle = db.select().from(circles).where(eq(circles.uri, space)).get()
@@ -116,25 +145,28 @@ export class Access {
    * index up to date if it does. A credential from an earlier request would
    * still work after the viewer was removed, so each check gets a new one.
    */
-  async #ask(space: SpaceRefString): Promise<boolean> {
+  async #ask(space: SpaceRefString, answers: Answers): Promise<boolean> {
     const signal = AbortSignal.timeout(CHECK_TIMEOUT)
     try {
       const reader = spaces.openReader(circleSpace, space, {
         delegationTokenProvider: delegationTokenProviderFor(await this.agent()),
       })
-      let { spaceRev = '' } = await reader.authorize({ signal })
-      for (let copies = 0; !isIndexed(space, spaceRev); copies++) {
-        if (copies === MAX_COPIES) throw new Error('Still changing')
-        const isComplete = await syncSpace(reader, spaceRev, signal)
-        // Copying takes a while. Meanwhile the viewer may have been removed, or
-        // someone else, whose posts then have to go too.
-        const copied = spaceRev
-        spaceRev = (await reader.authorize({ signal, renew: true })).spaceRev ?? ''
-        // Whoever left is gone from the index, and that's enough to show the rest.
-        if (!isComplete && spaceRev === copied) break
+      let copied: string | undefined
+      for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+        const version = indexVersion(space)
+        const { spaceRev = '' } = await reader.authorize({ signal, renew: attempt > 0 })
+        // The answer may be older than what another request indexed meanwhile.
+        if (indexVersion(space) !== version) continue
+        // Even if someone's records couldn't be copied, whoever left is gone.
+        if (isIndexed(space, spaceRev) || copied === spaceRev) {
+          answers.versions.set(space, version)
+          hint(this.viewerDid!, space)
+          return true
+        }
+        await syncSpace(reader, spaceRev, signal)
+        copied = spaceRev
       }
-      db.insert(spaceHints).values({ did: this.viewerDid!, space }).onConflictDoNothing().run()
-      return true
+      throw new Error('The circle kept changing')
     } catch (error) {
       if (error instanceof XrpcResponseError) {
         const isRefusal = error.error === 'SpaceNotFound' || error.error === 'AppNotAuthorized'
