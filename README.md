@@ -69,6 +69,6 @@ Everything is in `.data`. Accounts and posts you make survive restarts.
 
 ## Read on
 
-[Architecture](docs/architecture.md), above all how access to private circles works, [lexicons](docs/lexicons.md) and [decisions](docs/decisions.md).
+[Architecture](docs/architecture.md), above all how access to private circles works, [lexicons](docs/lexicons.md), [pull request previews](docs/previews.md) and [decisions](docs/decisions.md).
 
 Created in [T3 Code](https://t3.codes).
