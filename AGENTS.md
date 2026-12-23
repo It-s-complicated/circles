@@ -19,6 +19,7 @@ writes circles: **private circles must never leak**, not even that they exist.
 - [Solid](.agents/solid.md)
 - [Private circles](.agents/private-circles.md)
 - [Lexicons](lexicons/README.md)
+- [Previews](docs/previews.md)
 
 ## Keep it simple
 

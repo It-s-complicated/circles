@@ -17,6 +17,8 @@ pnpm dev
 Then open <http://127.0.0.1:3100>. This starts a PLC directory, a PDS and the app on this machine, and
 seeds them the first time. See [development](docs/development.md).
 
+Every pull request gets a [preview](docs/previews.md) on the home network and tailnet.
+
 ## Seeded people
 
 Sign in as `<name>.test` with the password `circles-dev`.

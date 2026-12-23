@@ -1,0 +1,39 @@
+# Previews
+
+Coolify builds every pull request and runs it with a network of its own:
+
+- App: `https://pr-<number>-circles-solid.homelab.einzelmensch.de`
+- Its PDS: `https://pr-<number>-pds-circles-solid.homelab.einzelmensch.de`
+
+One container holds the production build, a PLC directory, a PDS and the index
+([`network/preview.ts`](../network/preview.ts)). It starts with the [seeded people](../README.md#seeded-people)
+and also lets you create an account. The development account switcher isn't in it, because it is a production build.
+
+**A redeploy starts over.** Nothing is stored outside the container, so every push to the pull request brings back the
+seed and removes accounts and posts made in the preview. A restart keeps them.
+
+**Only the home network and the tailnet get in**, since the seeded password is public. The allowlist is a
+label in [`compose.preview.yaml`](../compose.preview.yaml), and Coolify adds it to the routers it makes for both
+domains. Never expose a preview through a public tunnel.
+
+**Nothing reaches the real network.** `network/local-only.ts` refuses every connection that leaves the container. The
+app and the PDS know each other by their public addresses, and take the loopback port instead.
+
+## How Coolify is set up
+
+Project `circles-solid`, one application from the GitHub app, build pack Docker Compose:
+
+| Setting              | Value                                                                                                                                   |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Compose file         | `/compose.preview.yaml`                                                                                                                 |
+| Domains of `circles` | `https://circles-solid.homelab.einzelmensch.de:3100`, then `https://pds-circles-solid.homelab.einzelmensch.de:3101` (the order matters) |
+| Preview URL template | `pr-{{pr_id}}-{{domain}}`: one label, which is all the wildcard certificate covers                                                      |
+| Preview deployments  | On                                                                                                                                      |
+| Automatic deployment | Off: `main` itself isn't deployed                                                                                                       |
+
+Try the container without Coolify:
+
+```sh
+docker build -f deploy/Dockerfile -t circles-preview .
+docker run --rm --init -p 127.0.0.1:3140:3100 -e COOLIFY_URL=https://app.test,https://pds.test circles-preview
+```

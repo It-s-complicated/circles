@@ -1,0 +1,8 @@
+.git
+.claude
+.env*
+.vitest
+data
+dist
+node_modules
+src/lexicons
