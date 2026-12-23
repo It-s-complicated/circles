@@ -82,7 +82,12 @@ const ThreadPageNoDeps = Html.component({
               isSignedIn
                 ? ReplyForm(h, {
                     key: 'reply',
-                    props: { thread: route.params, replyTo: null, label: 'Add a comment' },
+                    props: {
+                      thread: route.params,
+                      isPrivate: circle.isPrivate,
+                      replyTo: null,
+                      label: 'Add a comment',
+                    },
                     onEmit: { Closed: () => undefined },
                   })
                 : h.p(
@@ -91,7 +96,12 @@ const ThreadPageNoDeps = Html.component({
                   ),
               CommentTree(h, {
                 key: 'comments',
-                props: { thread: route.params, comments, isSignedIn },
+                props: {
+                  thread: route.params,
+                  isPrivate: circle.isPrivate,
+                  comments,
+                  isSignedIn,
+                },
               }),
             ),
         ),

@@ -29,7 +29,8 @@ const ThreadValidation = Validation.make({
 const NewThreadMessage = UiSchema.TaggedEnum({
   FailedLoad: {},
   UpdatedField: { name: Schema.Literals(['title', 'text']), value: Schema.String },
-  SubmittedForm: {},
+  /** With the kind of circle the page showed, so the text can't land in the other kind. */
+  SubmittedForm: { isPrivate: Schema.Boolean },
   SucceededCreate: { thread: ThreadRef },
   FailedCreate: { reason: Schema.String },
 })
@@ -53,7 +54,7 @@ const NewThreadPageNoDeps = Html.component({
     FailedLoad: ($) => $.emit(PageEvents.Missed()),
     UpdatedField: ($, { name, value }) =>
       $.evolve({ form: ThreadValidation.change(name, value), error: null }),
-    SubmittedForm: ($) => {
+    SubmittedForm: ($, { isPrivate }) => {
       const form = ThreadValidation.submit($.model.form)
       return Option.match(ThreadValidation.validate(form).value, {
         onNone: () => ({ ...$.model, form }),
@@ -61,7 +62,7 @@ const NewThreadPageNoDeps = Html.component({
           $.evolve({ form, error: null }).run(
             CreateThread.make({
               params: $.props.route.params,
-              payload: { title: title.trim(), text: text.trim() },
+              payload: { title: title.trim(), text: text.trim(), isPrivate },
             }).pipe(
               Command.match({
                 onSuccess: (thread) => NewThreadMessage.SucceededCreate({ thread }),
@@ -102,7 +103,7 @@ const NewThreadPageNoDeps = Html.component({
           h.form
             .attr('novalidate', '')
             .class('grid max-w-prose gap-6')
-            .on('submit', NewThreadMessage.SubmittedForm())
+            .on('submit', NewThreadMessage.SubmittedForm({ isPrivate: circle.isPrivate }))
             .children(
               TextField(h, {
                 key: 'title',

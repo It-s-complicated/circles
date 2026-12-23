@@ -28,6 +28,7 @@ const ReplyFormNoDeps = Html.component({
   name: 'ReplyForm',
   props: Schema.Struct({
     thread: ThreadRef,
+    isPrivate: Schema.Boolean,
     replyTo: Schema.NullOr(RecordUri),
     label: Schema.String,
   }),
@@ -51,7 +52,11 @@ const ReplyFormNoDeps = Html.component({
           $.evolve({ form, error: null }).run(
             AddComment.make({
               params: $.props.thread,
-              payload: { text: text.trim(), replyTo: $.props.replyTo },
+              payload: {
+                text: text.trim(),
+                replyTo: $.props.replyTo,
+                isPrivate: $.props.isPrivate,
+              },
             }).pipe(
               Command.match({
                 onSuccess: () => ReplyMessage.SucceededReply(),

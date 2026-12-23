@@ -29,6 +29,7 @@ const makeWorld = Effect.fnUntraced(function* () {
   const { body } = yield* app.request(owner, 'POST', `/api/circles/${circle}/threads`, {
     title: `${secret} on Friday`,
     text: `${secret} means a towel`,
+    isPrivate: true,
   })
   const { rkey } = yield* Schema.decodeEffect(
     Schema.fromJsonString(Schema.Struct({ rkey: Schema.String })),

@@ -24,6 +24,7 @@ export const CommentTree = Html.component({
   name: 'CommentTree',
   props: Schema.Struct({
     thread: ThreadRef,
+    isPrivate: Schema.Boolean,
     comments: Schema.Array(Comment),
     isSignedIn: Schema.Boolean,
   }),
@@ -37,7 +38,7 @@ export const CommentTree = Html.component({
     ClosedReplyForm: ($) => $.evolve({ replyingTo: null }),
   },
   view: (h, { replyingTo }) => {
-    const { comments, isSignedIn, thread } = h.props
+    const { comments, isPrivate, isSignedIn, thread } = h.props
     const answers = Map.groupBy(comments, ({ parent }) => parent)
 
     const commentView = (
@@ -89,6 +90,7 @@ export const CommentTree = Html.component({
                   key: 'reply',
                   props: {
                     thread,
+                    isPrivate,
                     replyTo: comment.uri,
                     label: `Your reply to ${comment.author.name}`,
                   },
