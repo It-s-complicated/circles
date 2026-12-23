@@ -181,6 +181,6 @@ describe('sign-in', () => {
 
   it('explains when a handle does not exist', async () => {
     const response = await post('/oauth/sign-in', { handle: 'nobody.test', returnTo: '/' })
-    expect(response.headers.get('location')).toMatch('/sign-in?error=start')
+    expect(response.headers.get('location')).toMatch('/sign-in?error=sign-in')
   })
 })
