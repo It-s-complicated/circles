@@ -3,6 +3,8 @@ import 'server-only'
 import type { AtUriString, DidString } from '@atproto/lex'
 import { and, desc, eq, inArray, not, sql } from 'drizzle-orm'
 
+import { LIMITS } from '@/data/limits.ts'
+
 import type { Access, ReadableCircle } from './access.ts'
 import { db } from './db/client.ts'
 import { circles, memberships, posts, threads, votes } from './db/schema.ts'
@@ -48,7 +50,7 @@ export type ThreadSummary = {
   locked: boolean
 }
 
-export type ThreadPage = { threads: ThreadSummary[]; hasMore: boolean }
+export type ThreadPage = { threads: ThreadSummary[]; number: number; hasMore: boolean }
 
 /** The first post the thread's author made in it that answers no other post. */
 export const openingPost = sql`(
@@ -131,7 +133,8 @@ export async function listThreads(
     shown.flatMap(({ thread, circle }) => [thread.authorDid, circle.ownerDid]),
   )
   return {
-    hasMore: rows.length > PAGE_SIZE,
+    number: options.page,
+    hasMore: rows.length > PAGE_SIZE && options.page < LIMITS.pages,
     threads: shown.map(({ thread, circle, ...row }) => ({
       uri: thread.uri,
       key: thread.uri.slice(thread.uri.lastIndexOf('/') + 1),

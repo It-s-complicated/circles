@@ -111,9 +111,11 @@ export function isSameOrigin(request: Request): boolean {
   return request.headers.get('sec-fetch-site') === 'same-origin'
 }
 
-/** Only paths on this site: `//host` and `/\host` lead elsewhere. */
+/** Only paths on this site, as a browser reads them: `//host`, `/\host` and `/<tab>/host` lead elsewhere. */
 function safePath(path: string | null): string {
-  return path && /^\/(?![/\\])/.test(path) ? path : '/'
+  if (!path?.startsWith('/') || !URL.canParse(path, env.APP_ORIGIN)) return '/'
+  const url = new URL(path, env.APP_ORIGIN)
+  return url.origin === env.APP_ORIGIN ? `${url.pathname}${url.search}${url.hash}` : '/'
 }
 
 function redirect(location: string, cookies: string[] = []): Response {
