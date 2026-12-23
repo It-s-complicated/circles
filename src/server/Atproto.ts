@@ -44,8 +44,8 @@ export const attempt = <A>(
  * includes redirects.
  */
 export const makeFetch = Effect.gen(function* () {
-  const { pdsUrl, plcUrl } = yield* Settings
-  const allowed = new Set([pdsUrl, plcUrl])
+  const { pdsInternalUrl, pdsUrl, plcUrl } = yield* Settings
+  const allowed = new Set([pdsUrl, pdsInternalUrl, plcUrl])
   return yield* Effect.acquireRelease(
     Effect.sync(() =>
       createSafeFetch({
