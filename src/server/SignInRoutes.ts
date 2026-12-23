@@ -68,7 +68,7 @@ export const SignInRoutes = HttpRouter.use(
         Effect.gen(function* () {
           yield* fromHere
           const { handle } = yield* HttpServerRequest.schemaBodyUrlParams(HandleForm)
-          const did = yield* identities.findLocal(handle.replace(/^@/, ''))
+          const did = yield* identities.findNow(handle.replace(/^@/, ''))
           if (Option.isNone(did)) {
             return yield* new SignInFailed({ cause: 'No account here has that name' })
           }

@@ -7,7 +7,7 @@ import { CircleRef, RecordUri, VoteDirection } from '#domain/Circle'
 import { AppRoute } from '#routes'
 import { Icon } from './marks.ts'
 
-const VoteMessage = UiSchema.TaggedEnum({
+export const VoteMessage = UiSchema.TaggedEnum({
   ClickedVote: { direction: VoteDirection },
   /** The server knows better: a refetch, or a vote from another tab. */
   ReceivedVote: { vote: Schema.NullOr(VoteDirection) },
@@ -33,17 +33,24 @@ const VoteControlNoDeps = Html.component({
     vote: Schema.NullOr(VoteDirection),
     /** The last vote the server took. Lists aren't refetched, so the props can be older. */
     saved: Schema.NullOr(VoteDirection),
+    /** Votes on their way. The buttons show the newest until all of them are back. */
+    pending: Schema.Int,
     error: Schema.NullOr(Schema.String),
   }),
   message: VoteMessage,
 }).make({
-  init: ($) => ({ vote: $.props.vote, saved: $.props.vote, error: null }),
+  init: ($) => ({
+    vote: $.props.vote,
+    saved: $.props.vote,
+    pending: 0,
+    error: null,
+  }),
   onPropsChange: (props, previous) =>
     props.vote === previous.vote ? undefined : VoteMessage.ReceivedVote({ vote: props.vote }),
   update: {
     ClickedVote: ($, { direction }) => {
       const vote = $.model.vote === direction ? null : direction
-      return $.evolve({ vote, error: null }).run(
+      return $.evolve({ vote, pending: (count) => count + 1, error: null }).run(
         Vote.make({
           params: $.props.circle,
           payload: { subject: $.props.subject, direction: vote },
@@ -56,10 +63,13 @@ const VoteControlNoDeps = Html.component({
       )
     },
     ReceivedVote: ($, { vote }) => $.evolve({ vote, saved: vote }),
-    // With an error on screen, this vote waited behind one that failed and was taken back.
-    SucceededVote: ($, { vote }) =>
-      $.evolve({ saved: vote, error: null, ...($.model.error !== null && { vote }) }),
-    FailedVote: ($, { reason }) => $.evolve({ vote: $.model.saved, error: reason }),
+    SucceededVote: ($, { vote }) => $.evolve({ saved: vote, pending: (count) => count - 1 }),
+    FailedVote: ($, { reason }) => {
+      const pending = $.model.pending - 1
+      return pending === 0
+        ? $.evolve({ vote: $.model.saved, pending, error: reason })
+        : $.evolve({ pending })
+    },
   },
   view: (h, { error, vote }) => {
     const { isSignedIn, label } = h.props

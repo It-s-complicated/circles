@@ -2,14 +2,14 @@ import { type Client, l } from '@atproto/lex'
 import { MemberspacePolicyManager, SpaceManager } from '@atproto/lex-space'
 import { AtUri, SpaceRef } from '@atproto/syntax'
 import { TID } from '@atproto/common-web'
-import { Context, DateTime, Effect, Layer, Option, Schedule } from 'effect'
+import { Context, DateTime, Effect, Layer, Option, Schedule, Schema } from 'effect'
 import {
   AccountNotFound,
   type Actor,
   type Circle,
   CircleNotFound,
   type CircleRef,
-  type Did,
+  Did,
   type FeedScope,
   type NewCircle,
   type NewComment,
@@ -412,12 +412,15 @@ export class Circles extends Context.Service<
         }),
         setMember: Effect.fn('Circles.setMember')(function* (viewer, ref, name, isMember) {
           const { circle, client, manager } = yield* owned(viewer, ref)
-          const did = yield* identities
-            .findNow(name.trim().replace(/^@/, ''))
-            .pipe(
-              Effect.catch(unavailable),
-              Effect.flatMap(Effect.fromOption(() => new AccountNotFound({ account: name }))),
-            )
+          // Another app can have added people from elsewhere, and they can be removed.
+          const did = yield* (
+            !isMember && Schema.is(Did)(name)
+              ? Effect.succeedSome(name)
+              : identities.findNow(name.trim().replace(/^@/, ''))
+          ).pipe(
+            Effect.catch(unavailable),
+            Effect.flatMap(Effect.fromOption(() => new AccountNotFound({ account: name }))),
+          )
           // The owner's access isn't a membership, so there is nothing to change.
           if (did === circle.owner) return
           yield* attempt((signal) =>

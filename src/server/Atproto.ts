@@ -38,6 +38,29 @@ export const attempt = <A>(
       }),
   })
 
+/**
+ * `fetch` for the atproto SDKs, which ask whatever host a DID document names.
+ * Every account here lives on one PDS, so nothing else is let through. That
+ * includes redirects.
+ */
+export const makeFetch = Effect.gen(function* () {
+  const { pdsUrl, plcUrl } = yield* Settings
+  const allowed = new Set([pdsUrl, plcUrl])
+  return yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      createSafeFetch({
+        checkUrl: ({ origin }) => (allowed.has(origin) ? undefined : 'Not a service of this app'),
+        // The configured hosts may be on this machine.
+        ssrfProtection: false,
+        forbiddenDomainNames: [],
+        responseMaxSize: 64 * 1024 * 1024,
+        timeout: 30_000,
+      }),
+    ),
+    (fetch) => Effect.promise(() => fetch.destroy()),
+  )
+})
+
 export class Atproto extends Context.Service<
   Atproto,
   {
@@ -54,29 +77,13 @@ export class Atproto extends Context.Service<
   static readonly layer = Layer.effect(
     Atproto,
     Effect.gen(function* () {
-      const { allowPrivateHosts, plcUrl } = yield* Settings
-      const safeFetch = yield* Effect.acquireRelease(
-        Effect.sync(() =>
-          createSafeFetch({
-            responseMaxSize: 64 * 1024 * 1024,
-            timeout: 30_000,
-            ...(allowPrivateHosts && {
-              ssrfProtection: false,
-              allowCustomPort: true,
-              allowHttp: true,
-              allowIpHost: true,
-              allowPrivateIps: true,
-              forbiddenDomainNames: [],
-            }),
-          }),
-        ),
-        (fetch) => Effect.promise(() => fetch.destroy()),
-      )
+      const { plcUrl } = yield* Settings
+      const safeFetch = yield* makeFetch
       const spaces = new Spaces({
         safeFetch,
         didResolver: createDidResolver({
           plcDirectoryUrl: plcUrl,
-          allowHttp: allowPrivateHosts,
+          allowHttp: true,
           safeFetch,
         }),
       })

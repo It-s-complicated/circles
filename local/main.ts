@@ -56,7 +56,6 @@ const main = Effect.gen(function* () {
       PDS_URL: pdsPublicUrl,
       PDS_INTERNAL_URL: pdsUrl,
       PLC_URL: plcUrl,
-      ALLOW_PRIVATE_HOSTS: 'true',
       DATABASE_FILE: path.join(dataDirectory, 'index.db'),
       ...(shortcuts !== undefined && {
         [shortcutsVariable]: yield* encodeJson(shortcuts),

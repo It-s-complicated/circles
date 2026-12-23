@@ -6,7 +6,7 @@ import { Command, Subscription } from 'effect/ui'
  * show. Tabs share one session, so one that shows another account is out of
  * date, along with anything private on it.
  */
-export const watchAccount = <M>(account: string, onAccount: (account: string) => M) =>
+export const watchTabs = <M>(account: string, onAccount: (account: string) => M) =>
   Subscription.make('account', account, (account) =>
     Stream.callback<M>(
       Effect.fnUntraced(function* (queue) {
@@ -18,7 +18,6 @@ export const watchAccount = <M>(account: string, onAccount: (account: string) =>
           Queue.offerUnsafe(queue, onAccount(String(data)))
         })
         channel.postMessage(account)
-        yield* Queue.offer(queue, onAccount(account))
       }),
     ),
   )

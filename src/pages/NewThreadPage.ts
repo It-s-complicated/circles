@@ -26,10 +26,14 @@ const ThreadValidation = Validation.make({
   },
 })
 
-const NewThreadMessage = UiSchema.TaggedEnum({
+export const NewThreadMessage = UiSchema.TaggedEnum({
   FailedLoad: {},
-  UpdatedField: { name: Schema.Literals(['title', 'text']), value: Schema.String },
-  /** With the kind of circle the page showed, so the text can't land in the other kind. */
+  /** With the kind of circle the page shows. */
+  UpdatedField: {
+    name: Schema.Literals(['title', 'text']),
+    value: Schema.String,
+    isPrivate: Schema.Boolean,
+  },
   SubmittedForm: { isPrivate: Schema.Boolean },
   SucceededCreate: { thread: ThreadRef },
   FailedCreate: { reason: Schema.String },
@@ -38,7 +42,15 @@ const NewThreadMessage = UiSchema.TaggedEnum({
 const NewThreadPageNoDeps = Html.component({
   name: 'NewThreadPage',
   props: Schema.Struct({ route: AppRoute.subset(['NewThread']) }),
-  model: Schema.Struct({ form: ThreadValidation.State, error: Schema.NullOr(Schema.String) }),
+  model: Schema.Struct({
+    form: ThreadValidation.State,
+    /**
+     * The kind of circle the text was written for. A public circle can take over
+     * the address of a private one, and the server refuses the text there.
+     */
+    isPrivate: Schema.NullOr(Schema.Boolean),
+    error: Schema.NullOr(Schema.String),
+  }),
   message: NewThreadMessage,
   events: PageEvents,
   queries: {
@@ -49,11 +61,19 @@ const NewThreadPageNoDeps = Html.component({
     },
   },
 }).make({
-  init: () => ({ form: ThreadValidation.init({ title: '', text: '' }), error: null }),
+  init: () => ({
+    form: ThreadValidation.init({ title: '', text: '' }),
+    isPrivate: null,
+    error: null,
+  }),
   update: {
     FailedLoad: ($) => $.emit(PageEvents.Missed()),
-    UpdatedField: ($, { name, value }) =>
-      $.evolve({ form: ThreadValidation.change(name, value), error: null }),
+    UpdatedField: ($, { isPrivate, name, value }) =>
+      $.evolve({
+        form: ThreadValidation.change(name, value),
+        isPrivate: $.model.isPrivate ?? isPrivate,
+        error: null,
+      }),
     SubmittedForm: ($, { isPrivate }) => {
       const form = ThreadValidation.submit($.model.form)
       return Option.match(ThreadValidation.validate(form).value, {
@@ -62,7 +82,11 @@ const NewThreadPageNoDeps = Html.component({
           $.evolve({ form, error: null }).run(
             CreateThread.make({
               params: $.props.route.params,
-              payload: { title: title.trim(), text: text.trim(), isPrivate },
+              payload: {
+                title: title.trim(),
+                text: text.trim(),
+                isPrivate: $.model.isPrivate ?? isPrivate,
+              },
             }).pipe(
               Command.match({
                 onSuccess: (thread) => NewThreadMessage.SucceededCreate({ thread }),
@@ -111,7 +135,12 @@ const NewThreadPageNoDeps = Html.component({
                 value: title.value,
                 error: title._tag === 'Invalid' ? title.errors[0] : null,
                 attributes: { autocomplete: 'off' },
-                onUpdate: (value) => NewThreadMessage.UpdatedField({ name: 'title', value }),
+                onUpdate: (value) =>
+                  NewThreadMessage.UpdatedField({
+                    name: 'title',
+                    value,
+                    isPrivate: circle.isPrivate,
+                  }),
               }),
               TextArea(h, {
                 key: 'text',
@@ -119,7 +148,12 @@ const NewThreadPageNoDeps = Html.component({
                 rows: 8,
                 value: text.value,
                 error: text._tag === 'Invalid' ? text.errors[0] : null,
-                onUpdate: (value) => NewThreadMessage.UpdatedField({ name: 'text', value }),
+                onUpdate: (value) =>
+                  NewThreadMessage.UpdatedField({
+                    name: 'text',
+                    value,
+                    isPrivate: circle.isPrivate,
+                  }),
               }),
               h.div.class('flex items-center gap-3').children(
                 h.button

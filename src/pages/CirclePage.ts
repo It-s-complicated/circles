@@ -63,18 +63,18 @@ const CirclePageNoDeps = CirclePageDef.make({
     FailedMembership: ($, { reason }) => $.evolve({ error: reason }),
   },
   head: ({ queries }) => [
-    // Titles stay in the browser's history after signing out, so a private name isn't one.
+    // Titles stay in the browser's history after signing out. A private circle
+    // has the one of a page that doesn't exist.
     Head.title(
-      !AsyncResult.isSuccess(queries.circle)
-        ? 'Circle'
-        : queries.circle.value.isPrivate
-          ? 'Private circle'
-          : queries.circle.value.name,
+      AsyncResult.isSuccess(queries.circle) && !queries.circle.value.isPrivate
+        ? queries.circle.value.name
+        : 'Circle',
     ),
   ],
   subscriptions: ({ queries }) => [
     // Going back restores the scroll position once there is something to scroll.
-    AsyncResult.isInitial(queries.threads) && Router.unsettled,
+    (AsyncResult.isInitial(queries.circle) || AsyncResult.isInitial(queries.threads)) &&
+      Router.unsettled,
   ],
   view: (h, { error }) => {
     const { isSignedIn, route } = h.props
