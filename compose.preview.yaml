@@ -1,0 +1,26 @@
+# Deployed by Coolify for each pull request, see docs/previews.md. No volume and
+# no published port: the data lives as long as the container does.
+services:
+  circles:
+    build:
+      context: .
+      dockerfile: packages/network/Dockerfile
+    init: true
+    # Nothing in here needs a name from outside, so none resolves.
+    dns: 127.0.0.1
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "Promise.all([3100, 3200].map((port) => fetch('http://127.0.0.1:' + port + '/api/health'))).then((all) => process.exit(all.every((r) => r.ok) ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    labels:
+      # Everybody knows the seeded passwords, so only the home network and the
+      # tailnet get in. Coolify adds middlewares it finds here to its own routers.
+      - traefik.http.middlewares.circles-private.ipallowlist.sourcerange=192.168.1.0/24,100.64.0.0/10,fd7a:115c:a1e0::/48

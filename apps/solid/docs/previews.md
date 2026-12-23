@@ -1,5 +1,7 @@
 # Previews
 
+**Replaced by the [shared previews](../../../docs/previews.md).** This describes the earlier container with only this app in it.
+
 Coolify builds Solid and [Effect](../../effect/docs/previews.md) from the same monorepo pull request. Use the pull request number in both addresses.
 
 - App: `https://pr-<number>-solid-circles.homelab.einzelmensch.de`

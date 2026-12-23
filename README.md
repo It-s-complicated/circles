@@ -43,7 +43,7 @@ Use `pnpm --filter circles-solid test` or `pnpm --filter circles-effect test` to
 Start with the [behavior comparison](docs/comparison.md). For a new feature, describe one concrete scenario, try it in either framework, and record anything surprising. Add a shared test when we want both to keep the same behavior. The apps can progress independently.
 
 - [Solid architecture](apps/solid/docs/architecture.md) and [Effect architecture](apps/effect/docs/architecture.md)
-- [Solid preview](apps/solid/docs/previews.md) and [Effect preview](apps/effect/docs/previews.md) container settings. Coolify builds both apps for the same pull request. Each has its own PDS with the same seed. Only the home network and tailnet can reach the previews.
+- [Pull request previews](docs/previews.md). Coolify runs both apps on one network for every pull request. Only the home network and tailnet can reach them.
 
 ## History
 

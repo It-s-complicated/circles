@@ -46,6 +46,6 @@ For other devices in your tailnet, run `pnpm dev:https` at the root.
 
 ## Read on
 
-[Architecture](docs/architecture.md), above all how access to private circles works, [lexicons](docs/lexicons.md), [pull request previews](docs/previews.md) and [decisions](docs/decisions.md).
+[Architecture](docs/architecture.md), above all how access to private circles works, [lexicons](docs/lexicons.md), [pull request previews](../../docs/previews.md) and [decisions](docs/decisions.md).
 
 Created in [T3 Code](https://t3.codes).
