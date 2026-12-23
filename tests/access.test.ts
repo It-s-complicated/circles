@@ -1,5 +1,7 @@
 import { assert, layer } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
+import { Access, type Visibility } from '#server/Access'
+import { Index } from '#server/Index'
 import { type Answer, type Person, TestApp } from './support/TestApp.ts'
 
 /** Appears in every private record below and nowhere else. */
@@ -237,6 +239,32 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
       const { comments, thread } = yield* detail(member, privateThread)
       assert.strictEqual(thread.score, 2)
       assert.isFalse(comments.some(({ text }) => text.includes(removed.name)))
+    }),
+  )
+
+  it.effect('a removal in the middle of a read wins', () =>
+    Effect.gen(function* () {
+      const { app, circle, member, owner, removed } = yield* makeWorld('late')
+      const access = yield* Access
+      const index = yield* Index
+      const later = 'written after the removal'
+      // Between the space host's yes and the read, the viewer is removed, and
+      // someone else's visit brings something new into the index.
+      const interfere = yield* Effect.cached(
+        Effect.gen(function* () {
+          yield* app.request(owner, 'DELETE', `${circle}/members/${removed.name}`)
+          const post = { title: later, text: later }
+          yield* app.request(member, 'POST', `${circle}/threads`, post).pipe(Effect.flatMap(ok))
+        }),
+      )
+      const threads = (visibility: Visibility) =>
+        interfere.pipe(
+          Effect.andThen(index.threads(visibility, { scope: 'all', sort: 'new', page: 1 })),
+          Effect.map((page) => page.threads.map(({ title }) => title)),
+        )
+      const feed = yield* access.all(removed, threads)
+      assert.notInclude(feed, later)
+      assert.isFalse(feed.some((title) => title.includes(secret)))
     }),
   )
 
