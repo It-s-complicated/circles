@@ -15,7 +15,7 @@ Ports 3200 to 3249 are this project's. Nothing may call the real atproto network
 ## Read first
 
 - [Architecture](docs/architecture.md): data, access, sync, writes. Read it before touching `src/server`
-- [Lexicons](docs/lexicons.md), [Previews](docs/previews.md) and [Decisions](docs/decisions.md)
+- [Lexicons](docs/lexicons.md), [Previews](../../docs/previews.md) and [Decisions](docs/decisions.md)
 - Effect's own guides are installed: `node_modules/effect/ai-docs/src/**/index.md`. Look things up there instead of guessing, `effect/ui` is newer than your training data
 
 ## Rules

@@ -1,0 +1,40 @@
+# Pull request previews
+
+Every pull request against `main` gets one container with both production builds on one [local network](../packages/network/README.md). What you post in one app shows up in the other.
+
+| What | Address |
+| --- | --- |
+| Solid | `https://pr-<number>-circles-solid-app.homelab.einzelmensch.de` |
+| Effect | `https://pr-<number>-circles-effect-app.homelab.einzelmensch.de` |
+| Their PDS | `https://pr-<number>-circles-pds.homelab.einzelmensch.de` |
+
+After a deployment it takes about half a minute until everything is seeded.
+
+Sign in as `rngesus.test` with the password `circles-dev`, as [anyone else](../packages/network/README.md#people), or create an account. One account works in both apps, but each has its own sign-in. The one-click switch isn't there, because it isn't in any build.
+
+## Data
+
+There is no volume. **Every deployment starts from the seed again**, so accounts and posts made in a preview last until the next push to its pull request. Restarting the container keeps them. Previews share nothing with each other.
+
+## Who can open one
+
+The seeded password is public, so only the home network and the tailnet may connect. A Traefik IP allow list in [compose.preview.yaml](../compose.preview.yaml) covers all three names. Never publish a port or put a tunnel in front of a preview.
+
+The allow list also refuses the container itself. The apps and the PDS have to reach each other by their public names, for OAuth and DID documents, so [local-only.ts](../packages/network/src/local-only.ts) sends those requests straight to the right port. Allowing Docker's address ranges instead would let in anything that comes through another container, such as a tunnel.
+
+It also makes the Node processes refuse connections to other machines, and the container resolves no outside names. This guards against our own mistakes, not against hostile code, so don't deploy pull requests from people you don't trust.
+
+## Coolify
+
+In the `circles` project, `circles-pr` uses the GitHub app for `It-s-complicated/circles`.
+
+| Setting | Value |
+| --- | --- |
+| Build pack | Docker Compose, with the repository root as the base directory |
+| Compose file | `/compose.preview.yaml` |
+| Domains of `circles`, in this order | `https://circles-solid-app.homelab.einzelmensch.de:3100`, `https://circles-effect-app.homelab.einzelmensch.de:3200`, `https://circles-pds.homelab.einzelmensch.de:3301` |
+| Preview URL template | `pr-{{pr_id}}-{{domain}}`: one label, which is all the wildcard certificate covers |
+| Preview deployments | On, for pull requests against `main` |
+| Automatic deployment | Off: `main` itself isn't deployed |
+
+`compose.solid.yaml`, `compose.effect.yaml` and the Dockerfiles in the apps belong to the previews from before, with one app and one network per container. They can go once `circles-solid-pr` and `circles-effect-pr` are gone from Coolify.

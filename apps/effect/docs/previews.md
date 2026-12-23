@@ -1,5 +1,7 @@
 # Pull request previews
 
+**Replaced by the [shared previews](../../../docs/previews.md).** This describes the earlier container with only this app in it.
+
 Each monorepo pull request against `main` gets an Effect preview alongside the [Solid preview](../../solid/docs/previews.md). The Effect container runs the production build, a PDS with Spaces and a PLC directory and seeds the PDS when it starts. [preview.ts](../../../packages/network/src/preview.ts) starts it.
 
 | What    | Address                                                          |
