@@ -143,6 +143,22 @@ it('sends a comment once, and keeps what was typed since', async () => {
   expect(field).toHaveValue('First, and second')
 })
 
+it('never carries a draft over to another circle', async () => {
+  const main = await openThread()
+  const field = await main.findByLabelText('Your comment')
+  fireEvent.input(field, { target: { value: 'Between us' } })
+
+  // Going back several pages at once can lead straight to the same kind of page.
+  window.history.replaceState(null, '', '/c/milo.test/elsewhere/t/milo.test/thread')
+  window.dispatchEvent(new PopStateEvent('popstate'))
+  await vi.waitFor(() => expect(main.getByLabelText('Your comment')).toHaveValue(''))
+  fireEvent.submit(main.getByLabelText('Your comment').closest('form')!)
+  await vi.waitFor(() => expect(api.submitComment).toHaveBeenCalled())
+  const [address, , form] = api.submitComment.mock.calls[0]!
+  expect(address.key).toBe('elsewhere')
+  expect(form.get('text')).toBe('')
+})
+
 it('drops a private circle everywhere once a page in it is refused', async () => {
   const main = await openThread()
   const menu = document.querySelector<HTMLElement>('#menu')!

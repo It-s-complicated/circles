@@ -6,6 +6,7 @@ import { Title } from '@solidjs/meta'
 
 import { BackToCircle } from '@/components/CirclePage.tsx'
 import { CommentForm, Comments } from '@/components/Comments.tsx'
+import { FormAbout } from '@/components/Form.tsx'
 import { NotFound } from '@/components/Notice.tsx'
 import { PersonName } from '@/components/Person.tsx'
 import { countOf, SortLinks, ThreadFlags } from '@/components/Threads.tsx'
@@ -96,7 +97,9 @@ function Discussion(props: { view: ThreadView; address: ThreadAddress }) {
             </a>
           }
         >
-          <CommentForm thread={props.address} replyTo={null} label="Your comment" />
+          <FormAbout address={props.address}>
+            <CommentForm thread={props.address} replyTo={null} label="Your comment" />
+          </FormAbout>
         </Show>
       </Show>
       <Comments

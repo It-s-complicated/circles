@@ -5,7 +5,7 @@ import { defineFileRoute } from '@solidjs/router/fs'
 import { Title } from '@solidjs/meta'
 
 import { BackToCircle } from '@/components/CirclePage.tsx'
-import { Field, FormMessage, issuesFrom, PageTitle } from '@/components/Form.tsx'
+import { Field, FormAbout, FormMessage, issuesFrom, PageTitle } from '@/components/Form.tsx'
 import { NotFound } from '@/components/Notice.tsx'
 import { SignInFirst } from '@/components/SignInFirst.tsx'
 import type { CircleAddress } from '@/data/address.ts'
@@ -25,7 +25,9 @@ export default function NewThread(props: RouteProps<typeof route>) {
           <BackToCircle circle={found().circle} />
           <PageTitle>New thread</PageTitle>
           <SignInFirst to="start a thread">
-            <NewThreadForm address={address()} />
+            <FormAbout address={address()}>
+              <NewThreadForm address={address()} />
+            </FormAbout>
           </SignInFirst>
         </>
       )}
