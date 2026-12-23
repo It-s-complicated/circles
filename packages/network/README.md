@@ -9,7 +9,7 @@ One PLC directory, one PDS with Spaces and one seeded world, for both apps. It n
 | [network.ts](src/network.ts)                                                 | The PLC directory and the PDS, with data that survives restarts |
 | [local-only.ts](src/local-only.ts)                                           | Keeps a process on this machine. Loaded into the apps too       |
 | [launch.ts](src/launch.ts)                                                   | Starts a network, seeds it and runs apps on it                  |
-| [dev.ts](src/dev.ts), [preview.ts](src/preview.ts), [reset.ts](src/reset.ts) | `pnpm dev`, the preview containers and `pnpm reset`             |
+| [dev.ts](src/dev.ts), [preview.ts](src/preview.ts), [reset.ts](src/reset.ts) | `pnpm dev`, the preview container and `pnpm reset`              |
 
 ## People
 
