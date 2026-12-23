@@ -28,17 +28,22 @@
         // exact pin on `effect` is what protects us, so allow what the app uses.
         "allowedExperimentalApis": ["effect/ui"],
         "allowedUnstableApis": [
+          "effect/FileSystem",
+          "effect/Path",
+          "effect/crypto",
+          "effect/encoding",
           "effect/http",
           "effect/http-api",
           "effect/process",
           "effect/reactivity",
           "effect/sql",
           "@effect/platform-node",
-          "@effect/sql-sqlite-node"
+          "@effect/sql-sqlite-node",
+          "@effect/vitest"
         ]
       }
     ]
   },
-  "include": ["src", "dev", "tests", "server.ts", "vite.config.ts"],
+  "include": ["src", "local", "tests", "server.ts", "vite.config.ts"],
   "exclude": ["src/lexicons"]
 }

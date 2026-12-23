@@ -30,6 +30,56 @@ export default defineConfig({
     extends: [strict],
     ignorePatterns: ['dist/**', 'src/lexicons/**'],
     categories: { correctness: 'error' },
+    // Off by default, and worth having here. The other optional rules are about
+    // style (`effect/Array` over array methods, one import style over another)
+    // or contradict the official examples (no static layer on a service).
+    rules: Object.fromEntries(
+      [
+        // Errors keep their types.
+        'any-unknown-in-error-context',
+        'effect-try-without-catch',
+        'extends-native-error',
+        'instance-of-schema',
+        'prefer-schema-tagged-error',
+        'unsafe-effect-type-assertion',
+        // Wiring.
+        'deterministic-keys',
+        'missing-effect-service-dependency',
+        'provide-merge-all-to-array',
+        'service-not-as-class',
+        'strict-effect-provide',
+        // Say how much runs at once, and keep it interruptible.
+        'missing-concurrency-option',
+        'new-promise',
+        'promise-all-in-effect',
+        'promise-race-in-effect',
+        // Data from outside is decoded.
+        'global-json',
+        'global-json-in-effect',
+        'sql-tagged-row-type-to-sql-schema',
+        // Platform access goes through services, so tests can replace it.
+        'crypto-random-uuid',
+        'crypto-random-uuid-in-effect',
+        'global-console',
+        'global-console-in-effect',
+        'global-date',
+        'global-date-in-effect',
+        'global-fetch-in-effect',
+        'global-random',
+        'global-random-in-effect',
+        'global-timers',
+        'global-timers-in-effect',
+        'node-builtin-import',
+        'process-env',
+        'process-env-in-effect',
+        // Readable generators.
+        'effect-do-notation',
+        'for-loop-push-to-for-each',
+        'map-map-error-to-map-both',
+        'nested-effect-gen-yield',
+        'unnecessary-arrow-block',
+      ].map((rule) => [`effecttsgo/${rule}`, 'error']),
+    ),
     options: { typeAware: true, typeCheck: true },
     plugins: ['unicorn', 'typescript', 'oxc', 'vitest'],
   },

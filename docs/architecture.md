@@ -1,6 +1,6 @@
 # Architecture
 
-circles-effect is one Node process: an Effect UI app rendered on the server, a typed HTTP API, and a small SQLite index of atproto records. Records live in their authors' repos on a PDS. The index is a cache that can be deleted at any time.
+circles-effect is one Node process: an Effect UI app rendered on the server, a typed HTTP API, and a small SQLite index of atproto records. Records live in their authors' repos on a PDS. The index is a cache that can be deleted at any time, which signs everyone out.
 
 ```text
 browser ──HTTP──► src/entry.server.ts
@@ -27,7 +27,9 @@ Records are [`garden.msg.*`](https://github.com/erlend-sh/thread-lexicon), vendo
 | Who can read                         | Everyone                                        | The authority and the members on the space host's member list                                |
 | Synced from                          | The PDS firehose                                | The space sync API, with the credential of the viewer who is reading                         |
 
-The index is one `record` table plus SQL views (`circle`, `thread`, `post`, `vote`, `subscription`) that give the JSON its meaning. A record in a space belongs to that space's circle, whatever its `group` field says, and a record can only refer to records in the same place (the public network, or the same space). So a public record can't attach itself to a private circle, and a private vote or reply can't change a public count.
+The index is one `record` table plus SQL views (`circle`, `thread`, `comment`, `vote`, `subscription`) that give the JSON its meaning. A record in a space belongs to that space's circle, whatever its `group` field says, and a record can only refer to records in the same place (the public network, or the same space). So a public record can't attach itself to a private circle, and a private vote or reply can't change a public count.
+
+Public records come from one PDS, set with `PDS_URL`. On start `PublicSync` compares the revision of every repo there with the index and fetches the ones that differ as verified CAR files. Then it follows the firehose from the last stored position. A public account on another PDS can't sign in and isn't indexed.
 
 ## Access to private circles
 
@@ -36,9 +38,13 @@ The space host is the only authority on who may read. The app never decides from
 1. `Access` works out, for one request, which private circles the viewer may read. It uses the viewer's own session to get a **new** space credential from the space host for each circle in question. Nothing is cached between requests, so a removed member is refused on their next request. If the host doesn't answer, the answer is no.
 2. With that credential `SpaceSync` pulls what changed in the space since the last read. The app has no background job and no stored credential that can read a private circle while nobody entitled to it is asking.
 3. The result is a `Visibility` value. Only `Access` can make one, and every read on `Index` requires one. The SQL for every read joins `circle` and filters on it.
-4. A private circle the viewer can't read, and a circle that doesn't exist, take the same path and give the same response: `CircleNotFound`, status 404, no hint about which it was.
+4. A private circle the viewer can't read, and a circle that doesn't exist, take the same path and give the same response: `CircleNotFound`, status 404, no hint about which it was. URLs have the same shape for both kinds of circle, and private keys are random enough to say nothing. The time a response takes depends on the space host and can't be made identical. The host also tells anyone who already knows a space's exact URI when it was deleted.
 
-A viewer's candidate circles come from `space_candidate`, which is filled when an owner adds a member and when a viewer opens a link, and from the viewer's own `listSpaces`. A candidate only means "ask the host about this one".
+One lock per space covers the access check and the sync, in that order. A slow sync can't finish after a newer one and put back what it removed, and the check is never older than the data. After pulling something the credential is renewed before anything is released, because the viewer may have been removed meanwhile. The guarantee is a fresh check for every request. Bytes a browser already has can't be taken back.
+
+The sync always reads the full list of writers when the space changed. Whoever is missing from it loses their records here, even when the host forgot the removal (it may after 72 hours). If one writer's PDS is down, their last known records stay and the space is synced again on the next read, so one broken PDS doesn't take the circle away from everyone.
+
+A viewer's candidate circles come from `candidate`, which is filled when an owner adds a member, when a viewer opens a link and is let in, and when an owner opens a circle the index doesn't know. Their own `listSpaces` adds the circles they wrote to. A candidate only means "ask the host about this one", and it's dropped when the host says no. So after deleting the index, a member who never wrote anything sees the circle in lists again once its owner has visited, or they open its link.
 
 Pages are rendered per request with a client that forwards only that request's cookie to the API, so server rendering has no read path of its own. Pages and API responses are `Cache-Control: private, no-store`. The router doesn't save page state in `history.state`, and signing in or out reloads the page, so nothing from one account is shown to the next.
 
@@ -46,7 +52,15 @@ Spaces are access control, not encryption. The operators of the members' PDSes a
 
 ## Writes
 
-Every write goes to the author's PDS through their session: `com.atproto.repo.*` for public circles, `com.atproto.space.*` for private ones. The app checks access first with the same `Access` call. After a public write it waits for the firehose to deliver that commit, so the next read shows it. A private write shows up in the next read because that read syncs first. There is one path into the index, so there is no local copy of a write to reconcile.
+Every write goes to the author's PDS through their session: `com.atproto.repo.*` for public circles, `com.atproto.space.*` for private ones. The app checks access first with the same `Access` call.
+
+Where a record goes is decided by the circle `Access` returned, never by the request. What it refers to (circle, thread, parent, subject) is looked up in that same circle first. Otherwise a public vote on a private thread would publish the private circle's URI, and hiding it in the index afterwards would be too late. `assertSamePlace` checks this once more on every record before it leaves.
+
+After a write the app waits until its own sync has picked the record up, for up to four seconds, so the author sees it on the next read. There is one path into the index, so there is no local copy of a write to reconcile. If the sync is slower than that the write still counts as done, because it is: it's in the author's repo.
+
+Joining is a `garden.msg.subscription` record. Membership of a private circle is a separate thing on the space host's list, which only the owner can change. So leaving a private circle hides it from the feed and keeps the access.
+
+Threads and comments can be voted on. The vote goes on the `garden.msg.thread` for a thread and on the `garden.msg.post` for a comment. Votes on an opening post are ignored. When someone voted twice, the newest vote counts.
 
 ## Sessions
 

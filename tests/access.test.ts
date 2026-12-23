@@ -1,0 +1,264 @@
+import { assert, layer } from '@effect/vitest'
+import { Effect, Schema } from 'effect'
+import { type Answer, type Person, TestApp } from './support/TestApp.ts'
+
+/** Appears in every private record below and nowhere else. */
+const secret = 'moonflower'
+
+const Ref = Schema.fromJsonString(Schema.Struct({ owner: Schema.String, key: Schema.String }))
+const ThreadRef = Schema.fromJsonString(
+  Schema.Struct({ author: Schema.String, rkey: Schema.String }),
+)
+const Detail = Schema.fromJsonString(
+  Schema.Struct({
+    thread: Schema.Struct({
+      uri: Schema.String,
+      score: Schema.Int,
+      comments: Schema.Int,
+      vote: Schema.NullOr(Schema.String),
+    }),
+    comments: Schema.Array(
+      Schema.Struct({ uri: Schema.String, text: Schema.String, score: Schema.Int }),
+    ),
+  }),
+)
+
+const read =
+  <A>(schema: Schema.Codec<A, string>) =>
+  ({ body, status }: Answer) => {
+    assert.strictEqual(status, 200, body)
+    return Schema.decodeEffect(schema)(body)
+  }
+const ok = ({ body, status }: Answer) => Effect.sync(() => assert.isBelow(status, 300, body))
+
+/** A private circle with something in every table, and a public one beside it. */
+const makeWorld = Effect.fn('makeWorld')(function* (prefix: string) {
+  const app = yield* TestApp
+  const [owner, member, removed, outsider] = yield* Effect.all(
+    [
+      app.person(`${prefix}-owner`),
+      app.person(`${prefix}-member`),
+      app.person(`${prefix}-removed`),
+      app.person(`${prefix}-outsider`),
+    ],
+    { concurrency: 4 },
+  )
+  const create = (name: string, isPrivate: boolean) =>
+    app
+      .request(owner, 'POST', '/api/circles', { name, description: `About ${name}`, isPrivate })
+      .pipe(
+        Effect.flatMap(read(Ref)),
+        Effect.map(({ key, owner: name }) => `/api/circles/${name}/${key}`),
+      )
+  const thread = (as: Person, circle: string, title: string) =>
+    app.request(as, 'POST', `${circle}/threads`, { title, text: `${title} text` }).pipe(
+      Effect.flatMap(read(ThreadRef)),
+      Effect.map(({ author, rkey }) => `${circle}/threads/${author}/${rkey}`),
+    )
+  const detail = (as: Person | null, path: string) =>
+    app.request(as, 'GET', path).pipe(Effect.flatMap(read(Detail)))
+
+  const publicCircle = yield* create('Open garden', false)
+  const publicThread = yield* thread(member, publicCircle, 'Tomatoes')
+  const circle = yield* create(`${secret} club`, true)
+  for (const person of [member, removed]) {
+    yield* app.request(owner, 'PUT', `${circle}/members/${person.name}`).pipe(Effect.flatMap(ok))
+  }
+  const privateThread = yield* thread(member, circle, `${secret} plans`)
+  const removedThread = yield* thread(removed, circle, `${secret} from someone who left`)
+  for (const person of [owner, removed]) {
+    yield* app
+      .request(person, 'POST', `${privateThread}/comments`, {
+        text: `${secret} by ${person.name}`,
+        replyTo: null,
+      })
+      .pipe(Effect.flatMap(ok))
+  }
+  const { thread: found } = yield* detail(owner, privateThread)
+  for (const person of [owner, member, removed]) {
+    yield* app.request(person, 'PUT', `${circle}/subscription`).pipe(Effect.flatMap(ok))
+    yield* app
+      .request(person, 'PUT', `${circle}/vote`, { subject: found.uri, direction: 'up' })
+      .pipe(Effect.flatMap(ok))
+  }
+  return {
+    app,
+    owner,
+    member,
+    removed,
+    outsider,
+    detail,
+    thread,
+    publicCircle,
+    publicThread,
+    circle,
+    privateThread,
+    removedThread,
+    subject: found.uri,
+    reads: [
+      '/api/session',
+      '/api/circles',
+      ...['joined', 'all'].flatMap((scope) =>
+        ['new', 'top'].map((sort) => `/api/feed?scope=${scope}&sort=${sort}`),
+      ),
+      circle,
+      `${circle}/threads`,
+      `${circle}/threads?sort=top`,
+      privateThread,
+      removedThread,
+      `${circle}/members`,
+    ],
+  }
+})
+
+layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('access', (it) => {
+  it.effect('members read a private circle everywhere, and nobody else does anywhere', () =>
+    Effect.gen(function* () {
+      const world = yield* makeWorld('read')
+      const { app, circle, member, outsider, owner, removed } = world
+
+      for (const person of [owner, member, removed]) {
+        for (const path of world.reads) {
+          if (path.endsWith('/members') && person !== owner) continue
+          const answer = yield* app.request(person, 'GET', path)
+          assert.strictEqual(answer.status, 200, `${person.name} ${path}`)
+          // The member list only has names.
+          if (!path.endsWith('/members')) {
+            assert.include(answer.body, secret, `${person.name} ${path}`)
+          }
+        }
+      }
+
+      yield* app
+        .request(owner, 'DELETE', `${circle}/members/${removed.name}`)
+        .pipe(Effect.flatMap(ok))
+      const key = circle.split('/').at(-1) ?? ''
+      for (const person of [removed, outsider, null]) {
+        for (const path of world.reads) {
+          const { body, status } = yield* app.request(person, 'GET', path)
+          const label = `${person?.name ?? 'signed out'} ${path}`
+          assert.strictEqual(status, path.includes(key) ? expectedStatus(path, person) : 200, label)
+          assert.notInclude(body, secret, label)
+          assert.notInclude(body, key, label)
+        }
+      }
+    }),
+  )
+
+  it.effect('a private circle looks exactly like one that does not exist', () =>
+    Effect.gen(function* () {
+      const { app, circle, member, outsider, owner, removed, subject, ...world } =
+        yield* makeWorld('missing')
+      yield* app.request(owner, 'DELETE', `${circle}/members/${removed.name}`)
+      const missing = circle.replace(/[^/]+$/, '3mb2missing22')
+      const attempts = [
+        ...['', '/threads', '/members', world.privateThread.slice(circle.length)].map(
+          (path) => ['GET', path] as const,
+        ),
+        ['PUT', '/subscription'] as const,
+        ['DELETE', '/subscription'] as const,
+        ['PUT', '/vote', { subject, direction: 'up' }] as const,
+        ['POST', '/threads', { title: 'Hi', text: 'Hi' }] as const,
+        ['PUT', `/members/${member.name}`] as const,
+        ['PUT', '/members/nobody.test'] as const,
+        ['DELETE', `/members/${member.name}`] as const,
+      ]
+      for (const person of [removed, outsider, null]) {
+        for (const [method, path, body] of attempts) {
+          const [real, absent] = yield* Effect.all(
+            [
+              app.request(person, method, `${circle}${path}`, body),
+              app.request(person, method, `${missing}${path}`, body),
+            ],
+            { concurrency: 1 },
+          )
+          assert.deepStrictEqual(real, absent, `${person?.name} ${method} ${path}`)
+          assert.oneOf(real.status, [401, 404])
+        }
+      }
+    }),
+  )
+
+  it.effect('nothing public says that a private circle exists', () =>
+    Effect.gen(function* () {
+      const { app, circle, member, owner, publicCircle, publicThread, removed, subject } =
+        yield* makeWorld('public')
+      // Pointing a public vote or reply at the private circle must not work either.
+      const vote = yield* app.request(member, 'PUT', `${publicCircle}/vote`, {
+        subject,
+        direction: 'up',
+      })
+      const reply = yield* app.request(member, 'POST', `${publicThread}/comments`, {
+        text: 'Hello',
+        replyTo: subject,
+      })
+      assert.deepStrictEqual([vote.status, reply.status], [404, 404])
+
+      const key = circle.split('/').at(-1) ?? ''
+      for (const person of [owner, member, removed]) {
+        const records = yield* app.publicRecords(person)
+        assert.notInclude(records, secret)
+        assert.notInclude(records, 'at:space')
+        assert.notInclude(records, key)
+      }
+      assert.include(yield* app.publicRecords(owner), 'Open garden')
+    }),
+  )
+
+  it.effect("a removed member's records and votes leave the circle", () =>
+    Effect.gen(function* () {
+      const { app, circle, detail, member, owner, privateThread, removed, removedThread } =
+        yield* makeWorld('leave')
+      const before = yield* detail(member, privateThread)
+      assert.deepStrictEqual([before.thread.score, before.thread.comments], [3, 2])
+      yield* app.request(owner, 'DELETE', `${circle}/members/${removed.name}`)
+      const after = yield* detail(member, privateThread)
+      assert.deepStrictEqual([after.thread.score, after.thread.comments], [2, 1])
+      const gone = yield* app.request(member, 'GET', removedThread)
+      assert.strictEqual(gone.status, 404)
+    }),
+  )
+
+  it.effect('reads that overlap a removal cannot bring anything back', () =>
+    Effect.gen(function* () {
+      const { app, circle, detail, member, owner, privateThread, removed } =
+        yield* makeWorld('race')
+      const readers = Effect.forEach(
+        Array.from({ length: 30 }, (_, index) => (index % 2 === 0 ? removed : member)),
+        (person) => app.request(person, 'GET', privateThread),
+        { concurrency: 10, discard: true },
+      )
+      yield* Effect.all(
+        [readers, app.request(owner, 'DELETE', `${circle}/members/${removed.name}`)],
+        { concurrency: 'unbounded' },
+      )
+      const denied = yield* app.request(removed, 'GET', privateThread)
+      assert.strictEqual(denied.status, 404)
+      const { comments, thread } = yield* detail(member, privateThread)
+      assert.strictEqual(thread.score, 2)
+      assert.isFalse(comments.some(({ text }) => text.includes(removed.name)))
+    }),
+  )
+
+  it.effect('only the owner manages members, and only pages of this app can write', () =>
+    Effect.gen(function* () {
+      const { app, circle, member, outsider, publicCircle, owner } = yield* makeWorld('manage')
+      const path = `${circle}/members/${outsider.name}`
+      assert.strictEqual((yield* app.request(member, 'PUT', path)).status, 403)
+      assert.strictEqual((yield* app.request(outsider, 'PUT', path)).status, 404)
+      assert.strictEqual((yield* app.request(null, 'PUT', path)).status, 401)
+      // A public circle has no member list to manage.
+      const open = yield* app.request(owner, 'PUT', `${publicCircle}/members/${member.name}`)
+      assert.strictEqual(open.status, 403)
+      const unknown = yield* app.request(owner, 'PUT', `${circle}/members/nobody.test`)
+      assert.strictEqual(unknown.status, 422)
+      const forged = yield* app.request(owner, 'PUT', path, undefined, 'https://evil.example')
+      assert.strictEqual(forged.status, 403)
+      assert.strictEqual((yield* app.request(outsider, 'GET', circle)).status, 404)
+    }),
+  )
+})
+
+/** The member list is the one read that needs a sign-in even for a public circle. */
+const expectedStatus = (path: string, person: Person | null) =>
+  path.endsWith('/members') && person === null ? 401 : 404
