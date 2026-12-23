@@ -11,33 +11,39 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-| App | Open | PDS / PLC ports | Local data |
-| --- | --- | --- | --- |
-| [SolidJS 2](apps/solid/README.md) | [127.0.0.1:3100](http://127.0.0.1:3100) | 3101 / 3102 | `apps/solid/data/local` |
-| [Effect 4 + Effect UI](apps/effect/README.md) | [127.0.0.1:3200](http://127.0.0.1:3200) | 3201 / 3202 | `apps/effect/.data` |
+| App | Open |
+| --- | --- |
+| [SolidJS 2](apps/solid/README.md) | [127.0.0.1:3100](http://127.0.0.1:3100) |
+| [Effect 4 + Effect UI](apps/effect/README.md) | [127.0.0.1:3200](http://127.0.0.1:3200) |
 
-Both start with their own local network, accounts and conversations. The first run seeds each network. Later runs keep your changes. Stop both with Ctrl+C. Run `pnpm dev:solid` or `pnpm dev:effect` for one app.
+Both run on one [local network](packages/network/README.md): the same PDS, accounts and conversations. What you post in one app shows up in the other. Each keeps its own index and its own sign-in. The first start seeds the network. Later starts keep your changes. Stop everything with Ctrl+C.
 
-Try **rngesus.test** with password **circles-dev** in either app. Open the private Back Room, copy its address, then open it signed out. Both apps should treat it as missing. Matching handles are separate accounts on separate networks. Posts and votes stay in the app where you made them.
+Try **rngesus.test** with password **circles-dev** in either app. Open the private Back Room, copy its address, then open it signed out. Both apps should treat it as missing. [Everyone else you can be](packages/network/README.md#people).
 
 ## Workspace commands
 
 | Command | What it does |
 | --- | --- |
-| `pnpm check` | Run both apps' format, lint and type checks, including the Effect rules probe |
-| `pnpm test` | Run both test suites on temporary networks |
-| `pnpm test:parity` | With both dev servers running, check a shared private-circle scenario against the seed |
+| `pnpm dev` | Run both apps on one network |
+| `pnpm dev:solid`, `pnpm dev:effect` | Run one app on that same network |
+| `pnpm dev:isolated` | Run both apps, each on a network of its own |
+| `pnpm dev:https` | Run both for other devices in the tailnet |
+| `pnpm reset` | Delete all local networks, so the next start seeds a new one |
+| `pnpm check` | Run format, lint and type checks, including the Effect rules probe |
+| `pnpm test` | Run all test suites on temporary networks |
+| `pnpm test:parity` | Check that both apps show the same circles, comments and scores to the same person |
+| `pnpm test:interop` | Use one circle through both apps, up to removing a member |
 | `pnpm build` | Build both apps in their respective directories |
-| `pnpm lexicons` | Regenerate both apps' bindings from the [shared definitions](packages/lexicons/README.md) |
+| `pnpm lexicons` | Regenerate all bindings from the [shared definitions](packages/lexicons/README.md) |
 
-Use `pnpm --filter circles-solid test` or `pnpm --filter circles-effect test` to focus on one implementation. Each app's README covers its own scripts, accounts and reset options.
+Use `pnpm --filter circles-solid test` or `pnpm --filter circles-effect test` to focus on one implementation. The parity and interop tests start their own apps and network, so they never touch your data.
 
 ## Experiments
 
 Start with the [behavior comparison](docs/comparison.md). For a new feature, describe one concrete scenario, try it in either framework, and record anything surprising. Add a shared test when we want both to keep the same behavior. The apps can progress independently.
 
 - [Solid architecture](apps/solid/docs/architecture.md) and [Effect architecture](apps/effect/docs/architecture.md)
-- [Solid preview](apps/solid/docs/previews.md) and [Effect preview](apps/effect/docs/previews.md) container settings. Coolify builds both apps for the same pull request. Each has a separate PDS and seed. Only the home network and tailnet can reach the previews.
+- [Solid preview](apps/solid/docs/previews.md) and [Effect preview](apps/effect/docs/previews.md) container settings. Coolify builds both apps for the same pull request. Each has its own PDS with the same seed. Only the home network and tailnet can reach the previews.
 
 ## History
 

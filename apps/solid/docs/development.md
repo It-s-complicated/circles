@@ -4,21 +4,12 @@ Needs Node 26 and pnpm 12. After `pnpm install`, nothing below needs the interne
 
 ```sh
 pnpm dev          # http://127.0.0.1:3100
-pnpm dev:reset    # the same, starting over from the seed
 ```
 
-`pnpm dev` starts these, seeds them the first time, and stops them all on Ctrl+C:
-
-| Port | What                                                 |
-| ---- | ---------------------------------------------------- |
-| 3100 | The app, with its index                              |
-| 3101 | A PDS with [permissioned spaces][spaces] support     |
-| 3102 | A PLC directory, which stands in for `plc.directory` |
-
-Everything is stored in `data/local`: accounts, repos, the PLC log and the index. The seeded people
-and their password are in the [README](../README.md#seeded-people). `pnpm dev:seed` starts the
-same, and adds missing seed data first. It never changes or deletes what is there: only
-`pnpm dev:reset` removes accounts and content.
+It runs on the [local network](../../../packages/network/README.md) that both apps share: a PDS with
+[permissioned spaces][spaces] support and a PLC directory, seeded the first time. That page has the people,
+the ports, the other setups and how to start over. This app's index is `.data/shared/solid.db` in the
+repository root. Delete it to have it rebuilt from the PDS.
 
 Tests use ports 3110 to 3149 and temporary directories, so they can run next to `pnpm dev`.
 
@@ -33,30 +24,7 @@ Tests use ports 3110 to 3149 and temporary directories, so they can run next to 
 
 ## From another device
 
-Passkeys, OAuth and cookies need HTTPS on anything but this machine. On this host, `dev-https` serves
-the app and the PDS over the tailnet for as long as it runs:
-
-```sh
-dev-https --port 3100 --map 3101:13101 -- pnpm dev
-```
-
-It prints the address, `https://<machine>.<tailnet>.ts.net:13100`. Both ports are needed, because the
-browser signs in at the PDS. Accounts store the address of their PDS, so this uses its own network
-in `data/shared`. Never expose it through a public tunnel: the seeded password is public.
-
-## Everything stays local
-
-`network/start.ts` runs `@atproto/dev-env` with a PLC directory and secrets that survive restarts, no
-crawler to announce the PDS to, and handles that only resolve to accounts on this PDS.
-`network/local-only.ts` runs before everything else, in the app too, and refuses connections to anything but
-this machine. In development, the PLC and PDS also listen on loopback only.
-
-The PDS logs requests if you set `LOG_ENABLED=1`. Those logs name private circles, so don't share them.
-
-To see for yourself, start it without a network:
-
-```sh
-unshare --net sh -c 'ip link set lo up && pnpm dev'
-```
+Passkeys, OAuth and cookies need HTTPS on anything but this machine. `pnpm dev:https` at the repository root
+serves both apps and the PDS over the tailnet for as long as it runs.
 
 [spaces]: https://atproto.com/specs/permissioned-data

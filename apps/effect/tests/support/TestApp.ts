@@ -1,17 +1,8 @@
 import { Client } from '@atproto/lex'
 import { PasswordSession } from '@atproto/lex-password-session'
+import { devPassword } from '@circles/network/world'
 import { NodeHttpServer, NodeServices } from '@effect/platform-node'
-import {
-  Config,
-  ConfigProvider,
-  Context,
-  Effect,
-  FileSystem,
-  Layer,
-  Option,
-  Schedule,
-  Schema,
-} from 'effect'
+import { Context, Effect, Layer, Option, Schedule, Schema } from 'effect'
 import { SecureRandom } from 'effect/crypto'
 import {
   FetchHttpClient,
@@ -32,8 +23,7 @@ import { Identities } from '#server/Identities'
 import { Pages } from '#server/Pages'
 import { Sessions } from '#server/Sessions'
 import { Settings } from '#server/Settings'
-import { LocalNetwork } from '../../local/LocalNetwork.ts'
-import { devPassword } from '../../local/seed/world.ts'
+import { LocalNetwork } from './LocalNetwork.ts'
 
 export const publicUrl = 'http://127.0.0.1:3299'
 
@@ -57,21 +47,6 @@ const decodeShown = Schema.decodeEffect(
   Schema.fromJsonString(Schema.Union([Schema.Struct({ thread: Named }), Named])),
 )
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
-
-const testConfig = Layer.unwrap(
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
-    // A network of its own per test worker, away from the ports of `pnpm dev`.
-    const worker = (yield* Config.Int('VITEST_POOL_ID').pipe(Config.withDefault(1))) % 8
-    return ConfigProvider.layer(
-      ConfigProvider.fromUnknown({
-        DATA_DIR: yield* fs.makeTempDirectoryScoped({ prefix: 'circles-effect-' }),
-        PLC_PORT: 3220 + worker * 2,
-        PDS_PORT: 3221 + worker * 2,
-      }),
-    )
-  }),
-)
 
 const settings = Layer.effect(
   Settings,
@@ -315,7 +290,6 @@ export class TestApp extends Context.Service<
     ),
     Layer.provideMerge(NodeHttpServer.layerHttpServices),
     Layer.provideMerge(SecureRandom.layerWebCrypto),
-    Layer.provide(testConfig),
     Layer.provide(NodeServices.layer),
     Layer.orDie,
   )

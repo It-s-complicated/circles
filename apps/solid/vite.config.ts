@@ -7,7 +7,7 @@ import { defineConfig } from 'vite-plus'
 
 const generated = ['src/lexicons/**', 'drizzle/**', '*.d.ts', '.claude/**', 'lexicons/**']
 
-/** Accounts, keys and the index of the local network. */
+/** Where the index is without `pnpm dev`, and the networks from before this repo's shared one. */
 const dataDir = fileURLToPath(new URL('./data', import.meta.url))
 
 export default defineConfig({
@@ -32,7 +32,6 @@ export default defineConfig({
             '@testing-library/jest-dom/vitest',
             '**/*.css',
             '@fontsource-variable/*',
-            '**/local-only.ts',
           ],
         },
       ],
@@ -77,10 +76,10 @@ export default defineConfig({
     },
   },
   server: {
-    // Vite's defaults, and the PDS's accounts and keys.
+    // Vite's defaults, and that data.
     fs: {
-      // Restrict Vite to this app and workspace dependencies, excluding the other PDS.
-      allow: ['.', '../../node_modules'],
+      // Restrict Vite to this app and workspace dependencies, excluding the local network's keys.
+      allow: ['.', '../../node_modules', '../../packages/network/src/world.ts'],
       deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', `${dataDir}/**`],
     },
     // Set by `dev-https`, which shares the dev server with other devices.
@@ -96,7 +95,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'server',
-          include: ['src/**/*.test.ts', 'network/**/*.test.ts'],
+          include: ['src/**/*.test.ts'],
           environment: 'node',
         },
       },

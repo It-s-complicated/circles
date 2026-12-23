@@ -8,14 +8,25 @@ import { defineConfig } from 'vite-plus'
 const outDir = process.env['BUILD_DIR'] ?? 'dist'
 
 export default defineConfig({
+  // Lets the shared tests run a second dev server.
+  // oxlint-disable-next-line effecttsgo/process-env -- see above
+  cacheDir: process.env['VITE_CACHE_DIR'] ?? 'node_modules/.vite',
   server: {
     host: '127.0.0.1',
     port: 3200,
     strictPort: true,
     watch: { ignored: ['**/.data/**'] },
     // Vite serves any file below the root by default. That includes the index
-    // with the private circles, the sessions and the keys of the local PDS.
-    fs: { allow: ['src', 'local/seed', 'assets', 'node_modules', '../../node_modules'] },
+    // with the private circles and the sessions.
+    fs: {
+      allow: [
+        'src',
+        'assets',
+        'node_modules',
+        '../../node_modules',
+        '../../packages/network/src/world.ts',
+      ],
+    },
   },
   build: { outDir: `${outDir}/client` },
   plugins: [

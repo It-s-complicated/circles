@@ -1,5 +1,6 @@
 packages:
   - 'apps/*'
+  - 'packages/network'
 
 allowBuilds:
   # The local PDS stores accounts and repos with it.

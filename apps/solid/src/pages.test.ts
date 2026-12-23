@@ -7,28 +7,26 @@ import { text } from 'node:stream/consumers'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Network } from '@circles/network/network'
+import { startNetwork } from '@circles/network/network'
+import { seed } from '@circles/network/seed'
+import type { PersonName } from '@circles/network/world'
+import { circles } from '@circles/network/world'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vite-plus/test'
-
-import '../network/local-only.ts'
-import type { SeedUser } from '../network/seed-data.ts'
-import { SEED_CIRCLES } from '../network/seed-data.ts'
-import { seed } from '../network/seed.ts'
-import type { LocalNetwork } from '../network/start.ts'
-import { startLocalNetwork } from '../network/start.ts'
 
 // Requests whole pages from a running app, as a browser would.
 
 const APP = 'http://127.0.0.1:3130'
 const CIRCLE = 'Maple Street Supper Club'
-const seeded = SEED_CIRCLES.find(({ name }) => name === CIRCLE)!
+const seeded = circles.find(({ name }) => name === CIRCLE)!
 const secrets = [CIRCLE, 'at:space/', ...seeded.threads.map(({ title }) => title.slice(0, 20))]
 
 let dataDir: string
-let network: LocalNetwork
+let network: Network
 let app: ChildProcess
-const cookies = new Map<SeedUser | null, string>()
+const cookies = new Map<PersonName | null, string>()
 
-async function get(user: SeedUser | null, path: string) {
+async function get(user: PersonName | null, path: string) {
   const response = await fetch(`${APP}${path}`, {
     headers: { cookie: cookies.get(user) ?? '' },
     redirect: 'manual',
@@ -61,8 +59,8 @@ let thread: string
 
 beforeAll(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'circles-pages-'))
-  network = await startLocalNetwork({ dataDir, plcPort: 3132, pdsPort: 3131 })
-  await seed({ pdsUrl: network.pdsUrl, appOrigin: APP, wasSeeded: false })
+  network = await startNetwork({ dataDir, plcPort: 3132, pdsPort: 3131 })
+  await seed(network)
   // Next to a running `pnpm dev`, so with a cache of its own.
   const flags = ['--host', '127.0.0.1', '--port', '3130', '--strictPort', '--bypass-lock']
   app = spawn('vp', ['dev', ...flags], {

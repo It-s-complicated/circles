@@ -3,16 +3,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { DidString } from '@atproto/lex'
 import { Client } from '@atproto/lex'
+import type { Network } from '@circles/network/network'
+import { startNetwork } from '@circles/network/network'
+import { seed } from '@circles/network/seed'
+import type { PersonName } from '@circles/network/world'
+import { circles } from '@circles/network/world'
 import { createRequestEvent } from '@solidjs/web'
 import { provideRequestEvent } from '@solidjs/web/storage'
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 
-import '../../network/local-only.ts'
-import { SEED_CIRCLES } from '../../network/seed-data.ts'
-import type { SeedUser } from '../../network/seed-data.ts'
-import { seed } from '../../network/seed.ts'
-import type { LocalNetwork } from '../../network/start.ts'
-import { startLocalNetwork } from '../../network/start.ts'
 import { addressKey } from '../data/address.ts'
 import type { CircleAddress, ThreadAddress } from '../data/address.ts'
 
@@ -20,11 +19,11 @@ import type { CircleAddress, ThreadAddress } from '../data/address.ts'
 // and origins are in .env.test.
 
 const CIRCLE = 'Maple Street Supper Club'
-const seeded = SEED_CIRCLES.find(({ name }) => name === CIRCLE)!
+const seeded = circles.find(({ name }) => name === CIRCLE)!
 const secrets = [CIRCLE, seeded.description, ...seeded.threads.map(({ title }) => title)]
 
 let dataDir: string
-let network: LocalNetwork
+let network: Network
 // These read from the PDS as soon as they are imported, so it has to run first.
 let data: typeof import('../data/api.ts')
 let access: typeof import('./access.ts')
@@ -32,10 +31,10 @@ let dev: typeof import('./auth/dev.ts')
 let circle: CircleAddress & { owner: DidString }
 let thread: ThreadAddress
 
-const dids = new Map<SeedUser, DidString>()
+const dids = new Map<PersonName, DidString>()
 
 /** Runs a request as someone, or signed out. */
-async function as<T>(user: SeedUser | null, run: () => Promise<T>): Promise<T> {
+async function as<T>(user: PersonName | null, run: () => Promise<T>): Promise<T> {
   const did = user && dids.get(user)!
   const viewer = new access.Access(did && { did, kind: 'dev' })
   const request = new Request('http://127.0.0.1:3120/')
@@ -43,7 +42,7 @@ async function as<T>(user: SeedUser | null, run: () => Promise<T>): Promise<T> {
 }
 
 /** Everything a page can load, as text. */
-async function everythingFor(user: SeedUser | null): Promise<string> {
+async function everythingFor(user: PersonName | null): Promise<string> {
   const loads: (() => Promise<unknown>)[] = [
     () => data.loadViewer(),
     () => data.loadCircles(),
@@ -61,7 +60,7 @@ async function everythingFor(user: SeedUser | null): Promise<string> {
 }
 
 /** What the form gets back when a request is refused, or the response if it ended with one. */
-async function answer(user: SeedUser | null, run: () => Promise<unknown>): Promise<unknown> {
+async function answer(user: PersonName | null, run: () => Promise<unknown>): Promise<unknown> {
   try {
     await as(user, run)
   } catch (error) {
@@ -82,8 +81,8 @@ function form(fields: Record<string, string>): FormData {
 
 beforeAll(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'circles-access-'))
-  network = await startLocalNetwork({ dataDir, plcPort: 3122, pdsPort: 3121 })
-  await seed({ pdsUrl: network.pdsUrl, appOrigin: 'http://127.0.0.1:3120', wasSeeded: false })
+  network = await startNetwork({ dataDir, plcPort: 3122, pdsPort: 3121 })
+  await seed(network)
   data = await import('../data/api.ts')
   access = await import('./access.ts')
   dev = await import('./auth/dev.ts')

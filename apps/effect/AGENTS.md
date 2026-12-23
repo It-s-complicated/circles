@@ -4,7 +4,7 @@ A place for communities ("circles") on atproto, public and private. One Node pro
 
 ## Commands from this app directory
 
-- `pnpm dev`: PLC directory, PDS and app on ports 3200 to 3202, seeded on the first run. The [README](README.md) has the accounts
+- `pnpm dev`: the shared [local network](../../packages/network/README.md) and this app on port 3200, seeded on the first run
 - `pnpm check`: format, lint and types. `pnpm check --fix` fixes what it can. Never use plain `vp check`, see [decisions](docs/decisions.md)
 - `pnpm test`: tests. They start their own PLC directory and PDS on ports 3220 to 3237
 - `pnpm build`, then `pnpm preview`: the production build on a local, seeded network

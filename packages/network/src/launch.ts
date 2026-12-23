@@ -1,0 +1,199 @@
+import { type ChildProcess, spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { existsSync } from 'node:fs'
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createInterface } from 'node:readline'
+import { setTimeout } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
+
+import type { Shortcuts } from './local-only.ts'
+import { addShortcuts } from './local-only.ts'
+import type { Network } from './network.ts'
+import { startNetwork } from './network.ts'
+import { seed } from './seed.ts'
+import { circles } from './world.ts'
+
+export const root = fileURLToPath(new URL('../../../', import.meta.url))
+
+export type AppName = 'solid' | 'effect'
+export const isAppName = (name: string | undefined): name is AppName =>
+  name === 'solid' || name === 'effect'
+
+export type AppOptions = {
+  name: AppName
+  port: number
+  /** Where browsers reach it, when that is behind an https proxy. */
+  origin?: string | undefined
+}
+
+export type Launch = {
+  /** Holds everything: accounts, repos, the PLC log and each app's index. */
+  dataDir: string
+  pdsPort: number
+  plcPort: number
+  /** Where browsers reach the PDS, when that is behind an https proxy. */
+  pdsOrigin?: string | undefined
+  apps: AppOptions[]
+  /** Runs what `pnpm build` made instead of the dev servers. */
+  isBuilt?: boolean
+  /** Keeps Vite's caches here, so that this can run next to `pnpm dev`. */
+  cacheDir?: string
+}
+
+export type Running = {
+  network: Network
+  /** Resolves with an exit code as soon as one of the apps stops by itself. */
+  stopped: Promise<number>
+  /** Stops the apps, then the network. */
+  close(): Promise<void>
+}
+
+/** Runs one PLC directory and one PDS with the seeded circles, and the apps on top of it. */
+export async function launch(options: Launch): Promise<Running> {
+  const { dataDir, pdsOrigin, pdsPort } = options
+  const shortcuts: Shortcuts = {}
+  if (pdsOrigin) shortcuts[pdsOrigin] = `http://localhost:${pdsPort}`
+  for (const { origin, port } of options.apps) {
+    if (origin) shortcuts[origin] = `http://127.0.0.1:${port}`
+  }
+  addShortcuts(shortcuts)
+
+  const network = await startNetwork(options)
+  const children: ChildProcess[] = []
+  const close = async () => {
+    await Promise.all(children.map(stop))
+    await network.close()
+  }
+  try {
+    await seedOnce(dataDir, network)
+    for (const app of options.apps) children.push(startApp(app, options, network, shortcuts))
+    const stopped = Promise.race(
+      children.map(async (child) => {
+        const [code]: unknown[] = await once(child, 'exit')
+        return typeof code === 'number' ? code : 1
+      }),
+    )
+    await Promise.all(options.apps.map(({ port }, index) => waitUntilReady(port, children[index]!)))
+    return { network, stopped, close }
+  } catch (error) {
+    await close()
+    throw error
+  }
+}
+
+/** Signing in as everyone takes a while, so that only happens when there are circles to add. */
+async function seedOnce(dataDir: string, network: Network): Promise<void> {
+  const marker = join(dataDir, 'seeded.json')
+  const names = JSON.stringify(circles.map(({ name }) => name))
+  if (existsSync(marker) && (await readFile(marker, 'utf8')) === names) return
+  console.log('Seeding people and circles…')
+  await seed(network)
+  await writeFile(marker, names)
+}
+
+function startApp(app: AppOptions, options: Launch, network: Network, shortcuts: Shortcuts) {
+  const { name, port } = app
+  const cwd = join(root, 'apps', name)
+  const origin = app.origin ?? `http://127.0.0.1:${port}`
+  const database = join(options.dataDir, `${name}.db`)
+  const dev = [
+    join(cwd, 'node_modules/.bin/vp'),
+    'dev',
+    '--host=127.0.0.1',
+    `--port=${port}`,
+    '--strictPort',
+    '--clearScreen=false',
+    ...(options.cacheDir ? ['--bypass-lock'] : []),
+  ] as const
+  // The apps don't share code, and that includes the names of their settings.
+  const { built, env } = {
+    solid: {
+      built: ['node', 'dist/server/node.js'] as const,
+      env: {
+        APP_ORIGIN: origin,
+        PDS_URL: network.pdsUrl,
+        DATABASE_PATH: database,
+        LOCAL_NETWORK: 'true',
+      },
+    },
+    effect: {
+      built: ['node', 'server.ts'] as const,
+      env: {
+        PUBLIC_URL: origin,
+        PDS_URL: network.pdsPublicUrl,
+        PDS_INTERNAL_URL: network.pdsUrl,
+        DATABASE_FILE: database,
+        // Vite only answers to names it knows.
+        __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: new URL(origin).hostname,
+      },
+    },
+  }[name]
+  const [command, ...args] = options.isBuilt ? built : dev
+  const child = spawn(command, args, {
+    cwd,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: {
+      ...process.env,
+      ...(process.stdout.isTTY && { FORCE_COLOR: '1' }),
+      NODE_ENV: options.isBuilt ? 'production' : 'development',
+      NODE_OPTIONS: `--import=${new URL('local-only.ts', import.meta.url).href}`,
+      PLC_URL: network.plcUrl,
+      PORT: String(port),
+      PUBLIC_ORIGINS: JSON.stringify(shortcuts),
+      ...env,
+      ...(options.cacheDir && { VITE_CACHE_DIR: join(options.cacheDir, name) }),
+    },
+  })
+  for (const [from, to] of [
+    [child.stdout, process.stdout],
+    [child.stderr, process.stderr],
+  ] as const) {
+    createInterface(from).on('line', (line) => to.write(`${name.padEnd(6)} │ ${line}\n`))
+  }
+  return child
+}
+
+/** Both apps start with their first request, so this also makes that one. */
+async function waitUntilReady(port: number, child: ChildProcess): Promise<void> {
+  const deadline = Date.now() + 90_000
+  while (Date.now() < deadline && !hasExited(child)) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/api/health`)
+      if (response.ok) return
+    } catch {
+      // Not listening yet.
+    }
+    await setTimeout(200)
+  }
+  throw new Error(`The app on port ${port} ${hasExited(child) ? 'stopped' : "didn't get ready"}`)
+}
+
+const hasExited = (child: ChildProcess) => child.exitCode !== null || child.signalCode !== null
+
+async function stop(child: ChildProcess): Promise<void> {
+  if (hasExited(child)) return
+  const exited = once(child, 'exit')
+  child.kill()
+  await exited
+}
+
+/** Keeps it running until an app stops, or until this process is asked to. */
+export async function runUntilStopped(launches: Launch[]): Promise<void> {
+  const asked = new Promise<number>((resolve) => {
+    process.once('SIGINT', () => resolve(0))
+    process.once('SIGTERM', () => resolve(0))
+  })
+  const running: Running[] = []
+  try {
+    for (const options of launches) {
+      running.push(await launch(options))
+      for (const { name, origin, port } of options.apps) {
+        console.log(`${name.padEnd(6)} │ Ready at ${origin ?? `http://127.0.0.1:${port}`}`)
+      }
+    }
+    process.exitCode = await Promise.race([asked, ...running.map(({ stopped }) => stopped)])
+  } finally {
+    await Promise.all(running.map((one) => one.close()))
+  }
+}

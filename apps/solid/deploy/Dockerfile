@@ -6,14 +6,16 @@ WORKDIR /app
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/lexicons/definitions packages/lexicons/definitions
+COPY packages/network/package.json packages/network/
 COPY apps/solid/package.json apps/solid/
 RUN pnpm install --frozen-lockfile
 
+COPY packages/network packages/network
 COPY apps/solid apps/solid
 WORKDIR /app/apps/solid
-RUN pnpm build && mkdir data && chown node:node data
+RUN pnpm build && mkdir /app/.data && chown node:node /app/.data
 
 USER node
 ENV NODE_ENV=production
 EXPOSE 3100 3101
-CMD ["node", "network/preview.ts"]
+CMD ["node", "../../packages/network/src/preview.ts", "solid"]

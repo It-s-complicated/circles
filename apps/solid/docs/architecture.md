@@ -19,8 +19,7 @@ browser ── pages, server functions ── app ── index (SQLite)
 | `src/server/feeds.ts`, `thread.ts` | Reads. They take circles that `access.ts` returned                                 |
 | `src/server/index`                 | Fills the index: `records.ts` (rules), `public.ts` (firehose), `space.ts` (spaces) |
 | `src/server/auth`                  | OAuth client, sessions, the development sign-in                                    |
-| `src/atproto`                      | Shared with the seed: where a record gets written                                  |
-| `network`                          | Local PLC + PDS, seed, and the preview entry point                                 |
+| `src/atproto`                      | Where a record gets written: a public repo or a space                              |
 
 ## Data contract
 
@@ -36,12 +35,12 @@ Records are [`garden.msg.*`](../../../packages/lexicons/README.md): `group` is a
 
 Choices the lexicon leaves open:
 
-| Question                                  | Here                                                                                                                           |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| What does `thread.group` hold in a space? | The group record's space URI. When reading, any thread in the space belongs to the circle, since a space is one circle         |
-| What does a vote on a thread point at?    | The thread. When reading, votes on its opening post count too, once per person                                                 |
-| `replyTo` on a comment                    | Always set, to the opening post for a top-level comment, so the opening post stays unambiguous. When reading, it may be absent |
-| `group.url` (required)                    | The app's origin. For a private circle that says nothing about it                                                              |
+| Question                                  | Here                                                                                                                                                             |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What does `thread.group` hold in a space? | The group record's space URI. When reading, any thread in the space belongs to the circle, since a space is one circle                                           |
+| What does a vote on a thread point at?    | The thread. When reading, votes on its opening post count too, once per person                                                                                   |
+| `replyTo` on a comment                    | Always set, to the opening post for a top-level comment, so the opening post stays unambiguous. When reading, it may be absent: Effect and the seed leave it out |
+| `group.url` (required)                    | The app's origin. For a private circle that says nothing about it                                                                                                |
 
 ## Private access
 

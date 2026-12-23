@@ -1,5 +1,5 @@
-// Keeps this process on this machine. Load it with `node --import`, before
-// anything makes a request.
+// Keeps this process on this machine. Load it with `node --import`, or import
+// it before anything makes a request.
 import dns from 'node:dns'
 import { syncBuiltinESMExports } from 'node:module'
 import type { TcpSocketConnectOpts } from 'node:net'
@@ -23,29 +23,44 @@ intercept(Socket.prototype, 'connect', (connect, socket, args) => {
 })
 dns.setServers(['127.0.0.1:9'])
 dns.promises.setServers(['127.0.0.1:9'])
-syncBuiltinESMExports()
 
 // The PLC and PDS listen on every interface, and have no option to change that.
 // Previews need it: their proxy is another container.
-if (process.env.LISTEN_ON !== 'every interface') {
-  intercept(Server.prototype, 'listen', (listen, server, args) => {
-    const [port, ...rest] = args
-    const isPortOnly = typeof port === 'number' && typeof rest[0] !== 'string'
-    return Reflect.apply(listen, server, isPortOnly ? [port, '127.0.0.1', ...rest] : args)
-  })
+intercept(Server.prototype, 'listen', (listen, server, args) => {
+  const [port, ...rest] = args
+  const isPortOnly = typeof port === 'number' && typeof rest[0] !== 'string'
+  const isLoopback = process.env['LISTEN_ON'] !== 'every interface'
+  return Reflect.apply(
+    listen,
+    server,
+    isPortOnly && isLoopback ? [port, '127.0.0.1', ...rest] : args,
+  )
+})
+syncBuiltinESMExports()
+
+/**
+ * Behind an HTTPS proxy, the apps and the PDS know each other by their public
+ * origins. Requests between them take the loopback port instead.
+ * `{ "https://pds.example": "http://localhost:3301" }`
+ */
+export type Shortcuts = Record<string, string>
+
+const shortcuts: Shortcuts = JSON.parse(process.env['PUBLIC_ORIGINS'] ?? '{}')
+
+/** For this process. Pass them on to an app's process as `PUBLIC_ORIGINS`. */
+export function addShortcuts(more: Shortcuts): void {
+  Object.assign(shortcuts, more)
 }
 
-// Behind an HTTPS proxy, the app and the PDS know each other by their public
-// origins. Requests between them take the loopback port instead.
-// `{ "https://pds.example": "http://localhost:3101" }`
-const origins: Record<string, string | undefined> = JSON.parse(process.env.PUBLIC_ORIGINS ?? '{}')
 const originalFetch = globalThis.fetch
 globalThis.fetch = (input, init) => {
   const url = new URL(input instanceof Request ? input.url : input)
-  const local = origins[url.origin]
+  const local = shortcuts[url.origin]
   if (!local) return originalFetch(input, init)
-  const target = `${local}${url.pathname}${url.search}`
-  return originalFetch(input instanceof Request ? new Request(target, input) : target, init)
+  // A new request leaves out a `dispatcher`. The one in atproto's safe fetch only
+  // accepts the public origin, which this no longer is.
+  const request = new Request(`${local}${url.pathname}${url.search}`, new Request(input, init))
+  return originalFetch(request)
 }
 
 function isOptions(value: unknown): value is Partial<TcpSocketConnectOpts> {

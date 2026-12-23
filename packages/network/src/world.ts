@@ -1,34 +1,38 @@
 import type { DatetimeString } from '@atproto/lex'
 
-/** Fictional people and conversations for the local network. Nothing here refers to real accounts. */
+/**
+ * The people and conversations of the local network, the same for every app.
+ * All of it is made up. Apps use what they need to sign in as someone, so keep
+ * this file free of anything that can't run in a browser.
+ */
 
 /** Every seeded account uses it. It is printed in the README, so never reuse it. */
-export const SEED_PASSWORD = 'circles-dev'
+export const devPassword = 'circles-dev'
 
-export const SEED_USERS = [
-  /** For whoever runs this: see VISITOR. */
-  'rngesus',
-  'odessa',
-  'milo',
-  'juno',
-  'tobias',
-  'wren',
-  'priya',
-  'hal',
+export const people = [
+  /** For whoever runs this: see `visitor`. */
+  { name: 'rngesus', about: 'Yours. Owns Pocket Projects and the private Back Room' },
+  { name: 'odessa', about: 'Owns the private Maple Street Supper Club' },
+  { name: 'milo', about: 'Owns Slow Trains, and is in three private circles' },
+  { name: 'juno', about: 'Owns Night Sky Watchers. Is in on the surprise but does not follow it' },
+  { name: 'tobias', about: "Owns Repair, Don't Replace and the private Velvet Kazoos" },
+  { name: 'wren', about: 'Owns Tiny Balconies and the private Surprise for Petra' },
+  { name: 'priya', about: 'In The Velvet Kazoos and The Back Room' },
+  { name: 'hal', about: 'Owns Crumb & Crust, and is in three private circles' },
   /** Belongs to no private circle: sign in as Petra to see what an outsider sees. */
-  'petra',
+  { name: 'petra', about: 'In no private circle, and must not find out about the surprise' },
 ] as const
 
-export type SeedUser = (typeof SEED_USERS)[number]
+export type PersonName = (typeof people)[number]['name']
 
 /**
- * The account to try everything with. It owns and joined circles, but the seed
+ * The account to try everything with. It owns and follows circles, but the seed
  * never posts or votes in its name: those are up to whoever uses it.
  */
-export const VISITOR: SeedUser = 'rngesus'
+export const visitor: PersonName = 'rngesus'
 
 export type SeedPost = {
-  author: SeedUser
+  author: PersonName
   text: string
   /** 0 to 1: how likely the others are to vote it up. */
   appeal?: number
@@ -38,7 +42,7 @@ export type SeedPost = {
 }
 
 export type SeedThread = {
-  author: SeedUser
+  author: PersonName
   title: string
   text: string
   /** When it was posted, in UTC. Replies follow at a steady pace. */
@@ -50,25 +54,26 @@ export type SeedThread = {
 }
 
 export type SeedCircle = {
-  owner: SeedUser
+  owner: PersonName
+  /** Also what its record keys and votes are derived from, so a new name makes a new circle. */
   name: string
   description: string
   createdAt: DatetimeString
-  private: boolean
-  /** Everyone who joined, besides the owner. In a private circle, also the member list. */
-  members: SeedUser[]
+  /** Set for a private circle: who the owner let in, besides the owner. */
+  members?: PersonName[]
+  /** Who has it in their feed, besides the owner. In a private circle, only members can. */
+  followers: PersonName[]
   threads: SeedThread[]
 }
 
-export const SEED_CIRCLES: SeedCircle[] = [
+export const circles: SeedCircle[] = [
   {
     owner: 'juno',
     name: 'Night Sky Watchers',
     description:
       'Naked eyes, binoculars, homemade telescopes. Post what you saw, where you stood and how cold it was.',
     createdAt: '2026-10-02T18:00:00.000Z',
-    private: false,
-    members: ['odessa', 'milo', 'wren', 'priya', 'petra'],
+    followers: ['odessa', 'milo', 'wren', 'priya', 'petra'],
     threads: [
       {
         author: 'juno',
@@ -175,8 +180,7 @@ export const SEED_CIRCLES: SeedCircle[] = [
     description:
       'Growing things on four square metres or less. Wind is the enemy, buckets are the answer.',
     createdAt: '2026-10-05T09:00:00.000Z',
-    private: false,
-    members: ['odessa', 'petra', 'priya', 'tobias'],
+    followers: ['odessa', 'petra', 'priya', 'tobias'],
     threads: [
       {
         author: 'wren',
@@ -252,8 +256,7 @@ export const SEED_CIRCLES: SeedCircle[] = [
     description:
       'Toasters, zips, chairs, radios. Show the fault, show the fix, and tell us what you broke on the way.',
     createdAt: '2026-10-09T14:00:00.000Z',
-    private: false,
-    members: ['hal', 'milo', 'juno', 'wren'],
+    followers: ['hal', 'milo', 'juno', 'wren'],
     threads: [
       {
         author: 'hal',
@@ -314,8 +317,7 @@ export const SEED_CIRCLES: SeedCircle[] = [
     description:
       'For people who pick the route with more stops. Timetables, window seats and station bakeries.',
     createdAt: '2026-11-01T11:00:00.000Z',
-    private: false,
-    members: ['petra', 'hal'],
+    followers: ['petra', 'hal'],
     threads: [
       {
         author: 'milo',
@@ -354,8 +356,8 @@ export const SEED_CIRCLES: SeedCircle[] = [
     name: 'Maple Street Supper Club',
     description: 'Our table, our recipes, our grudges about cumin. Members only.',
     createdAt: '2026-10-12T17:00:00.000Z',
-    private: true,
     members: ['milo', 'juno', 'wren', 'rngesus'],
+    followers: ['milo', 'juno', 'wren', 'rngesus'],
     threads: [
       {
         author: 'odessa',
@@ -406,8 +408,8 @@ export const SEED_CIRCLES: SeedCircle[] = [
     description:
       'Rehearsals, set lists and transport. What happens in the garage stays in the garage.',
     createdAt: '2026-11-08T19:00:00.000Z',
-    private: true,
     members: ['priya', 'hal', 'milo'],
+    followers: ['priya', 'hal', 'milo'],
     threads: [
       {
         author: 'priya',
@@ -449,8 +451,7 @@ export const SEED_CIRCLES: SeedCircle[] = [
     name: 'Pocket Projects',
     description: 'Small things people are making, finished or not.',
     createdAt: '2026-12-02T18:00:00.000Z',
-    private: false,
-    members: ['hal', 'priya', 'wren', 'petra'],
+    followers: ['hal', 'priya', 'wren', 'petra'],
     threads: [
       {
         author: 'priya',
@@ -486,8 +487,8 @@ export const SEED_CIRCLES: SeedCircle[] = [
     name: 'The Back Room',
     description: 'A private circle for trying things out: only its members can see that it exists.',
     createdAt: '2026-12-04T18:00:00.000Z',
-    private: true,
     members: ['juno', 'hal', 'priya'],
+    followers: ['juno', 'hal', 'priya'],
     threads: [
       {
         author: 'juno',
@@ -503,6 +504,86 @@ export const SEED_CIRCLES: SeedCircle[] = [
             replies: [{ author: 'juno', text: 'Label it, please.', appeal: 0.7 }],
           },
           { author: 'priya', text: 'Soup. A quantity of soup.', appeal: 0.9 },
+        ],
+      },
+    ],
+  },
+  {
+    owner: 'hal',
+    name: 'Crumb & Crust',
+    description: 'Bread that worked, and bread that became breadcrumbs.',
+    createdAt: '2025-11-22T10:00:00.000Z',
+    followers: ['odessa', 'juno', 'wren', 'milo'],
+    threads: [
+      {
+        author: 'milo',
+        title: 'Starter survived three weeks in a rucksack',
+        text: 'Forgotten since the trip in November. Grey liquid on top, smelled like nail polish. Fed it twice and it doubled overnight.',
+        at: '2025-12-09T07:15:00.000Z',
+        appeal: 0.9,
+      },
+      {
+        author: 'juno',
+        title: 'Rye keeps coming out like a brick',
+        text: 'Whole rye, 80 percent hydration, 24 hours in the fridge. It tastes right and it could hold a door open. Where should I start?',
+        at: '2026-12-07T18:40:00.000Z',
+        appeal: 0.7,
+        replies: [
+          {
+            author: 'hal',
+            text: 'More water first. Whole rye wants 90 or more. It will feel wrong and look like cement. That is the correct feeling.',
+            appeal: 0.95,
+          },
+          { author: 'odessa', text: 'And wait a day before cutting it. The crumb sets.' },
+          {
+            author: 'tobias',
+            text: 'Just buy bread.',
+            appeal: 0,
+            replies: [
+              {
+                author: 'hal',
+                text: 'Tobias, this is the wrong circle for that opinion.',
+                appeal: 0.9,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    owner: 'wren',
+    name: 'Surprise for Petra',
+    description: 'Planning the birthday on the 14th. Petra is not in here. Keep it that way.',
+    createdAt: '2026-12-16T19:00:00.000Z',
+    members: ['juno', 'hal', 'milo'],
+    // Juno can read it and has written in it, but doesn't have it in the feed.
+    followers: ['hal', 'milo'],
+    threads: [
+      {
+        author: 'wren',
+        title: 'The observatory said yes',
+        text: 'We get the small dome from eight to eleven on the 14th. They need a headcount by the 5th. Cover story so far: dinner at mine.',
+        at: '2026-12-17T20:10:00.000Z',
+        appeal: 0.9,
+        replies: [
+          {
+            author: 'milo',
+            text: 'She asked me directly on Tuesday whether something was going on. I talked about gravel for five minutes.',
+            appeal: 0.9,
+            replies: [
+              {
+                author: 'hal',
+                text: 'A subject you have no opinions on. She knows.',
+                appeal: 1,
+              },
+            ],
+          },
+          {
+            author: 'juno',
+            text: 'Cake: I am doing the rye. A doorstop with candles.',
+            appeal: 0.9,
+          },
         ],
       },
     ],

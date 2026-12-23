@@ -8,6 +8,6 @@
 | `com.atproto.label.defs`, `site.standard.theme.*` | Referenced by `garden.msg`, installed with `lex install` and pinned in [lexicons.json](../../../packages/lexicons/lexicons.json)                                                             |
 | `de.einzelmensch.circles.circle`                  | This project. The type of a private circle's space                                                                                                                                           |
 
-`de.einzelmensch.circles.circle` exists only in this repo and on local networks. **Don't publish it to the real network.** `local/LocalNetwork.ts` publishes the files to an account on the local PDS, because the PDS has to look up the space type to know which collections an OAuth `space:` scope covers.
+`de.einzelmensch.circles.circle` exists only in this repo and on local networks. **Don't publish it to the real network.** The [local network](../../../packages/network/src/network.ts) publishes the files to an account on the local PDS, because the PDS has to look up the space type to know which collections an OAuth `space:` scope covers.
 
 garden.msg is a draft, so it's vendored instead of fetched. To update, replace the files from a newer commit, change the hash above and run `pnpm lexicons`, `pnpm check` and `pnpm test`.

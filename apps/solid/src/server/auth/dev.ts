@@ -2,9 +2,8 @@ import 'server-only'
 
 import type { DidString } from '@atproto/lex'
 import { PasswordSession } from '@atproto/lex-password-session'
+import { devPassword, people } from '@circles/network/world'
 import { env } from 'virtual:solid-env/server'
-
-import { SEED_PASSWORD, SEED_USERS } from '../../../network/seed-data.ts'
 
 // Signs in as seeded accounts with their public password, for switching between
 // them quickly. Only ever imported behind `import.meta.env.DEV`; a test checks
@@ -13,7 +12,7 @@ import { SEED_PASSWORD, SEED_USERS } from '../../../network/seed-data.ts'
 const agents = new Map<DidString, Promise<PasswordSession>>()
 
 export function isSeedUser(name: unknown): name is string {
-  return SEED_USERS.some((user) => user === name)
+  return people.some((person) => person.name === name)
 }
 
 export async function signInAsSeedUser(name: string): Promise<DidString> {
@@ -33,5 +32,5 @@ export function devAgent(did: DidString): Promise<PasswordSession> {
 }
 
 function logIn(identifier: string): Promise<PasswordSession> {
-  return PasswordSession.login({ service: env.PDS_URL, identifier, password: SEED_PASSWORD })
+  return PasswordSession.login({ service: env.PDS_URL, identifier, password: devPassword })
 }

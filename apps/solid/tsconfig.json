@@ -23,5 +23,5 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "network", "scripts", "*.ts"]
+  "include": ["src", "scripts", "*.ts"]
 }
