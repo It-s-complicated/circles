@@ -1,6 +1,9 @@
 import type { ChildProcess } from 'node:child_process'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+import type { IncomingMessage } from 'node:http'
+import { request } from 'node:http'
+import { text } from 'node:stream/consumers'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -40,6 +43,17 @@ const post = (path: string, body: Record<string, string>, site = 'same-origin') 
     body: new URLSearchParams(body),
     redirect: 'manual',
   })
+
+/** Opens a page of the PDS, which only answers browsers that follow a link. `fetch` can't pass for one. */
+async function navigate(url: string): Promise<string> {
+  const headers = {
+    'sec-fetch-dest': 'document',
+    'sec-fetch-mode': 'navigate',
+    'sec-fetch-site': 'cross-site',
+  }
+  const [response]: IncomingMessage[] = await once(request(url, { headers }).end(), 'response')
+  return text(response!)
+}
 
 /** The address of the private circle, and of a thread in it. */
 let circle: string
@@ -151,7 +165,9 @@ describe('sign-in', () => {
     const signIn = await post('/oauth/sign-in', { handle: 'odessa.test', returnTo: '/circles' })
     expect(signIn.headers.get('location')).toMatch('http://localhost:3131/oauth/authorize?')
     const signUp = await post('/oauth/sign-up', { returnTo: '/' })
-    expect(signUp.headers.get('location')).toMatch('http://localhost:3131/oauth/authorize?')
+    const signUpPage = await navigate(signUp.headers.get('location')!)
+    expect(signUpPage).toMatch(/promptMode\W+create\W/)
+    expect(signUpPage).toMatch(/inviteCodeRequired\W+false\W/)
     for (const returnTo of [
       '//example.com',
       '/\\example.com',

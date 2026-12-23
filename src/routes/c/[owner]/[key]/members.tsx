@@ -5,7 +5,7 @@ import { defineFileRoute } from '@solidjs/router/fs'
 import { Title } from '@solidjs/meta'
 
 import { BackToCircle } from '@/components/CirclePage.tsx'
-import { Field, FormMessage, issuesFrom, PageTitle } from '@/components/Form.tsx'
+import { clearSent, Field, FormMessage, issuesFrom, PageTitle } from '@/components/Form.tsx'
 import { NotFound } from '@/components/Notice.tsx'
 import { displayName, PersonName } from '@/components/Person.tsx'
 import type { CircleAddress } from '@/data/address.ts'
@@ -49,7 +49,7 @@ function AddMember(props: { address: CircleAddress }) {
     for (const submission of submissions) submission.clear()
   })
   addMember.onSettled((submission) => {
-    if (!submission.error) form.reset()
+    if (!submission.error) clearSent(form, submission.input[1])
   })
   return (
     <form

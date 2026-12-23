@@ -5,6 +5,7 @@ import ArrowBigUp from '@lucide/solid/icons/arrow-big-up'
 
 import { getViewer } from '@/data/circles.ts'
 import { submitVote } from '@/data/api.ts'
+import { signInPath } from '@/data/address.ts'
 import type { ThreadAddress } from '@/data/address.ts'
 
 type VotesProps = {
@@ -30,7 +31,7 @@ export function Votes(props: VotesProps) {
 
   const press = async (direction: number) => {
     if (!viewer()) {
-      navigate(`/sign-in?${new URLSearchParams({ returnTo: location.pathname })}`)
+      navigate(signInPath(location.pathname))
       return
     }
     setFailed(false)

@@ -9,11 +9,12 @@ const api = vi.hoisted(() => ({
   view: null as ThreadView | null,
   submitVote: vi.fn<typeof Api.submitVote>(),
   submitComment: vi.fn<typeof Api.submitComment>(),
+  loadViewer: vi.fn<typeof Api.loadViewer>(),
 }))
 
 vi.mock('./data/api.ts', async (load) => ({
   ...(await load<typeof Api>()),
-  loadViewer: async () => api.viewer,
+  loadViewer: api.loadViewer,
   loadThread: async () => api.view,
   submitVote: api.submitVote,
   submitComment: api.submitComment,
@@ -78,6 +79,7 @@ async function openThread() {
 beforeEach(() => {
   api.viewer = { person: wren, circles: [circle] }
   api.view = makeView()
+  api.loadViewer.mockReset().mockImplementation(async () => api.viewer)
   api.submitVote.mockReset().mockResolvedValue()
   api.submitComment.mockReset().mockResolvedValue()
 })
@@ -123,6 +125,35 @@ it('answers a comment from a form that opens focused and closes when it is done'
   expect(address).toMatchObject({ owner: 'milo.test', thread: 'thread' })
   expect(replyTo).toBe('at://did:plc:wren/garden.msg.post/comment')
   expect(form.get('text')).toBe('Agreed')
+})
+
+it('sends a comment once, and keeps what was typed since', async () => {
+  let finish!: () => void
+  api.submitComment.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+  const main = await openThread()
+  const field = await main.findByLabelText('Your comment')
+  fireEvent.input(field, { target: { value: 'First' } })
+  fireEvent.submit(field.closest('form')!)
+  await vi.waitFor(() => expect(field.closest('form')).toHaveAttribute('aria-busy', 'true'))
+  fireEvent.submit(field.closest('form')!)
+  fireEvent.input(field, { target: { value: 'First, and second' } })
+  finish()
+  await vi.waitFor(() => expect(field.closest('form')).not.toHaveAttribute('aria-busy', 'true'))
+  expect(api.submitComment).toHaveBeenCalledOnce()
+  expect(field).toHaveValue('First, and second')
+})
+
+it('drops a private circle everywhere once a page in it is refused', async () => {
+  const main = await openThread()
+  const menu = document.querySelector<HTMLElement>('#menu')!
+  expect(await within(menu).findByText('Slow Trains')).toBeInTheDocument()
+  await main.findByText('I need to know.')
+
+  api.view = null
+  api.viewer = { person: wren, circles: [] }
+  fireEvent.click(main.getByRole('link', { name: 'Top' }))
+  expect(await main.findByRole('heading', { name: 'Nothing here for you' })).toBeVisible()
+  expect(within(menu).queryByText('Slow Trains')).toBeNull()
 })
 
 it('offers no way to answer in a locked thread', async () => {

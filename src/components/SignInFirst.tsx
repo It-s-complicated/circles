@@ -2,6 +2,7 @@ import type { ParentProps } from 'solid-js'
 import { createMemo, Show } from 'solid-js'
 import { useLocation } from '@solidjs/router'
 
+import { signInPath } from '@/data/address.ts'
 import { getViewer } from '@/data/circles.ts'
 
 import { Notice } from './Notice.tsx'
@@ -15,10 +16,7 @@ export function SignInFirst(props: ParentProps<{ to: string }>) {
       when={viewer()}
       fallback={
         <Notice title={`Sign in to ${props.to}`}>
-          <a
-            class="button button-primary"
-            href={`/sign-in?${new URLSearchParams({ returnTo: location.pathname })}`}
-          >
+          <a class="button button-primary" href={signInPath(location.pathname)}>
             Sign in or create an account
           </a>
         </Notice>

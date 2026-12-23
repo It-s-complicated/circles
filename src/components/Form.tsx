@@ -15,6 +15,13 @@ function isIssues(error: unknown): error is Issues {
   return typeof error === 'object' && error !== null && !(error instanceof Error)
 }
 
+/** Empties a form after it was sent, unless someone kept typing in it. */
+export function clearSent(form: HTMLFormElement, sent: FormData): boolean {
+  const isUnchanged = [...new FormData(form)].every(([name, value]) => sent.get(name) === value)
+  if (isUnchanged) form.reset()
+  return isUnchanged
+}
+
 export function FormMessage(props: { message: string | undefined }) {
   return (
     <Show when={props.message}>
@@ -64,7 +71,7 @@ export function Field(props: FieldProps) {
             maxlength={props.maxlength}
             placeholder={props.placeholder}
             required={props.required}
-            value={props.value}
+            defaultValue={props.value}
             autocomplete={props.autocomplete}
             autocapitalize={props.autocomplete === 'username' ? 'none' : undefined}
             aria-invalid={props.issue ? 'true' : undefined}

@@ -11,6 +11,7 @@ import { PersonName } from '@/components/Person.tsx'
 import { countOf, SortLinks, ThreadFlags } from '@/components/Threads.tsx'
 import { TimeAgo } from '@/components/TimeAgo.tsx'
 import { Votes } from '@/components/Votes.tsx'
+import { signInPath } from '@/data/address.ts'
 import type { ThreadAddress } from '@/data/address.ts'
 import type { ThreadView } from '@/data/circles.ts'
 import { getThread, getViewer } from '@/data/circles.ts'
@@ -90,10 +91,7 @@ function Discussion(props: { view: ThreadView; address: ThreadAddress }) {
         <Show
           when={viewer()}
           fallback={
-            <a
-              class="button"
-              href={`/sign-in?${new URLSearchParams({ returnTo: location.pathname })}`}
-            >
+            <a class="button" href={signInPath(location.pathname)}>
               Sign in to comment
             </a>
           }
