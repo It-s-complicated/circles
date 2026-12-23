@@ -4,8 +4,8 @@ Every pull request against `main` gets one container with both production builds
 
 | What | Address |
 | --- | --- |
-| Solid | `https://pr-<number>-solid-circles.homelab.einzelmensch.de` |
-| Effect | `https://pr-<number>-effect-circles.homelab.einzelmensch.de` |
+| Solid | `https://pr-<number>-circles-solid-app.homelab.einzelmensch.de` |
+| Effect | `https://pr-<number>-circles-effect-app.homelab.einzelmensch.de` |
 | Their PDS | `https://pr-<number>-circles-pds.homelab.einzelmensch.de` |
 
 After a deployment it takes about half a minute until everything is seeded.
@@ -32,7 +32,7 @@ In the `circles` project, `circles-pr` uses the GitHub app for `It-s-complicated
 | --- | --- |
 | Build pack | Docker Compose, with the repository root as the base directory |
 | Compose file | `/compose.preview.yaml` |
-| Domains of `circles`, in this order | `https://solid-circles.homelab.einzelmensch.de:3100`, `https://effect-circles.homelab.einzelmensch.de:3200`, `https://circles-pds.homelab.einzelmensch.de:3301` |
+| Domains of `circles`, in this order | `https://circles-solid-app.homelab.einzelmensch.de:3100`, `https://circles-effect-app.homelab.einzelmensch.de:3200`, `https://circles-pds.homelab.einzelmensch.de:3301` |
 | Preview URL template | `pr-{{pr_id}}-{{domain}}`: one label, which is all the wildcard certificate covers |
 | Preview deployments | On, for pull requests against `main` |
 | Automatic deployment | Off: `main` itself isn't deployed |
