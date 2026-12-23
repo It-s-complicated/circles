@@ -1,8 +1,17 @@
 import { type Event, Firehose } from '@atproto/sync'
 import { getAndParseRecord, readCarWithRoot, verifyRepo } from '@atproto/repo'
-import { Context, Effect, Layer, Option, Schedule, Schema, Stream } from 'effect'
+import {
+  Context,
+  Effect,
+  FiberMap,
+  Layer,
+  Option,
+  Schedule,
+  Schema,
+  Semaphore,
+  Stream,
+} from 'effect'
 import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
-import { SqlClient, SqlSchema } from 'effect/sql'
 import { Did } from '#domain/Circle'
 import { Identities } from './Identities.ts'
 import { collections, Records } from './Records.ts'
@@ -24,10 +33,17 @@ class SyncError extends Schema.TaggedError<SyncError, { readonly brand: unique s
   { cause: Schema.Defect() },
 ) {}
 
+/** What `getRepo` says about an account that isn't active any more. */
+const Refusal = Schema.Struct({ error: Schema.String })
+const inactive = new Set(['RepoNotFound', 'RepoTakendown', 'RepoSuspended', 'RepoDeactivated'])
+
 /**
- * Keeps the index up to date with the public repos on the PDS. On start it
- * fetches the repos that changed while the app was off, or all of them when the
- * index is new. Then it follows the firehose.
+ * Keeps the index up to date with the public repos on the PDS.
+ *
+ * There is one way into the index: fetch a whole repo, verify it and put it in
+ * place of what was there, in one transaction. The firehose only says whose repo
+ * to fetch, so its events may come late, twice, in part or not at all, and the
+ * next fetch of that repo still gets everything right.
  */
 export class PublicSync extends Context.Service<
   PublicSync,
@@ -39,21 +55,25 @@ export class PublicSync extends Context.Service<
   static readonly layer = Layer.effect(
     PublicSync,
     Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient
       const records = yield* Records
       const identities = yield* Identities
       const { pdsUrl } = yield* Settings
       const http = (yield* HttpClient.HttpClient).pipe(
         HttpClient.mapRequest(HttpClientRequest.prependUrl(`${pdsUrl}/xrpc`)),
-        HttpClient.filterStatusOk,
       )
+      const attempt = <A>(run: () => Promise<A>) =>
+        Effect.tryPromise({ try: run, catch: (cause) => new SyncError({ cause }) })
 
-      const resync = Effect.fn('PublicSync.resync')(function* (did: Did) {
-        const car = yield* http
-          .get('/com.atproto.sync.getRepo', { urlParams: { did } })
-          .pipe(Effect.flatMap((response) => response.arrayBuffer))
-        const attempt = <A>(run: () => Promise<A>) =>
-          Effect.tryPromise({ try: run, catch: (cause) => new SyncError({ cause }) })
+      const pull = Effect.fn('PublicSync.pull')(function* (did: Did) {
+        const place = { space: '', repo: did } as const
+        const response = yield* http.get('/com.atproto.sync.getRepo', { urlParams: { did } })
+        if (response.status === 400) {
+          const { error } = yield* HttpClientResponse.schemaBodyJson(Refusal)(response)
+          if (inactive.has(error)) return yield* records.removeRepo(place)
+        }
+        const car = yield* HttpClientResponse.filterStatusOk(response).pipe(
+          Effect.flatMap((ok) => ok.arrayBuffer),
+        )
         const { blocks, root } = yield* attempt(() => readCarWithRoot(new Uint8Array(car)))
         const key = yield* attempt(() => identities.resolver.did.resolveAtprotoKey(did))
         const repo = yield* attempt(() => verifyRepo(blocks, root, did, key))
@@ -65,9 +85,36 @@ export class PublicSync extends Context.Service<
             ),
           { concurrency: 1 },
         )
-        yield* records.replaceRepo({ space: '', repo: did }, { rev: repo.commit.rev }, found)
+        yield* records.replaceRepo(place, { rev: repo.commit.rev }, found)
         if (found.length > 0) yield* identities.remember([did])
       })
+
+      // One at a time, so a slow answer can't replace what a later one brought.
+      const oneAtATime = yield* Semaphore.make(1)
+      const retries = yield* FiberMap.make<Did>()
+      /**
+       * Fetches a repo now. If that fails it keeps trying in the background, and
+       * the other repos don't wait for it.
+       */
+      const refresh = (did: Did) => {
+        const once = oneAtATime.withPermit(pull(did))
+        return once.pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning(`Could not read the repo of ${did}`, cause).pipe(
+              Effect.andThen(
+                once.pipe(
+                  Effect.sandbox,
+                  Effect.retry(
+                    Schedule.min([Schedule.exponential('500 millis'), Schedule.spaced('1 minute')]),
+                  ),
+                  FiberMap.run(retries, did),
+                ),
+              ),
+              Effect.asVoid,
+            ),
+          ),
+        )
+      }
 
       const listRepos = Stream.paginate(Option.none<string>(), (cursor) =>
         http
@@ -75,22 +122,11 @@ export class PublicSync extends Context.Service<
             urlParams: { limit: 500, cursor: Option.getOrUndefined(cursor) },
           })
           .pipe(
+            Effect.flatMap(HttpClientResponse.filterStatusOk),
             Effect.flatMap(HttpClientResponse.schemaBodyJson(RepoList)),
             Effect.map((page) => [page.repos, pageAfter(page.cursor)] as const),
           ),
       )
-
-      /** Tries until it works, as nothing else would bring back what was missed. */
-      const resyncUntilDone = (did: Did) =>
-        resync(did).pipe(
-          Effect.tapCause((cause) => Effect.logWarning(`Could not read the repo of ${did}`, cause)),
-          Effect.sandbox,
-          Effect.retry(
-            Schedule.min([Schedule.exponential('500 millis'), Schedule.spaced('1 minute')]),
-          ),
-          Effect.orDie,
-        )
-
       const heads = yield* records.heads('')
       const listed = yield* listRepos.pipe(Stream.runCollect, Effect.orDie)
       const active = listed.filter((repo) => repo.active !== false)
@@ -101,84 +137,43 @@ export class PublicSync extends Context.Service<
       })
       yield* Effect.forEach(
         active.filter(({ did, rev }) => heads.get(did)?.rev !== rev),
-        ({ did }) =>
-          resync(did).pipe(
-            // One broken repo mustn't keep the app from starting.
-            Effect.catchCause(() => resyncUntilDone(did).pipe(Effect.forkScoped)),
-          ),
-        { concurrency: 8, discard: true },
+        ({ did }) => refresh(did),
+        { concurrency: 1, discard: true },
       )
 
-      const findCursor = SqlSchema.findOneOption({
-        Request: Schema.Void,
-        Result: Schema.Struct({ cursor: Schema.Int }),
-        execute: () => sql`SELECT cursor FROM firehose`,
-      })
-      const saveCursor = (seq: number) =>
-        sql`INSERT INTO firehose ${sql.insert({ id: 1, cursor: seq })}
-          ON CONFLICT (id) DO UPDATE SET cursor = excluded.cursor`
-
       const handle = Effect.fnUntraced(function* (event: Event) {
-        const place = { space: '', repo: event.did } as const
-        switch (event.event) {
-          case 'identity':
-            yield* identities.refresh(event.did)
-            break
-          case 'account':
-            yield* event.active ? resync(event.did) : records.removeRepo(place)
-            break
-          case 'sync':
-            yield* resync(event.did)
-            break
-          case 'create':
-          case 'update':
-          case 'delete': {
-            // A resync may already have gone past this commit.
-            const indexed = yield* records.rev(place)
-            if (Option.exists(indexed, (rev) => rev > event.rev)) break
-            if (event.event !== 'delete') yield* identities.remember([event.did])
-            yield* records.transaction(
-              Effect.andThen(
-                event.event === 'delete'
-                  ? records.remove(place, event.collection, event.rkey)
-                  : records.put(place, event),
-                records.setHead(place, { rev: event.rev }),
-              ),
-            )
-          }
+        if (event.event === 'identity') return yield* identities.refresh(event.did)
+        if (event.event !== 'account' && event.event !== 'sync') {
+          // Each record of a commit is an event of its own.
+          const indexed = yield* records.rev({ space: '', repo: event.did })
+          if (Option.exists(indexed, (rev) => rev >= event.rev)) return
         }
+        yield* refresh(event.did)
       })
-      const process = (event: Event) =>
-        handle(event).pipe(
-          Effect.catchCause((cause) =>
-            Effect.logWarning('An event could not be indexed', cause).pipe(
-              Effect.andThen(resyncUntilDone(event.did)),
-            ),
-          ),
-          // A commit with several records arrives as several events with one
-          // number. Stopping between them must replay all of it, and replaying
-          // what's already there changes nothing.
-          Effect.andThen(saveCursor(event.seq - 1)),
-          Effect.asVoid,
-        )
 
       const services = yield* Effect.context<never>()
+      // Not stored: the comparison above covers what happened while the app was
+      // off. From the start of the PDS's backlog, so nothing falls between that
+      // comparison and the connection. What's already indexed is skipped.
+      let cursor = 0
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           const firehose = new Firehose({
             service: pdsUrl.replace(/^http/, 'ws'),
             idResolver: identities.resolver,
             filterCollections: collections,
+            // Nothing in an event is used but whose repo to fetch.
+            unauthenticatedCommits: true,
             unauthenticatedHandles: true,
             subscriptionReconnectDelay: 1000,
-            getCursor: () =>
-              findCursor().pipe(
-                // Replaying what a resync already covered is harmless. Starting
-                // at "now" could miss what happened since the resync.
-                Effect.map(Option.match({ onNone: () => 0, onSome: ({ cursor }) => cursor })),
+            getCursor: () => cursor,
+            handleEvent: (event) =>
+              handle(event).pipe(
+                Effect.map(() => {
+                  cursor = event.seq
+                }),
                 Effect.runPromiseWith(services),
               ),
-            handleEvent: (event) => Effect.runPromiseWith(services)(process(event)),
             onError: (error) =>
               Effect.runForkWith(services)(Effect.logWarning('The firehose had an error', error)),
           })

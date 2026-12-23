@@ -313,6 +313,7 @@ export class Circles extends Context.Service<
         createThread: Effect.fn('Circles.createThread')(function* (maybeViewer, ref, input) {
           const { client, viewer } = yield* signedIn(maybeViewer)
           const circle = yield* access.circle(viewer, ref, ({ circle }) => Effect.succeed(circle))
+          yield* assertExpected(circle, input)
           const createdAt = yield* now
           const rkey = yield* nextKey
           const uri = (
@@ -339,7 +340,8 @@ export class Circles extends Context.Service<
           return { ...ref, author: viewer.name, rkey }
         }),
 
-        comment: Effect.fn('Circles.comment')(function* (maybeViewer, ref, { replyTo, text }) {
+        comment: Effect.fn('Circles.comment')(function* (maybeViewer, ref, input) {
+          const { replyTo, text } = input
           const { client, viewer } = yield* signedIn(maybeViewer)
           const { circle, thread } = yield* access.circle(
             viewer,
@@ -353,6 +355,7 @@ export class Circles extends Context.Service<
               return { circle: found.circle, thread }
             }),
           )
+          yield* assertExpected(circle, input)
           const rkey = yield* nextKey
           yield* write(client, circle, viewer.did, [
             {
@@ -468,6 +471,14 @@ const operation =
           rkey: write.rkey,
           value: write.record,
         }
+
+/**
+ * An owner can have a public circle and a private one under the same key, made
+ * with another app, and the public one answers for that URL. Whoever is writing
+ * for a private circle must not end up in the public one.
+ */
+const assertExpected = (circle: FoundCircle, { isPrivate }: { readonly isPrivate: boolean }) =>
+  (circle.space !== '') === isPrivate ? Effect.void : Effect.fail(new CircleNotFound())
 
 /**
  * The last line of defence before a write leaves: a reference to a private

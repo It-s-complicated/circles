@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { HttpRouter, HttpServerResponse } from 'effect/http'
+import { HttpEffect, HttpRouter, HttpServerResponse } from 'effect/http'
 
 /**
  * Headers for every response. `no-store` matters most: what one person may read
@@ -7,13 +7,16 @@ import { HttpRouter, HttpServerResponse } from 'effect/http'
  */
 export const SecurityHeaders = HttpRouter.middleware(
   (httpEffect) =>
-    Effect.map(
-      httpEffect,
-      HttpServerResponse.setHeaders({
-        'cache-control': 'private, no-store',
-        'referrer-policy': 'same-origin',
-        'x-content-type-options': 'nosniff',
-      }),
-    ),
+    // On the way out, so the answers the router and the API make themselves,
+    // such as for a malformed query, get them too.
+    HttpEffect.appendPreResponseHandler((_request, response) =>
+      Effect.succeed(
+        HttpServerResponse.setHeaders(response, {
+          'cache-control': 'private, no-store',
+          'referrer-policy': 'same-origin',
+          'x-content-type-options': 'nosniff',
+        }),
+      ),
+    ).pipe(Effect.andThen(httpEffect)),
   { global: true },
 )

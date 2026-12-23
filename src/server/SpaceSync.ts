@@ -196,13 +196,13 @@ export class SpaceSync extends Context.Service<
         const { spaceRev } = yield* attempt((signal) => space.authorize({ signal })).pipe(
           Effect.tapError((error) => (error.code === 'SpaceDeleted' ? forget(uri) : Effect.void)),
         )
-        // Once per start is enough, as the index can't be deleted while running.
-        if (client.did === space.ref.spaceDid && !suggested.has(uri)) {
-          yield* suggestToMembers(client, space.ref)
-        }
         const known = yield* findRev(uri).pipe(Effect.orDie)
         const rev = Option.getOrUndefined(known)?.rev ?? undefined
-        if (spaceRev !== undefined && spaceRev === rev) return version(uri)
+        const isUpToDate = spaceRev !== undefined && spaceRev === rev
+        if (client.did === space.ref.spaceDid && !(isUpToDate && suggested.has(uri))) {
+          yield* suggestToMembers(client, space.ref)
+        }
+        if (isUpToDate) return version(uri)
 
         const complete = yield* pull(space)
         const { skey, spaceDid } = SpaceRef.parse(uri)

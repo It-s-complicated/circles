@@ -120,12 +120,20 @@ export const NewCircle = Schema.Struct({
 })
 export type NewCircle = typeof NewCircle.Type
 
-export const NewThread = Schema.Struct({ title: trimmed(limits.title), text: trimmed(limits.text) })
+/** Whether the writer was looking at a private circle. A write that would land elsewhere is refused. */
+const isPrivate = Schema.Boolean
+
+export const NewThread = Schema.Struct({
+  title: trimmed(limits.title),
+  text: trimmed(limits.text),
+  isPrivate,
+})
 export type NewThread = typeof NewThread.Type
 
 export const NewComment = Schema.Struct({
   text: trimmed(limits.text),
   replyTo: Schema.NullOr(RecordUri),
+  isPrivate,
 })
 export type NewComment = typeof NewComment.Type
 

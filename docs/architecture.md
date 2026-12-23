@@ -29,9 +29,9 @@ Records are [`garden.msg.*`](https://github.com/erlend-sh/thread-lexicon), vendo
 
 The index is one `record` table plus SQL views (`circle`, `thread`, `comment`, `vote`, `subscription`) that give the JSON its meaning. A record in a space belongs to that space's circle, whatever its `group` field says, and a record can only refer to records in the same place (the public network, or the same space). So a public record can't attach itself to a private circle, and a private vote or reply can't change a public count.
 
-Public records come from one PDS, set with `PDS_URL`. On start `PublicSync` compares the revision of every repo there with the index and fetches the ones that differ as verified CAR files. Then it follows the firehose from the last stored position. A public account on another PDS can't sign in and isn't indexed.
+Public records come from one PDS, set with `PDS_URL`. There is one way in: `PublicSync` fetches a whole repo as a CAR file, verifies it and swaps it in, in one transaction. It does that for every repo whose revision differs on start, and for the repo named in each firehose event after that. What an event contains isn't used, so events may come late, twice or in part without doing harm. A repo that can't be fetched is retried in the background while the others go on. This is wasteful for big repos, and simple. When it gets too slow, `getRepo` takes a `since` revision.
 
-A commit with several records arrives as several firehose events with one sequence number, so the stored position is always one behind: stopping halfway replays the whole commit. When an event can't be indexed, the repo is fetched again until that works, because the firehose client moves on regardless.
+A public account on another PDS can't sign in and isn't indexed.
 
 ## Access to private circles
 
@@ -59,6 +59,8 @@ Spaces are access control, not encryption. The operators of the members' PDSes a
 Every write goes to the author's PDS through their session: `com.atproto.repo.*` for public circles, `com.atproto.space.*` for private ones. The app checks access first with the same `Access` call.
 
 Where a record goes is decided by the circle `Access` returned, never by the request. What it refers to (circle, thread, parent, subject) is looked up in that same circle first. Otherwise a public vote on a private thread would publish the private circle's URI, and hiding it in the index afterwards would be too late. `assertSamePlace` checks this once more on every record before it leaves.
+
+An owner can use another app to make a public circle with the key of their private one. The public one then answers for that URL. So a new thread or comment says whether its author was looking at a private circle (`isPrivate`), and if the circle found isn't of that kind the write is refused instead of ending up in public.
 
 After a write the app waits until its own sync has picked the record up, for up to four seconds, so the author sees it on the next read. There is one path into the index, so there is no local copy of a write to reconcile. If the sync is slower than that the write still counts as done, because it is: it's in the author's repo.
 

@@ -1,9 +1,17 @@
 import { assert, layer } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
-import { TestApp } from './support/TestApp.ts'
+import { type Person, TestApp } from './support/TestApp.ts'
 
 const Ref = Schema.fromJsonString(Schema.Struct({ owner: Schema.String, key: Schema.String }))
+
+const createCircle = Effect.fnUntraced(function* (owner: Person, name: string) {
+  const app = yield* TestApp
+  const payload = { name, description: '', isPrivate: false }
+  const { body } = yield* app.request(owner, 'POST', '/api/circles', payload)
+  const ref = yield* Schema.decodeEffect(Ref)(body)
+  return `/api/circles/${ref.owner}/${ref.key}`
+})
 
 layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('public sync', (it) => {
   it.effect('a record that could not be indexed comes back', () =>
@@ -11,13 +19,7 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('publ
       const app = yield* TestApp
       const sql = yield* SqlClient.SqlClient
       const ana = yield* app.person('ana')
-      const created = yield* app.request(ana, 'POST', '/api/circles', {
-        name: 'Clouds',
-        description: '',
-        isPrivate: false,
-      })
-      const { key, owner } = yield* Schema.decodeEffect(Ref)(created.body)
-      const threads = `/api/circles/${owner}/${key}/threads`
+      const threads = `${yield* createCircle(ana, 'Clouds')}/threads`
 
       // The thread and its opening post are one commit. Storing the post fails.
       yield* sql`CREATE TABLE broken (id INTEGER)`
@@ -25,13 +27,48 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('publ
       yield* sql`CREATE TRIGGER break_posts BEFORE INSERT ON record
         WHEN NEW.collection = 'garden.msg.post' AND EXISTS (SELECT 1 FROM broken)
         BEGIN SELECT RAISE(ABORT, 'disk trouble'); END`
-      yield* app.request(ana, 'POST', threads, { title: 'Cumulus', text: 'Like cotton' })
+      yield* app.request(ana, 'POST', threads, {
+        title: 'Cumulus',
+        text: 'Like cotton',
+        isPrivate: false,
+      })
       const without = yield* app.request(ana, 'GET', threads)
       assert.notInclude(without.body, 'Like cotton')
 
       yield* sql`DELETE FROM broken`
       const healed = yield* app.eventually(ana, threads, ({ body }) => body.includes('Like cotton'))
       assert.include(healed.body, 'Cumulus')
+    }),
+  )
+
+  it.effect('a deactivated account disappears, comes back, and holds nobody else up', () =>
+    Effect.gen(function* () {
+      const app = yield* TestApp
+      const [bela, cleo] = yield* Effect.all([app.person('bela'), app.person('cleo')], {
+        concurrency: 2,
+      })
+      yield* createCircle(bela, 'Knots')
+      const setActive = (method: 'activateAccount' | 'deactivateAccount') =>
+        Effect.promise(() =>
+          bela.client.agent.fetchHandler(`/xrpc/com.atproto.server.${method}`, {
+            method: 'POST',
+            ...(method === 'deactivateAccount' && {
+              headers: { 'content-type': 'application/json' },
+              body: '{}',
+            }),
+          }),
+        )
+      // The first two events describe a state that's over when they are read.
+      yield* setActive('deactivateAccount')
+      yield* setActive('activateAccount')
+      yield* setActive('deactivateAccount')
+      yield* createCircle(cleo, 'Bells')
+      const without = yield* app.eventually(cleo, '/api/circles', ({ body }) =>
+        body.includes('Bells'),
+      )
+      assert.notInclude(without.body, 'Knots')
+      yield* setActive('activateAccount')
+      yield* app.eventually(cleo, '/api/circles', ({ body }) => body.includes('Knots'))
     }),
   )
 })
