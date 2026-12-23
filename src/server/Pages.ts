@@ -50,15 +50,13 @@ export const Pages = HttpRouter.use(
             ),
           ),
         )
+        const router = yield* Layer.build(Router.static({ routes: AppRoute, url: request.url }))
         const nonce = Base64Url.encode(yield* randomBytes(16))
         const rendered = yield* HtmlServer.renderToHtml(App, Router.props(AppRoute), {
           // Long enough for a private circle that has to be synced first.
           budget: '5 seconds',
           nonce,
-        }).pipe(
-          Effect.provide(Router.static({ routes: AppRoute, url: request.url })),
-          Effect.provideContext(Context.make(HttpClient.HttpClient, client)),
-        )
+        }).pipe(Effect.provideContext(Context.add(router, HttpClient.HttpClient, client)))
         return HttpServerResponse.text(document(rendered), {
           status: rendered.model?.isMissing === true ? 404 : 200,
           contentType: 'text/html',

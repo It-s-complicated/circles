@@ -103,6 +103,11 @@ export class LocalNetwork extends Context.Service<
               plcRotationKeyK256PrivateKeyHex: state.rotationKey,
               jwtSecret: state.jwtSecret,
               adminPassword: state.adminPassword,
+              // The test server names stand-ins for these, which the PDS would call.
+              bskyAppViewUrl: undefined,
+              bskyAppViewDid: undefined,
+              modServiceUrl: undefined,
+              modServiceDid: undefined,
               homeUrl: undefined,
               supportUrl: undefined,
               termsOfServiceUrl: undefined,
@@ -112,7 +117,16 @@ export class LocalNetwork extends Context.Service<
           (server) => Effect.promise(() => server.close()),
         ).pipe(
           // `.test` handles have no DNS, so resolve them on the PDS itself.
-          Effect.tap((pds) => Effect.sync(() => mockResolvers(pds.ctx.idResolver, pds))),
+          Effect.tap((pds) =>
+            Effect.sync(() => {
+              const { handle: handles } = pds.ctx.idResolver
+              mockResolvers(pds.ctx.idResolver, pds)
+              const resolve = handles.resolve.bind(handles)
+              // Any other handle would be looked up in the real DNS.
+              handles.resolve = (handle) =>
+                handle.endsWith('.test') ? resolve(handle) : Promise.resolve(undefined)
+            }),
+          ),
         )
 
       // The PDS is configured with the DID of the account that holds the

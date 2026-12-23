@@ -1,5 +1,6 @@
 import { Order, Schema } from 'effect'
-import { UiSchema } from 'effect/ui'
+import type { HttpClient } from 'effect/http'
+import { UiSchema, type View } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import { Comment, RecordUri, ThreadRef } from '#domain/Circle'
 import { AppRoute } from '#routes'
@@ -39,7 +40,9 @@ export const CommentTree = Html.component({
     const { comments, isSignedIn, thread } = h.props
     const answers = Map.groupBy(comments, ({ parent }) => parent)
 
-    const commentView = (comment: Comment): ReturnType<typeof h.li> =>
+    const commentView = (
+      comment: Comment,
+    ): View.Content<typeof CommentTreeMessage.Type, HttpClient.HttpClient> =>
       h.li
         .key(comment.uri)
         .class('pt-5')

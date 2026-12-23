@@ -1,6 +1,6 @@
 import '@fontsource-variable/schibsted-grotesk'
 import './style.css'
-import { Effect, Layer } from 'effect'
+import { Effect, Layer, Schema } from 'effect'
 import { FetchHttpClient } from 'effect/http'
 import { Router } from 'effect/ui'
 import { BrowserRouter, HtmlHydrate } from 'effect/ui/html'
@@ -19,7 +19,8 @@ const element = (id: string) => {
   return found
 }
 
-const state: unknown = JSON.parse(element('state').textContent)
+// Effect UI checks each component's part of the state against its model.
+const state = Schema.decodeSync(Schema.fromJsonString(Schema.Any))(element('state').textContent)
 
 const Main = HtmlHydrate.hydrate(App, Router.props(AppRoute), element('app'), state).pipe(
   Layer.provide([

@@ -1,0 +1,169 @@
+@import 'tailwindcss';
+
+@custom-variant pressed (&[aria-pressed='true']);
+
+@theme {
+  --font-sans: 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+
+  /* Clear names instead of a palette. Both colour schemes live in one value. */
+  --color-*: initial;
+  --color-ground: light-dark(#f3f6ef, #10150f);
+  --color-raised: light-dark(#ffffff, #171e15);
+  --color-well: light-dark(#e4eadd, #202a1d);
+  --color-line: light-dark(#d3dccb, #2c3828);
+  --color-ink: light-dark(#17201a, #e9f0e4);
+  --color-muted: light-dark(#53604f, #a5b39e);
+  --color-accent: #c6ec3b;
+  --color-on-accent: #17201a;
+  --color-down: light-dark(#8a2f6b, #efa3d3);
+  --color-on-down: light-dark(#ffffff, #2b0d20);
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+    scrollbar-gutter: stable;
+  }
+
+  body {
+    @apply bg-ground font-sans text-ink antialiased;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+
+  button,
+  summary,
+  label:has(input) {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: default;
+  }
+
+  /* Links to a part of a page land below the header on small screens. */
+  [id] {
+    scroll-margin-top: 5rem;
+  }
+}
+
+@layer components {
+  .app {
+    @apply mx-auto min-h-dvh max-w-6xl lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-12 lg:px-8;
+  }
+
+  .app-header {
+    @apply sticky top-0 z-20 flex items-center justify-between border-b border-line bg-ground px-4 py-3 lg:static lg:border-0 lg:px-3 lg:pt-8 lg:pb-4;
+  }
+
+  .app-header > a {
+    @apply inline-flex items-center gap-2 text-xl font-extrabold tracking-tight;
+  }
+
+  .app-main {
+    @apply min-w-0 px-4 pb-16 outline-none sm:px-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:max-w-3xl lg:px-0 lg:pt-4;
+  }
+
+  /* A sheet the browser opens and closes on small screens, a column on large ones. */
+  .app-menu {
+    @apply inset-x-3 top-16 bottom-auto m-0 max-h-[calc(100dvh-5rem)] w-auto content-start gap-6 overflow-y-auto rounded-2xl border border-line bg-raised p-4 text-ink shadow-xl open:grid;
+    @apply lg:sticky lg:top-0 lg:grid lg:max-h-dvh lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:pb-8 lg:shadow-none;
+  }
+
+  .app-menu::backdrop {
+    background: rgb(0 0 0 / 0.4);
+  }
+
+  .skip-link {
+    @apply sr-only z-30 rounded-full bg-ink px-4 py-2 font-semibold text-ground focus:not-sr-only focus:fixed focus:top-2 focus:left-2;
+  }
+
+  .nav-link {
+    @apply flex min-h-10 items-center gap-3 rounded-lg px-3 py-1.5 font-semibold hover:bg-well aria-[current=page]:bg-well;
+  }
+
+  .button {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-line bg-raised px-4 py-1.5 font-semibold hover:border-ink disabled:opacity-60;
+  }
+
+  .button-primary {
+    @apply border-accent bg-accent text-on-accent hover:border-ink;
+  }
+
+  .pill {
+    @apply inline-flex min-h-9 items-center rounded-full px-3 text-sm font-semibold text-muted hover:text-ink aria-[current=true]:bg-ink aria-[current=true]:text-ground;
+  }
+
+  .tag {
+    @apply rounded-md bg-well px-1.5 py-0.5 text-xs font-semibold text-ink;
+  }
+
+  .link {
+    @apply font-semibold underline decoration-2 underline-offset-3 hover:decoration-accent;
+  }
+
+  .vote {
+    @apply grid size-9 place-items-center rounded-full text-muted hover:text-ink;
+  }
+
+  .vote-up {
+    @apply pressed:bg-accent pressed:text-on-accent;
+  }
+
+  .vote-down {
+    @apply pressed:bg-down pressed:text-on-down;
+  }
+
+  .page-header {
+    @apply flex flex-wrap items-end justify-between gap-4 py-6;
+  }
+
+  .page-title {
+    @apply text-3xl leading-tight font-extrabold tracking-tight text-balance wrap-anywhere;
+  }
+
+  .intro {
+    @apply mt-6 grid gap-5 rounded-3xl bg-well p-6 sm:p-10;
+  }
+
+  .field {
+    @apply grid gap-2;
+  }
+
+  .input {
+    @apply w-full rounded-xl border border-muted bg-raised px-3 py-2 text-base aria-invalid:border-2 aria-invalid:border-down;
+  }
+
+  .choice {
+    @apply flex items-start gap-4 rounded-2xl border border-line bg-raised p-4 hover:border-ink has-checked:border-ink has-checked:ring-3 has-checked:ring-accent has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink;
+  }
+
+  .comment-summary {
+    @apply flex w-fit list-none flex-wrap items-center gap-x-2 text-sm text-muted;
+  }
+
+  .comment-summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .comment-summary::after {
+    @apply text-muted;
+    content: '−' / '';
+  }
+
+  details:not([open]) > .comment-summary::after {
+    content: '+' / '';
+  }
+
+  /* Deep conversations stop moving to the right where there's no room for it. */
+  @media (width < 40rem) {
+    #comments ul ul ul ul ul {
+      margin-top: 0;
+      border-left: 0;
+      padding-left: 0;
+    }
+  }
+}

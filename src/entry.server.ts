@@ -36,3 +36,6 @@ export default Layer.mergeAll(
   Layer.provide(Sessions.layer),
   Layer.provide(Platform),
 )
+
+/** Every page depends on who is looking, so none is rendered ahead. */
+export const prerender = []
