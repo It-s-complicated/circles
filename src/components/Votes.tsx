@@ -1,5 +1,5 @@
 import { action, createMemo, createOptimistic, createSignal, Show } from 'solid-js'
-import { useLocation, useNavigate } from '@solidjs/router'
+import { revalidate, useLocation, useNavigate } from '@solidjs/router'
 import ArrowBigDown from '@lucide/solid/icons/arrow-big-down'
 import ArrowBigUp from '@lucide/solid/icons/arrow-big-up'
 
@@ -39,6 +39,8 @@ export function Votes(props: VotesProps) {
       await cast(vote() === direction ? 0 : direction)
     } catch {
       setFailed(true)
+      // It may have been refused because the page is out of date.
+      revalidate()
     }
   }
 

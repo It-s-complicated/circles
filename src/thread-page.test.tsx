@@ -159,6 +159,39 @@ it('never carries a draft over to another circle', async () => {
   expect(form.get('text')).toBe('')
 })
 
+it('ignores how a comment on another page turned out', async () => {
+  let fail!: (reason: unknown) => void
+  api.submitComment.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)))
+  const main = await openThread()
+  const field = await main.findByLabelText('Your comment')
+  fireEvent.input(field, { target: { value: 'Same words' } })
+  fireEvent.submit(field.closest('form')!)
+  await vi.waitFor(() => expect(api.submitComment).toHaveBeenCalled())
+
+  window.history.replaceState(null, '', '/c/milo.test/elsewhere/t/milo.test/thread')
+  window.dispatchEvent(new PopStateEvent('popstate'))
+  await vi.waitFor(() => expect(main.getByLabelText('Your comment')).toHaveValue(''))
+  fail({ text: 'Too long' })
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(main.queryByRole('alert')).toBeNull()
+})
+
+it('shows that a thread was locked while someone was replying', async () => {
+  const main = await openThread()
+  fireEvent.click(await main.findByRole('button', { name: /Reply/ }))
+  api.submitComment.mockImplementation(() => {
+    api.view = makeView()
+    api.view.thread.locked = true
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- what the server function answers
+    return Promise.reject({ form: 'This thread is locked' })
+  })
+  const field = await main.findByLabelText('Reply to @wren.test')
+  fireEvent.input(field, { target: { value: 'Too late' } })
+  fireEvent.submit(field.closest('form')!)
+  expect(await main.findByText(/You can read it, but not reply/)).toBeVisible()
+  expect(main.queryByRole('textbox')).toBeNull()
+})
+
 it('drops a private circle everywhere once a page in it is refused', async () => {
   const main = await openThread()
   const menu = document.querySelector<HTMLElement>('#menu')!

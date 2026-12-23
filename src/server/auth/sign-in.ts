@@ -15,6 +15,7 @@ import type { Session } from './session.ts'
 import { cookieOptions, createSession, endSession, SESSION_COOKIE } from './session.ts'
 
 const STATE_COOKIE = 'circles_solid_sign_in'
+const PDS_TIMEOUT = 8000
 
 const AppState = v.object({ browser: v.string(), returnTo: v.string() })
 
@@ -34,7 +35,9 @@ export function startSignUp(returnTo: string): Promise<Response> {
 
 /** Where browsers reach the PDS. `PDS_URL` is where this server does, which can be another address. */
 async function publicPdsUrl(): Promise<string> {
-  const response = await fetch(`${env.PDS_URL}/.well-known/oauth-protected-resource`)
+  const response = await fetch(`${env.PDS_URL}/.well-known/oauth-protected-resource`, {
+    signal: AbortSignal.timeout(PDS_TIMEOUT),
+  })
   return v.parse(v.object({ resource: v.string() }), await response.json()).resource
 }
 

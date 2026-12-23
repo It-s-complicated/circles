@@ -29,12 +29,9 @@ export function formError(message: string) {
   return respond({ form: message }, { status: 400 })
 }
 
-/**
- * The one answer for a circle or thread that is missing, or that the viewer
- * can't read. Makes the open page load its data again, which then says so too.
- */
+/** The one answer for a circle or thread that is missing, or that the viewer can't read. */
 function notFound() {
-  return respond({ form: 'This is no longer available' }, { status: 404, revalidate: '*' })
+  return respond({ form: 'This is no longer available' }, { status: 404 })
 }
 
 export async function requireCircle(address: CircleAddress): Promise<ReadableCircle> {

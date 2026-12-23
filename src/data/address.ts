@@ -16,6 +16,11 @@ export type ThreadAddress = CircleAddress & { author: string; thread: string }
 type CirclePlace = { owner: Person; key: string; private: boolean }
 type ThreadPlace = { circle: CirclePlace; author: Person; key: string }
 
+/** Whether two addresses, as a page got them, are the same one. */
+export function isSameAddress<Address extends CircleAddress>(a: Address, b: Address): boolean {
+  return Object.values(a).join('/') === Object.values(b).join('/')
+}
+
 export function addressKey(circle: { key: string; private: boolean }): string {
   return circle.private ? `${PRIVATE_KEY_PREFIX}${circle.key}` : circle.key
 }

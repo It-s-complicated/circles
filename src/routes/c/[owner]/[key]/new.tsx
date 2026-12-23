@@ -5,9 +5,10 @@ import { defineFileRoute } from '@solidjs/router/fs'
 import { Title } from '@solidjs/meta'
 
 import { BackToCircle } from '@/components/CirclePage.tsx'
-import { Field, FormAbout, FormMessage, issuesFrom, PageTitle } from '@/components/Form.tsx'
+import { Field, PerAddress, FormMessage, issuesFrom, PageTitle } from '@/components/Form.tsx'
 import { NotFound } from '@/components/Notice.tsx'
 import { SignInFirst } from '@/components/SignInFirst.tsx'
+import { isSameAddress } from '@/data/address.ts'
 import type { CircleAddress } from '@/data/address.ts'
 import { createThread, getCircle } from '@/data/circles.ts'
 import { LIMITS } from '@/data/limits.ts'
@@ -25,9 +26,9 @@ export default function NewThread(props: RouteProps<typeof route>) {
           <BackToCircle circle={found().circle} />
           <PageTitle>New thread</PageTitle>
           <SignInFirst to="start a thread">
-            <FormAbout address={address()}>
+            <PerAddress address={address()}>
               <NewThreadForm address={address()} />
-            </FormAbout>
+            </PerAddress>
           </SignInFirst>
         </>
       )}
@@ -36,7 +37,9 @@ export default function NewThread(props: RouteProps<typeof route>) {
 }
 
 function NewThreadForm(props: { address: CircleAddress }) {
-  const submissions = useSubmissions(createThread)
+  const submissions = useSubmissions(createThread, ([address]) =>
+    isSameAddress(address, props.address),
+  )
   const issues = () => issuesFrom(submissions.at(-1))
   return (
     <form class="space-y-5 card p-5 sm:p-6" method="post" action={createThread.with(props.address)}>

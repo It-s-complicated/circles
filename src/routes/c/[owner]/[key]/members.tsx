@@ -8,13 +8,14 @@ import { BackToCircle } from '@/components/CirclePage.tsx'
 import {
   clearSent,
   Field,
-  FormAbout,
+  PerAddress,
   FormMessage,
   issuesFrom,
   PageTitle,
 } from '@/components/Form.tsx'
 import { NotFound } from '@/components/Notice.tsx'
 import { displayName, PersonName } from '@/components/Person.tsx'
+import { isSameAddress } from '@/data/address.ts'
 import type { CircleAddress } from '@/data/address.ts'
 import { addMember, getCircle, getMembers, removeMember } from '@/data/circles.ts'
 import type { Person } from '@/server/people.ts'
@@ -34,9 +35,9 @@ export default function Members(props: RouteProps<typeof route>) {
               <Title>Members · {found().circle.name}</Title>
               <BackToCircle circle={found().circle} />
               <PageTitle>Members</PageTitle>
-              <FormAbout address={address()}>
+              <PerAddress address={address()}>
                 <AddMember address={address()} />
-              </FormAbout>
+              </PerAddress>
               <MemberList address={address()} owner={found().circle.owner} people={people()} />
               <p class="text-sm text-pretty text-soft">
                 Someone you remove loses access here right away, and what they wrote disappears from
@@ -52,13 +53,14 @@ export default function Members(props: RouteProps<typeof route>) {
 
 function AddMember(props: { address: CircleAddress }) {
   let form!: HTMLFormElement
-  const submissions = useSubmissions(addMember)
+  const isOurs = ([address]: Parameters<typeof addMember>) => isSameAddress(address, props.address)
+  const submissions = useSubmissions(addMember, isOurs)
   const issues = () => issuesFrom(submissions.at(-1))
   addMember.onSubmit(() => {
     for (const submission of submissions) submission.clear()
   })
   addMember.onSettled((submission) => {
-    if (!submission.error) clearSent(form, submission.input[1])
+    if (!submission.error && isOurs(submission.input)) clearSent(form, submission.input[1])
   })
   return (
     <form
@@ -83,7 +85,9 @@ function AddMember(props: { address: CircleAddress }) {
 }
 
 function MemberList(props: { address: CircleAddress; owner: Person; people: Person[] }) {
-  const submissions = useSubmissions(removeMember)
+  const submissions = useSubmissions(removeMember, ([address]) =>
+    isSameAddress(address, props.address),
+  )
   return (
     <section class="divide-y divide-line card px-5">
       <FormMessage message={issuesFrom(submissions.at(-1))['form']} />
