@@ -52,9 +52,9 @@ export class OAuth extends Context.Service<
     readonly metadata: OAuthClientMetadataInput
     /**
      * The page of the PDS to send the browser to, and a secret for its cookie.
-     * Without a handle the PDS shows its form for a new account.
+     * Without an account the PDS shows its form for a new account.
      */
-    start(handle: string | null): Effect.Effect<{ url: URL; browser: string }, SignInFailed>
+    start(did: Did | null): Effect.Effect<{ url: URL; browser: string }, SignInFailed>
     /** Fails unless `browser` is the secret from `start`, so nobody can be signed in by a link. */
     finish(params: URLSearchParams, browser: string | undefined): Effect.Effect<Did, SignInFailed>
     revoke(did: Did): Effect.Effect<void>
@@ -150,13 +150,13 @@ export class OAuth extends Context.Service<
           OAuth,
           OAuth.of({
             metadata,
-            start: Effect.fn('OAuth.start')(function* (handle) {
+            start: Effect.fn('OAuth.start')(function* (did) {
               const browser = Base64Url.encode(yield* randomBytes(24))
               const url = yield* attempt((signal) =>
-                handle === null
+                did === null
                   ? // https://openid.net/specs/openid-connect-prompt-create-1_0.html
                     client.authorize(pdsUrl, { signal, state: browser, prompt: 'create' })
-                  : client.authorize(handle, { signal, state: browser }),
+                  : client.authorize(did, { signal, state: browser }),
               )
               return { url, browser }
             }),

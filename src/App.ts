@@ -1,8 +1,9 @@
-import { Layer, Schema } from 'effect'
+import { Layer, Option, Schema } from 'effect'
 import { AsyncResult } from 'effect/reactivity'
-import { Component, Head, Router, UiSchema } from 'effect/ui'
+import { Command, Component, Head, Router, UiSchema } from 'effect/ui'
 import { Html, HtmlHead } from 'effect/ui/html'
 import type { Circle } from './domain/Circle.ts'
+import { Reload, watchAccount } from './client/account.ts'
 import { ApiClient } from './client/ApiClient.ts'
 import { GetSession } from './client/queries.ts'
 import { CircleMark, Icon, Wordmark } from './components/marks.ts'
@@ -22,6 +23,8 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
   ToggledMenu: { open: Schema.Boolean },
   MissedPage: {},
+  /** The account this tab shows, or the one another tab shows. */
+  SawAccount: { account: Schema.String },
 })
 
 const AppNoDeps = Html.component({
@@ -32,6 +35,8 @@ const AppNoDeps = Html.component({
     isMenuOpen: Schema.Boolean,
     /** The server answers with 404 when this is set after its render. */
     isMissing: Schema.Boolean,
+    /** The account the page was loaded for, once known. */
+    account: Schema.NullOr(Schema.String),
   }),
   message: AppMessage,
   queries: { session: { query: GetSession, args: () => ({}) } },
@@ -40,14 +45,26 @@ const AppNoDeps = Html.component({
     route: $.props.route,
     isMenuOpen: false,
     isMissing: $.props.route._tag === 'NotFound',
+    account: null,
   }),
   update: {
-    ChangedRoute: ($, { route }) => $.set({ route, isMenuOpen: false, isMissing: false }),
+    ChangedRoute: ($, { route }) => $.evolve({ route, isMenuOpen: false, isMissing: false }),
     ToggledMenu: ($, { open }) => $.evolve({ isMenuOpen: open }),
     MissedPage: ($) => $.evolve({ isMissing: true }),
+    SawAccount: ($, { account }) =>
+      $.model.account === null
+        ? $.evolve({ account })
+        : $.model.account === account
+          ? $.model
+          : $.run(Reload.make().pipe(Command.asNoop)),
   },
-  subscriptions: ({ model }) => [
+  subscriptions: ({ model, queries }) => [
     Router.subscription(AppRoute, model.route, (route) => AppMessage.ChangedRoute({ route })),
+    ...Option.toArray(
+      Option.map(AsyncResult.value(queries.session), ({ viewer }) =>
+        watchAccount(viewer?.did ?? 'signed out', (account) => AppMessage.SawAccount({ account })),
+      ),
+    ),
   ],
   head: ({ model: { route } }) => [
     Head.titleTemplate((title) => `${title} · Circles`),
@@ -58,8 +75,12 @@ const AppNoDeps = Html.component({
   ],
   view: (h, { isMenuOpen, route }) => {
     const session = h.queries.session
-    const viewer = AsyncResult.isSuccess(session) ? session.value.viewer : null
-    const circles = AsyncResult.isSuccess(session) ? session.value.circles : []
+    // Also when the latest refetch failed: that says nothing about the account,
+    // and showing the page as signed out would throw away what someone is typing.
+    const { circles, viewer } = Option.getOrElse(AsyncResult.value(session), () => ({
+      circles: [],
+      viewer: null,
+    }))
     const isSignedIn = viewer !== null
     const key = AppRoute.printPath(route)
     const missed = { Missed: () => AppMessage.MissedPage() }

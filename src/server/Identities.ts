@@ -1,4 +1,5 @@
 import { IdResolver } from '@atproto/identity'
+import { isValidHandle } from '@atproto/syntax'
 import { Array, Context, Effect, Layer, Option, Schema } from 'effect'
 import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
 import { SqlClient, SqlSchema } from 'effect/sql'
@@ -19,6 +20,11 @@ export class Identities extends Context.Service<
      * giving someone access has to use this.
      */
     findNow(name: string): Effect.Effect<Option.Option<Did>, AtprotoError>
+    /**
+     * The account with this handle if it lives on this app's PDS. For names
+     * typed by anyone: it asks the PDS and the PLC directory and no other host.
+     */
+    findLocal(handle: string): Effect.Effect<Option.Option<Did>, AtprotoError>
     /** Makes sure the accounts have a name to show. */
     remember(dids: ReadonlyArray<Did>): Effect.Effect<void>
     /** The accounts with the names to show for them. */
@@ -126,6 +132,15 @@ export class Identities extends Context.Service<
           return Option.isSome(known) ? Option.some(known.value.did) : yield* findNow(input)
         }),
         findNow,
+        findLocal: Effect.fn('Identities.findLocal')(function* (input) {
+          const handle = input.toLowerCase()
+          if (!isValidHandle(handle)) return Option.none()
+          const did = yield* resolveHandle(handle)
+          // A `did:web` names a host of its own choice, which would be asked for the document.
+          if (Option.isNone(did) || !did.value.startsWith('did:plc:')) return Option.none()
+          const { pds } = yield* attempt(() => resolver.did.resolveAtprotoData(did.value, true))
+          return new URL(pds).origin === pdsUrl ? did : Option.none()
+        }),
       })
     }),
   )

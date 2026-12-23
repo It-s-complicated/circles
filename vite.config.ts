@@ -3,14 +3,21 @@ import tailwindcss from '@tailwindcss/vite'
 import { plugin as effectUi } from 'effect/ui/html/HtmlServerVite'
 import { defineConfig } from 'vite-plus'
 
+// The build test has its own, so it never replaces what `pnpm build` made.
+// oxlint-disable-next-line effecttsgo/process-env -- a Vite config is read outside of any Effect
+const outDir = process.env['BUILD_DIR'] ?? 'dist'
+
 export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 3200,
     strictPort: true,
     watch: { ignored: ['**/.data/**'] },
+    // Vite serves any file below the root by default. That includes the index
+    // with the private circles, the sessions and the keys of the local PDS.
+    fs: { allow: ['src', 'local/seed', 'assets', 'node_modules'] },
   },
-  build: { outDir: 'dist/client' },
+  build: { outDir: `${outDir}/client` },
   plugins: [
     {
       name: 'quick-switch',
@@ -20,7 +27,7 @@ export default defineConfig({
         define: { 'import.meta.env.QUICK_SWITCH': command === 'serve' },
       }),
     },
-    effectUi({ entry: '/src/entry.server.ts', serverOutDir: 'dist/server' }),
+    effectUi({ entry: '/src/entry.server.ts', serverOutDir: `${outDir}/server` }),
     tailwindcss(),
   ],
   test: {

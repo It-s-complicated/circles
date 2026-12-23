@@ -1,12 +1,23 @@
-import { Effect, Schema } from 'effect'
+import { Effect, Option, Schema } from 'effect'
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { AppRoute } from '#routes'
+import type { Did } from '#domain/Circle'
 import { Identities } from './Identities.ts'
 import { OAuth, SignInFailed } from './OAuth.ts'
 import { Sessions } from './Sessions.ts'
 import { Settings } from './Settings.ts'
 
 const HandleForm = Schema.Struct({ handle: Schema.Trim })
+
+/** Another site must not be able to sign anyone in or out. */
+export const formIsFrom = (origin: string) =>
+  HttpServerRequest.HttpServerRequest.pipe(
+    Effect.flatMap(({ headers }) =>
+      headers['origin'] === origin
+        ? Effect.void
+        : Effect.fail(new SignInFailed({ cause: 'The form was on another site' })),
+    ),
+  )
 
 /**
  * Plain form posts and redirects around the PDS's own sign-in and sign-up
@@ -29,17 +40,10 @@ export const SignInRoutes = HttpRouter.use(
     const orFailed = Effect.catch((error: unknown) =>
       Effect.logInfo('A sign-in failed', error).pipe(Effect.as(failed)),
     )
-    /** Another site must not be able to sign anyone in or out. */
-    const fromHere = HttpServerRequest.HttpServerRequest.pipe(
-      Effect.flatMap(({ headers }) =>
-        headers['origin'] === publicUrl
-          ? Effect.void
-          : Effect.fail(new SignInFailed({ cause: 'The form was on another site' })),
-      ),
-    )
+    const fromHere = formIsFrom(publicUrl)
 
-    const start = Effect.fnUntraced(function* (handle: string | null) {
-      const { browser, url } = yield* oauth.start(handle)
+    const start = Effect.fnUntraced(function* (did: Did | null) {
+      const { browser, url } = yield* oauth.start(did)
       return yield* HttpServerResponse.redirect(url, { status: 303 }).pipe(
         HttpServerResponse.setCookie(browserCookie, browser, {
           httpOnly: true,
@@ -64,7 +68,11 @@ export const SignInRoutes = HttpRouter.use(
         Effect.gen(function* () {
           yield* fromHere
           const { handle } = yield* HttpServerRequest.schemaBodyUrlParams(HandleForm)
-          return yield* start(handle.replace(/^@/, ''))
+          const did = yield* identities.findLocal(handle.replace(/^@/, ''))
+          if (Option.isNone(did)) {
+            return yield* new SignInFailed({ cause: 'No account here has that name' })
+          }
+          return yield* start(did.value)
         }).pipe(orFailed),
       ),
       HttpRouter.route(
