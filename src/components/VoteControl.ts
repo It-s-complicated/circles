@@ -1,0 +1,100 @@
+import { Layer, Schema } from 'effect'
+import { Command, Component, UiSchema } from 'effect/ui'
+import { Html } from 'effect/ui/html'
+import { ApiClient } from '#client/ApiClient'
+import { failureText, Vote } from '#client/commands'
+import { CircleRef, RecordUri, VoteDirection } from '#domain/Circle'
+import { AppRoute } from '#routes'
+import { Icon } from './marks.ts'
+
+const VoteMessage = UiSchema.TaggedEnum({
+  ClickedVote: { direction: VoteDirection },
+  /** The server knows better: a refetch, or a vote from another tab. */
+  ReceivedVote: { vote: Schema.NullOr(VoteDirection) },
+  SucceededVote: {},
+  FailedVote: { reason: Schema.String },
+})
+
+const worth = (vote: VoteDirection | null) => (vote === null ? 0 : vote === 'up' ? 1 : -1)
+
+/** Up, the score, down. The own vote shows at once and is taken back if it fails. */
+const VoteControlNoDeps = Html.component({
+  name: 'VoteControl',
+  props: Schema.Struct({
+    circle: CircleRef,
+    subject: RecordUri,
+    /** What is voted on, for screen readers. */
+    label: Schema.String,
+    score: Schema.Int,
+    vote: Schema.NullOr(VoteDirection),
+    isSignedIn: Schema.Boolean,
+  }),
+  model: Schema.Struct({
+    vote: Schema.NullOr(VoteDirection),
+    error: Schema.NullOr(Schema.String),
+  }),
+  message: VoteMessage,
+}).make({
+  init: ($) => ({ vote: $.props.vote, error: null }),
+  onPropsChange: (props, previous) =>
+    props.vote === previous.vote ? undefined : VoteMessage.ReceivedVote({ vote: props.vote }),
+  update: {
+    ClickedVote: ($, { direction }) => {
+      const vote = $.model.vote === direction ? null : direction
+      return $.set({ vote, error: null }).run(
+        Vote.make({
+          params: $.props.circle,
+          payload: { subject: $.props.subject, direction: vote },
+        }).pipe(
+          Command.match({
+            onSuccess: () => VoteMessage.SucceededVote(),
+            onFailure: (error) => VoteMessage.FailedVote({ reason: failureText(error) }),
+          }),
+        ),
+      )
+    },
+    ReceivedVote: ($, { vote }) => $.evolve({ vote }),
+    SucceededVote: ($) => $.model,
+    FailedVote: ($, { reason }) => $.set({ vote: $.props.vote, error: reason }),
+  },
+  view: (h, { error, vote }) => {
+    const { isSignedIn, label } = h.props
+    const button = (direction: VoteDirection, action: string) => {
+      const name = `${action}: ${label}`
+      const look = direction === 'up' ? 'vote vote-up' : 'vote vote-down'
+      return isSignedIn
+        ? h.button
+            .attrs({
+              type: 'button',
+              'aria-label': name,
+              'aria-pressed': vote === direction ? 'true' : 'false',
+            })
+            .class(look)
+            .on('click', VoteMessage.ClickedVote({ direction }))
+            .children(Icon(h, direction))
+        : h.a
+            .attrs({ href: AppRoute.SignIn.href(), 'aria-label': `Sign in to vote. ${name}` })
+            .class(look)
+            .children(Icon(h, direction))
+    }
+    const score = h.props.score - worth(h.props.vote) + worth(vote)
+    return h.div.class('flex flex-wrap items-center gap-2').children(
+      h.div.class('inline-flex items-center rounded-full bg-well').children(
+        button('up', 'Vote up'),
+        h.span
+          .attr('aria-live', 'polite')
+          .class('min-w-6 text-center text-sm font-bold tabular-nums')
+          .children(
+            `${score}`,
+            h.span.class('sr-only').children(score === 1 ? ' point' : ' points'),
+          ),
+        button('down', 'Vote down'),
+      ),
+      error !== null && h.span.attr('role', 'alert').class('text-sm text-down').children(error),
+    )
+  },
+})
+
+export const VoteControl = VoteControlNoDeps.pipe(
+  Component.provide(Vote.layer.pipe(Layer.provide(ApiClient.layer))),
+)

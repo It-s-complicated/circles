@@ -1,0 +1,167 @@
+import { Layer, Schema } from 'effect'
+import { AsyncResult } from 'effect/reactivity'
+import { Command, Component, Head, UiSchema } from 'effect/ui'
+import { Html } from 'effect/ui/html'
+import { ApiClient } from '#client/ApiClient'
+import { failureText, JoinCircle, LeaveCircle } from '#client/commands'
+import { GetCircle, GetCircleThreads } from '#client/queries'
+import { CircleMark } from '#components/marks'
+import { Empty, Failure, isNotFound, Loading } from '#components/states'
+import { count } from '#components/text'
+import { SortLinks, Threads } from '#components/threads'
+import { AppRoute } from '#routes'
+import { PageEvents } from './events.ts'
+
+const CirclePageMessage = UiSchema.TaggedEnum({
+  FailedLoad: {},
+  ClickedJoin: {},
+  ClickedLeave: {},
+  ChangedMembership: {},
+  FailedMembership: { reason: Schema.String },
+})
+
+const CirclePageDef = Html.component({
+  name: 'CirclePage',
+  props: Schema.Struct({ route: AppRoute.subset(['Circle']), isSignedIn: Schema.Boolean }),
+  model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
+  message: CirclePageMessage,
+  events: PageEvents,
+  queries: {
+    circle: {
+      query: GetCircle,
+      dropPrevious: true,
+      args: ({ props }) => ({ params: props.route.params }),
+      onChange: (result) => (isNotFound(result) ? CirclePageMessage.FailedLoad() : undefined),
+    },
+    threads: {
+      query: GetCircleThreads,
+      dropPrevious: true,
+      args: ({ props }) => ({ params: props.route.params, query: props.route.search }),
+    },
+  },
+})
+
+const onMembership = Command.match({
+  onSuccess: () => CirclePageMessage.ChangedMembership(),
+  onFailure: (error: { readonly _tag: string }) =>
+    CirclePageMessage.FailedMembership({ reason: failureText(error) }),
+})
+
+const CirclePageNoDeps = CirclePageDef.make({
+  init: () => ({ error: null }),
+  update: {
+    FailedLoad: ($) => $.emit(PageEvents.Missed()),
+    ClickedJoin: ($) =>
+      $.evolve({ error: null }).run(
+        JoinCircle.make({ params: $.props.route.params }).pipe(onMembership),
+      ),
+    ClickedLeave: ($) =>
+      $.evolve({ error: null }).run(
+        LeaveCircle.make({ params: $.props.route.params }).pipe(onMembership),
+      ),
+    ChangedMembership: ($) => $.model,
+    FailedMembership: ($, { reason }) => $.evolve({ error: reason }),
+  },
+  head: ({ queries }) => [
+    Head.title(AsyncResult.isSuccess(queries.circle) ? queries.circle.value.name : 'Circle'),
+  ],
+  view: (h, { error }) => {
+    const { isSignedIn, route } = h.props
+    const href = (search: Partial<typeof route.search>) =>
+      AppRoute.Circle.href({ params: route.params, search: { ...route.search, ...search } })
+    const newThread = AppRoute.NewThread.href({ params: route.params })
+    const isBusy = h.isRunning(JoinCircle) || h.isRunning(LeaveCircle)
+
+    return AsyncResult.match(h.queries.circle, {
+      onInitial: () => Loading(h, 'Loading the circle'),
+      onFailure: (failure) => Failure(h, failure),
+      onSuccess: ({ value: circle }) =>
+        h.div(
+          h.header.class('grid gap-4 py-6').children(
+            h.div
+              .class('flex gap-4')
+              .children(
+                CircleMark(h, circle, 'large'),
+                h.div
+                  .class('grid min-w-0 gap-1')
+                  .children(
+                    h.h1.class('page-title').children(circle.name),
+                    h.p
+                      .class('flex flex-wrap items-center gap-2 text-sm text-muted')
+                      .children(
+                        h.span.class('tag').children(circle.isPrivate ? 'Private' : 'Public'),
+                        `${count(circle.members, 'person', 'people')} joined, run by ${circle.owner}`,
+                      ),
+                  ),
+              ),
+            circle.description !== '' &&
+              h.p.class('max-w-prose wrap-anywhere').children(circle.description),
+            circle.isPrivate &&
+              h.p
+                .class('max-w-prose text-sm text-muted')
+                .children(
+                  circle.isOwner
+                    ? 'Only people you add can see this circle or find out that it exists.'
+                    : 'Only its members can see this circle. Leaving takes it off your home page, and only its owner can end your access.',
+                ),
+            isSignedIn &&
+              h.div.class('flex flex-wrap items-center gap-2').children(
+                h.a.attr('href', newThread).class('button button-primary').children('New thread'),
+                h.button
+                  .attr('type', 'button')
+                  .disabled(isBusy)
+                  .class('button')
+                  .on(
+                    'click',
+                    circle.isJoined
+                      ? CirclePageMessage.ClickedLeave()
+                      : CirclePageMessage.ClickedJoin(),
+                  )
+                  .children(circle.isJoined ? 'Leave' : 'Join'),
+                circle.isPrivate &&
+                  circle.isOwner &&
+                  h.a
+                    .attr('href', AppRoute.Members.href({ params: route.params }))
+                    .class('button')
+                    .children('Members'),
+                error !== null &&
+                  h.p.attr('role', 'alert').class('text-sm text-down').children(error),
+              ),
+            !isSignedIn &&
+              h.p(
+                h.a.attr('href', AppRoute.SignIn.href()).class('link').children('Sign in'),
+                ' to join, vote and write.',
+              ),
+          ),
+          h.div.class('flex items-center justify-between pb-4').children(
+            h.h2.class('font-bold').children('Threads'),
+            SortLinks(h, route.search.sort, (sort) => href({ sort, page: 1 })),
+          ),
+          Threads(h, {
+            result: h.queries.threads,
+            isSignedIn,
+            showCircle: false,
+            page: route.search.page,
+            pageHref: (page) => href({ page }),
+            empty: () =>
+              Empty(h, {
+                title: 'Nothing here yet',
+                text: 'Every circle starts with someone writing first.',
+                ...(isSignedIn && { action: { label: 'Start the first thread', href: newThread } }),
+              }),
+          }),
+        ),
+    })
+  },
+})
+
+export const CirclePage = CirclePageNoDeps.pipe(
+  Component.provide(
+    Layer.mergeAll(
+      GetCircle.layer,
+      GetCircleThreads.layer,
+      JoinCircle.layer,
+      LeaveCircle.layer,
+    ).pipe(Layer.provide(ApiClient.layer)),
+  ),
+)

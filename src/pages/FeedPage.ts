@@ -1,0 +1,73 @@
+import { Layer, Schema } from 'effect'
+import { Component, Head } from 'effect/ui'
+import { Html } from 'effect/ui/html'
+import { ApiClient } from '#client/ApiClient'
+import { GetFeed } from '#client/queries'
+import { Empty } from '#components/states'
+import { SortLinks, Threads } from '#components/threads'
+import { AppRoute } from '#routes'
+
+const FeedRoute = AppRoute.subset(['Home', 'Everything'])
+
+/** Home, with the threads of circles the viewer joined, and everything they can see. */
+const FeedPageNoDeps = Html.component({
+  name: 'FeedPage',
+  props: Schema.Struct({
+    route: FeedRoute,
+    isSignedIn: Schema.Boolean,
+  }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+  queries: {
+    feed: {
+      query: GetFeed,
+      dropPrevious: true,
+      args: ({ props }) => ({
+        query: { ...props.route.search, scope: props.route._tag === 'Home' ? 'joined' : 'all' },
+      }),
+    },
+  },
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  head: ({ props }) => [Head.title(props.route._tag === 'Home' ? 'Home' : 'Everything')],
+  view: (h) => {
+    const { isSignedIn, route } = h.props
+    const isHome = route._tag === 'Home'
+    const href = (search: Partial<typeof route.search>) =>
+      AppRoute[route._tag].href({ search: { ...route.search, ...search } })
+    return h.div(
+      h.header.class('page-header').children(
+        h.div(
+          h.h1.class('page-title').children(isHome ? 'Home' : 'Everything'),
+          h.p
+            .class('text-muted')
+            .children(isHome ? 'From the circles you joined' : 'From every circle you can see'),
+        ),
+        SortLinks(h, route.search.sort, (sort) => href({ sort, page: 1 })),
+      ),
+      Threads(h, {
+        result: h.queries.feed,
+        isSignedIn,
+        showCircle: true,
+        page: route.search.page,
+        pageHref: (page) => href({ page }),
+        empty: () =>
+          isHome
+            ? Empty(h, {
+                title: 'Your home page is waiting for its first circle',
+                text: 'Join a circle and its threads show up here. You can also start your own.',
+                action: { label: 'Find a circle', href: AppRoute.Circles.href() },
+              })
+            : Empty(h, {
+                title: 'No threads yet',
+                text: 'Nobody has written anything so far.',
+              }),
+      }),
+    )
+  },
+})
+
+export const FeedPage = FeedPageNoDeps.pipe(
+  Component.provide(GetFeed.layer.pipe(Layer.provide(ApiClient.layer))),
+)
