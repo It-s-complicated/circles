@@ -11,13 +11,13 @@ Sign in with a [seeded account](../README.md#who-you-can-be) or create one. The 
 
 ## Data
 
-There is no volume. **Every deployment starts from the seed again**, so accounts and posts made in a preview last until the next push to its pull request. Restarting the container keeps them. A preview shares nothing with other previews, holds no real data and never contacts the real atproto network.
+There is no volume. **Every deployment starts from the seed again**, so accounts and posts made in a preview last until the next push to its pull request. Restarting the container keeps them. A preview shares nothing with other previews, holds no real data and never contacts the real atproto network. It can't: requests to other hosts are refused in the process ([local/shortcuts.ts](../local/shortcuts.ts)), and the container resolves no outside names.
 
 ## Who can open one
 
 The seeded password is public, so only the home network and the tailnet may connect. A Traefik IP allow list in [docker-compose.yaml](../docker-compose.yaml) covers both names. Everyone else gets a 403, and plain HTTP only redirects to HTTPS. Never publish a port or put a tunnel in front of a preview.
 
-The allow list also refuses the container itself. The app and its PDS have to reach each other by their public names, for OAuth and DID documents, so [local/shortcuts.ts](../local/shortcuts.ts) answers those requests inside the container. Allowing Docker's address ranges instead would let in anything that comes through another container, such as a tunnel.
+The allow list also refuses the container itself. The app and its PDS have to reach each other by their public names, for OAuth and DID documents, so `local/shortcuts.ts` sends those requests straight to where the two listen. Allowing Docker's address ranges instead would let in anything that comes through another container, such as a tunnel.
 
 ## Coolify
 

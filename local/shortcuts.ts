@@ -3,23 +3,31 @@ import { Config, Effect, Option, Schema } from 'effect'
 const Shortcuts = Schema.Record(Schema.String, Schema.String)
 type Shortcuts = typeof Shortcuts.Type
 
+const loopback = new Set(['127.0.0.1', 'localhost', '[::1]'])
+
 /**
- * Answers requests to the public names of the app and the PDS on this machine.
+ * Keeps every request of the local network on this machine.
  *
- * Over HTTPS the two find each other by the names browsers use, as OAuth and DID
- * documents ask for. Those names lead to a proxy that only lets people's devices
- * in, or don't resolve here at all. The keys are origins, the values where that
- * server really listens.
+ * Over HTTPS the app and the PDS find each other by the names browsers use, as
+ * OAuth and DID documents ask for. Those names lead to a proxy that only lets
+ * people's devices in, or don't resolve here at all. So requests to them go to
+ * where that server really listens: the keys are origins, the values targets.
+ *
+ * Any other host is refused. The PDS would otherwise ask whatever host an OAuth
+ * client names.
  */
-export const takeShortcuts = (shortcuts: Shortcuts) => {
+export const stayLocal = (shortcuts: Shortcuts) => {
   const { fetch } = globalThis
-  globalThis.fetch = (input, init) => {
-    const request = new Request(input, init)
-    const { origin, pathname, search } = new URL(request.url)
-    const target = shortcuts[origin]
-    return fetch(
-      target === undefined ? request : new Request(`${target}${pathname}${search}`, request),
+  globalThis.fetch = async (input, init) => {
+    const { hostname, origin, pathname, search } = new URL(
+      input instanceof Request ? input.url : input,
     )
+    const target = shortcuts[origin]
+    if (target !== undefined) {
+      return fetch(new Request(`${target}${pathname}${search}`, new Request(input, init)))
+    }
+    if (loopback.has(hostname)) return fetch(input, init)
+    throw new TypeError(`${origin} is not part of the local network`)
   }
 }
 
@@ -28,4 +36,4 @@ export const shortcutsVariable = 'LOCAL_SHORTCUTS'
 const inherited = Effect.runSync(
   Config.option(Config.schema(Schema.fromJsonString(Shortcuts), shortcutsVariable)),
 )
-if (Option.isSome(inherited)) takeShortcuts(inherited.value)
+if (Option.isSome(inherited)) stayLocal(inherited.value)

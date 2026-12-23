@@ -5,7 +5,7 @@ import { FetchHttpClient, HttpClient } from 'effect/http'
 import { ChildProcess } from 'effect/process'
 import { LocalNetwork } from './LocalNetwork.ts'
 import { seed } from './seed/seed.ts'
-import { shortcutsVariable, takeShortcuts } from './shortcuts.ts'
+import { shortcutsVariable, stayLocal } from './shortcuts.ts'
 
 /**
  * `pnpm dev`: a PLC directory, a PDS with Spaces and the app, all on this
@@ -31,11 +31,8 @@ const main = Effect.gen(function* () {
     yield* Config.String('DATA_DIR').pipe(Config.withDefault('.data')),
   )
 
-  const shortcuts =
-    publicUrl.startsWith('https:') || pdsPublicUrl.startsWith('https:')
-      ? { [publicUrl]: local, [pdsPublicUrl]: pdsUrl }
-      : undefined
-  if (shortcuts !== undefined) takeShortcuts(shortcuts)
+  const shortcuts = { [publicUrl]: local, [pdsPublicUrl]: pdsUrl }
+  stayLocal(shortcuts)
 
   // Only the first run seeds by itself. What people changed or removed since
   // then stays that way.
@@ -57,10 +54,8 @@ const main = Effect.gen(function* () {
       PDS_INTERNAL_URL: pdsUrl,
       PLC_URL: plcUrl,
       DATABASE_FILE: path.join(dataDirectory, 'index.db'),
-      ...(shortcuts !== undefined && {
-        [shortcutsVariable]: yield* encodeJson(shortcuts),
-        NODE_OPTIONS: `--import=${path.resolve('local/shortcuts.ts')}`,
-      }),
+      [shortcutsVariable]: yield* encodeJson(shortcuts),
+      NODE_OPTIONS: `--import=${path.resolve('local/shortcuts.ts')}`,
     },
     extendEnv: true,
     stdin: 'inherit',
