@@ -78,7 +78,11 @@ export default defineConfig({
   },
   server: {
     // Vite's defaults, and the PDS's accounts and keys.
-    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', `${dataDir}/**`] },
+    fs: {
+      // Restrict Vite to this app and workspace dependencies, excluding the other PDS.
+      allow: ['.', '../../node_modules'],
+      deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', `${dataDir}/**`],
+    },
     // Set by `dev-https`, which shares the dev server with other devices.
     allowedHosts: process.env.DEV_HTTPS_HOST ? [process.env.DEV_HTTPS_HOST] : [],
     watch: { ignored: [`${dataDir}/**`] },

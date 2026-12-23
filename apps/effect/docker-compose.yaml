@@ -2,7 +2,9 @@
 # published port: the data lives as long as the container does.
 services:
   circles:
-    build: .
+    build:
+      context: ../..
+      dockerfile: apps/effect/Dockerfile
     init: true
     # Nothing in here needs a name from outside, so none resolves.
     dns: 127.0.0.1

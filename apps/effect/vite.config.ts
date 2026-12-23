@@ -15,7 +15,7 @@ export default defineConfig({
     watch: { ignored: ['**/.data/**'] },
     // Vite serves any file below the root by default. That includes the index
     // with the private circles, the sessions and the keys of the local PDS.
-    fs: { allow: ['src', 'local/seed', 'assets', 'node_modules'] },
+    fs: { allow: ['src', 'local/seed', 'assets', 'node_modules', '../../node_modules'] },
   },
   build: { outDir: `${outDir}/client` },
   plugins: [

@@ -4,8 +4,12 @@ FROM node:26-slim
 WORKDIR /app
 RUN npm install --global pnpm@12.30.1
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/lexicons/definitions packages/lexicons/definitions
+COPY apps/effect/package.json apps/effect/
 RUN pnpm install --frozen-lockfile
-COPY . .
+
+COPY apps/effect apps/effect
+WORKDIR /app/apps/effect
 RUN pnpm build
 ENV HOST=0.0.0.0
 EXPOSE 3200 3201

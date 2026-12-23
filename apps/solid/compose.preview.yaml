@@ -2,8 +2,8 @@
 services:
   circles:
     build:
-      context: .
-      dockerfile: deploy/Dockerfile
+      context: ../..
+      dockerfile: apps/solid/deploy/Dockerfile
     init: true
     healthcheck:
       test:

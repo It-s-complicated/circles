@@ -1,3 +1,6 @@
+packages:
+  - 'apps/*'
+
 allowBuilds:
   # The local PDS stores accounts and repos with it.
   better-sqlite3: true
@@ -7,10 +10,12 @@ allowBuilds:
 overrides:
   # Keep every Vite consumer on the core bundled with Vite+.
   vite@*: 'catalog:'
+  vitest@*: 'catalog:'
 
 catalog:
   vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
   vite-plus: 1.11.1
+  vitest: 5.1.2
 
 minimumReleaseAgeExclude:
   - '@atproto-labs/did-resolver@0.5.0'
@@ -54,3 +59,10 @@ permissions:
     skills: true
   solid-js:
     skills: [reactivity-diagnostics, solid-2.0, solid-2.0-cheatsheet]
+
+# jest-dom augments the Vitest types used by Solid's jsdom tests. Resolve that
+# peer from the app so the matchers don't attach to Effect's Node-only Vitest.
+packageExtensions:
+  '@testing-library/jest-dom@7.0.0':
+    peerDependencies:
+      vitest: '*'

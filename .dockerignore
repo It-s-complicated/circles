@@ -1,0 +1,14 @@
+.git
+**/.agents
+**/.claude
+**/.env*
+**/.vite-hooks
+**/.vitest
+**/*.local
+**/*.log
+**/dist
+**/node_modules
+apps/solid/data
+apps/effect/.data
+**/playwright-report
+**/test-results

@@ -1,6 +1,6 @@
 # Lexicons
 
-`pnpm lexicons` turns these files into `src/lexicons/`. Never edit the generated code.
+Edit the JSON in [definitions](definitions). From the repository root, `pnpm lexicons` generates each app’s own `src/lexicons/` with its local CLI flags. Install runs the same generators. Effect keeps its output in Git. Solid regenerates it locally. [lexicons.json](lexicons.json) records the external resolutions.
 
 | Files | Source | Pinned at |
 | --- | --- | --- |

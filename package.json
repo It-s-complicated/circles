@@ -1,0 +1,25 @@
+{
+  "name": "circles",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm run dev:isolated",
+    "dev:isolated": "pnpm --filter './apps/*' --parallel run dev",
+    "dev:solid": "pnpm --filter circles-solid dev",
+    "dev:effect": "pnpm --filter circles-effect dev",
+    "check": "pnpm -r check && pnpm --filter circles-effect check:rules",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "test:parity": "node --test tests/parity.test.mjs",
+    "lexicons": "pnpm -r lexicons"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.30.1",
+      "onFail": "download"
+    }
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}

@@ -5,11 +5,12 @@ RUN npm install --global pnpm@12.30.1
 WORKDIR /app
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY lexicons ./lexicons
-# Also generates src/lexicons.
+COPY packages/lexicons/definitions packages/lexicons/definitions
+COPY apps/solid/package.json apps/solid/
 RUN pnpm install --frozen-lockfile
 
-COPY . .
+COPY apps/solid apps/solid
+WORKDIR /app/apps/solid
 RUN pnpm build && mkdir data && chown node:node data
 
 USER node

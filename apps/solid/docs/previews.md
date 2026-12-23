@@ -1,6 +1,6 @@
 # Previews
 
-Coolify builds every pull request and runs it with a network of its own:
+The original standalone repository uses these Coolify settings. The monorepo has its own Compose path and needs a separate deployment configuration.
 
 - App: `https://pr-<number>-circles-solid.homelab.einzelmensch.de`
 - Its PDS: `https://pr-<number>-pds-circles-solid.homelab.einzelmensch.de`
@@ -27,15 +27,15 @@ Project `circles-solid`, one application from the GitHub app, build pack Docker 
 
 | Setting              | Value                                                                                                                                   |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Compose file         | `/compose.preview.yaml`                                                                                                                 |
+| Compose file         | `/apps/solid/compose.preview.yaml`                                                                                                      |
 | Domains of `circles` | `https://circles-solid.homelab.einzelmensch.de:3100`, then `https://pds-circles-solid.homelab.einzelmensch.de:3101` (the order matters) |
 | Preview URL template | `pr-{{pr_id}}-{{domain}}`: one label, which is all the wildcard certificate covers                                                      |
 | Preview deployments  | On                                                                                                                                      |
 | Automatic deployment | Off: `main` itself isn't deployed                                                                                                       |
 
-See if the container builds and starts, without Coolify. Signing in needs the two HTTPS addresses:
+Run from the workspace root to check the container locally. Signing in needs the two HTTPS addresses:
 
 ```sh
-docker build -f deploy/Dockerfile -t circles-preview .
+docker build -f apps/solid/deploy/Dockerfile -t circles-preview .
 docker run --rm --init -p 127.0.0.1:3140:3100 -e COOLIFY_URL=https://app.test,https://pds.test circles-preview
 ```

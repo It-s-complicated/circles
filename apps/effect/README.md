@@ -8,7 +8,7 @@ Built with [Effect 4](https://effect.website) and Effect UI. Everything runs on 
 
 ## Run it
 
-You need Node 26 and pnpm.
+Run these commands from `apps/effect` with Node 26 and pnpm.
 
 ```sh
 pnpm install

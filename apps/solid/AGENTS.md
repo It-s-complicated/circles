@@ -4,21 +4,21 @@ A place for group conversations on atproto, built with SolidJS 2. Read
 [the architecture](docs/architecture.md) before touching anything that reads or
 writes circles: **private circles must never leak**, not even that they exist.
 
-## Commands
+## Commands from this app directory
 
 - `pnpm dev` – everything on this machine: PLC, PDS, seed, app ([how](docs/development.md))
 - `pnpm dev:reset` – the same, starting over from the seed
 - `pnpm check` – format, lint (type-aware) and type check; `pnpm exec vp check --fix` fixes
 - `pnpm test` – all tests
 - `pnpm build` – production build into `dist/`
-- `pnpm lexicons` – regenerate `src/lexicons` after changing `lexicons/`
+- `pnpm lexicons` – regenerate `src/lexicons` after changing the shared definitions
 - `pnpm migrate:generate` – new migration after changing `src/server/db/schema.ts`
 
 ## Guides
 
 - [Solid](.agents/solid.md)
 - [Private circles](.agents/private-circles.md)
-- [Lexicons](lexicons/README.md)
+- [Lexicons](../../packages/lexicons/README.md)
 - [Previews](docs/previews.md)
 
 ## Keep it simple
@@ -31,5 +31,5 @@ writes circles: **private circles must never leak**, not even that they exist.
 
 ## Pull requests
 
-Use the [template](.github/pull_request_template.md), including "Simplicity exceptions".
+Use the [template](../../.github/pull_request_template.md), including "Simplicity exceptions".
 Review every diff twice: for correctness, private-circle leaks first, and for simplicity.

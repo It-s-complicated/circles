@@ -24,7 +24,7 @@ browser ── pages, server functions ── app ── index (SQLite)
 
 ## Data contract
 
-Records are [`garden.msg.*`](../lexicons/README.md): `group` is a circle, `thread` a title,
+Records are [`garden.msg.*`](../../../packages/lexicons/README.md): `group` is a circle, `thread` a title,
 `post` the opening post, a comment or a reply, `recommend` a vote, `subscription` a join and
 `override` a moderation decision. The account that creates a circle is its authority.
 

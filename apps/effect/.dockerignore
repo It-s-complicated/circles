@@ -1,5 +1,0 @@
-.data
-.env*
-.git
-dist
-node_modules

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.log
+.env
+.env.*
+!apps/solid/.env.test
+!.env.example
+*.local
+.DS_Store
+.claude/skills/
+
+/.agents/skills/

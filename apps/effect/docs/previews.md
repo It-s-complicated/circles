@@ -1,6 +1,6 @@
 # Pull request previews
 
-Every pull request against `main` gets its own copy of everything on Coolify: the production build, a PDS with Spaces and a PLC directory in one container, seeded when it starts. It is what `pnpm preview` runs.
+In the original standalone repository, every pull request against `main` gets its own copy of everything on Coolify: the production build, a PDS with Spaces and a PLC directory in one container, seeded when it starts. It is what `pnpm preview` runs.
 
 | What    | Address                                                          |
 | ------- | ---------------------------------------------------------------- |
@@ -22,6 +22,8 @@ The seeded password is public, so only the home network and the tailnet may conn
 The allow list also refuses the container itself. The app and its PDS have to reach each other by their public names, for OAuth and DID documents, so `local/shortcuts.ts` sends those requests straight to where the two listen. Allowing Docker's address ranges instead would let in anything that comes through another container, such as a tunnel.
 
 ## Coolify
+
+The settings below describe the original deployment. For this monorepo, use the repository root and `/apps/effect/docker-compose.yaml`. Configure a separate preview application before switching repositories.
 
 Project **circles-effect**, application **circles-effect**. Everything that matters is in `Dockerfile` and `docker-compose.yaml`. What Coolify itself holds:
 

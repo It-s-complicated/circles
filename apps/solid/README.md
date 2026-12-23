@@ -7,7 +7,7 @@ private to their members.
 
 ## Run it
 
-With Node 26 and pnpm 12:
+From `apps/solid` with Node 26 and pnpm 12
 
 ```sh
 pnpm install
@@ -17,7 +17,7 @@ pnpm dev
 Then open <http://127.0.0.1:3100>. This starts a PLC directory, a PDS and the app on this machine, and
 seeds them the first time. See [development](docs/development.md).
 
-Every pull request gets a [preview](docs/previews.md) on the home network and tailnet.
+See [preview configuration](docs/previews.md) for the original Coolify deployment.
 
 ## Seeded people
 

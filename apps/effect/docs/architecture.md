@@ -17,7 +17,7 @@ browser ──HTTP──► src/entry.server.ts
 
 ## Data
 
-Records are [`garden.msg.*`](https://github.com/erlend-sh/thread-lexicon), vendored in `lexicons/`. The only custom lexicon is the space type `de.einzelmensch.circles.circle`.
+Records are [`garden.msg.*`](https://github.com/erlend-sh/thread-lexicon), vendored in [the workspace](../../../packages/lexicons/README.md). The only custom lexicon is the space type `de.einzelmensch.circles.circle`.
 
 |                                      | Public circle                                   | Private circle                                                                               |
 | ------------------------------------ | ----------------------------------------------- | -------------------------------------------------------------------------------------------- |

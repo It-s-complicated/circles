@@ -184,14 +184,14 @@ const persistPlc = Effect.fnUntraced(function* (plc: TestPlc, file: string) {
 })
 
 /**
- * Publishes `lexicons/` to the local lexicon authority account, where the local
+ * Publishes the shared lexicons to the local lexicon authority account, where the local
  * PDS looks them up instead of using DNS. The OAuth server needs the space type
  * to know which collections a `space:` scope covers.
  */
 const publishLexicons = Effect.fnUntraced(function* (pds: TestPds) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  const root = path.resolve('lexicons')
+  const root = path.resolve('../../packages/lexicons/definitions')
   const agent = pds.getAgent()
   yield* attempt('sign in as the lexicon authority', () =>
     agent.login({ identifier: lexiconAuthority.handle, password: lexiconAuthority.password }),
