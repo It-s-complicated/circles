@@ -16,9 +16,18 @@ export type ThreadAddress = CircleAddress & { author: string; thread: string }
 type CirclePlace = { owner: Person; key: string; private: boolean }
 type ThreadPlace = { circle: CirclePlace; author: Person; key: string }
 
-/** Whether two addresses, as a page got them, are the same one. */
-export function isSameAddress<Address extends CircleAddress>(a: Address, b: Address): boolean {
-  return Object.values(a).join('/') === Object.values(b).join('/')
+/** An address as one text. The router sorts the fields of what a form was sent with, so their order means nothing. */
+export function addressId(address: CircleAddress | ThreadAddress): string {
+  const { owner, key, author, thread }: CircleAddress & Partial<ThreadAddress> = address
+  return [owner, key, author, thread].join('/')
+}
+
+/** Whether a submission is about this address. It has none if it was too long to repeat after a page load. */
+export function isSameAddress<Address extends CircleAddress>(
+  submitted: Address | undefined,
+  address: Address,
+): boolean {
+  return submitted !== undefined && addressId(submitted) === addressId(address)
 }
 
 export function addressKey(circle: { key: string; private: boolean }): string {

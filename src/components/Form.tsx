@@ -1,6 +1,7 @@
 import type { ParentProps } from 'solid-js'
 import { createUniqueId, onSettled, Show } from 'solid-js'
 
+import { addressId } from '@/data/address.ts'
 import type { CircleAddress, ThreadAddress } from '@/data/address.ts'
 import type { Issues } from '@/data/circles.ts'
 
@@ -23,7 +24,7 @@ function isIssues(error: unknown): error is Issues {
  */
 export function PerAddress(props: ParentProps<{ address: CircleAddress | ThreadAddress }>) {
   return (
-    <Show when={Object.values(props.address).join('/')} keyed>
+    <Show when={addressId(props.address)} keyed>
       {props.children}
     </Show>
   )
