@@ -6,7 +6,7 @@ import { createComment } from '@/data/circles.ts'
 import { LIMITS } from '@/data/limits.ts'
 import type { Comment } from '@/server/thread.ts'
 
-import { Field, FormMessage, issuesFrom } from './Form.tsx'
+import { clearSent, Field, FormMessage, issuesFrom } from './Form.tsx'
 import { displayName, PersonName } from './Person.tsx'
 import { TimeAgo } from './TimeAgo.tsx'
 import { Votes } from './Votes.tsx'
@@ -77,7 +77,7 @@ function CommentItem(props: { comment: Comment; thread: ThreadAddress; canReply:
                 </button>
               </Show>
             </div>
-            <Show when={isReplying()}>
+            <Show when={props.canReply && isReplying()}>
               <div class="mt-2">
                 <CommentForm
                   thread={props.thread}
@@ -124,8 +124,7 @@ export function CommentForm(props: CommentFormProps) {
   })
   createComment.onSettled(({ error, input }) => {
     if (error || !isOurs(input)) return
-    form.reset()
-    props.onDone?.()
+    if (clearSent(form, input[2])) props.onDone?.()
   })
 
   return (

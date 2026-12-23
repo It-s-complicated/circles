@@ -52,7 +52,7 @@ async function everythingFor(user: SeedUser | null): Promise<string> {
     () => data.loadFeed('all', 'top', 1),
     () => data.loadFeed('all', 'new', 2),
     () => data.loadCircle(circle),
-    () => data.loadCircleThreads(circle, 'new', 1),
+    () => data.loadCirclePage(circle, 'new', 1),
     () => data.loadThread(thread, 'new'),
     () => data.loadMembers(circle),
   ]
@@ -101,8 +101,8 @@ beforeAll(async () => {
   const found = await as('odessa', () => data.loadCircles())
   const summary = found.find((detail) => detail.circle.name === CIRCLE)!.circle
   circle = { owner: summary.owner.did, key: addressKey(summary) }
-  const page = await as('odessa', () => data.loadCircleThreads(circle, 'top', 1))
-  const first = page!.threads[0]!
+  const page = await as('odessa', () => data.loadCirclePage(circle, 'top', 1))
+  const first = page!.threads.threads[0]!
   thread = { ...circle, author: first.author.did, thread: first.key }
 }, 60_000)
 
@@ -125,7 +125,7 @@ describe('a private circle', () => {
     expect(seen).not.toContain('at:space')
     expect(seen).not.toContain(circle.key.slice(1))
     expect(await as(user, () => data.loadCircle(circle))).toBeNull()
-    expect(await as(user, () => data.loadCircleThreads(circle, 'new', 1))).toBeNull()
+    expect(await as(user, () => data.loadCirclePage(circle, 'new', 1))).toBeNull()
     expect(await as(user, () => data.loadThread(thread, 'new'))).toBeNull()
   })
 
@@ -168,8 +168,8 @@ describe('a private circle', () => {
     expect(
       await answer('juno', () => data.submitThread(circle, form({ title, text: 'Shh' }))),
     ).toMatchObject({ status: 302 })
-    const page = await as('odessa', () => data.loadCircleThreads(circle, 'new', 1))
-    const written = page!.threads.find((found) => found.title === title)!
+    const page = await as('odessa', () => data.loadCirclePage(circle, 'new', 1))
+    const written = page!.threads.threads.find((found) => found.title === title)!
     const address = { ...circle, author: written.author.did, thread: written.key }
     await as('odessa', () => data.submitVote(address, null, 1))
     await as('milo', () => data.submitComment(address, null, form({ text: 'Our secret' })))

@@ -8,7 +8,7 @@ export const getViewer = query(api.loadViewer, 'viewer')
 export const getFeed = query(api.loadFeed, 'feed')
 export const getCircles = query(api.loadCircles, 'circles')
 export const getCircle = query(api.loadCircle, 'circle')
-export const getCircleThreads = query(api.loadCircleThreads, 'circle-threads')
+export const getCirclePage = query(api.loadCirclePage, 'circle-page')
 export const getThread = query(api.loadThread, 'thread')
 export const getMembers = query(api.loadMembers, 'members')
 

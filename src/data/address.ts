@@ -29,3 +29,8 @@ export function circlePath(circle: CirclePlace): string {
 export function threadPath(thread: ThreadPlace): string {
   return `${circlePath(thread.circle)}/t/${nameOf(thread.author)}/${thread.key}`
 }
+
+/** The sign-in page, and where to go from there. */
+export function signInPath(returnTo: string): string {
+  return `/sign-in?${new URLSearchParams({ returnTo })}`
+}

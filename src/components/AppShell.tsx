@@ -1,10 +1,10 @@
 import type { ParentProps } from 'solid-js'
-import { createMemo, For, lazy, onSettled, Show } from 'solid-js'
-import { revalidate, useIsRouting, useLocation } from '@solidjs/router'
+import { createEffect, createMemo, For, lazy, onSettled, Show } from 'solid-js'
+import { revalidate, useBeforeLeave, useIsRouting, useLocation } from '@solidjs/router'
 import Menu from '@lucide/solid/icons/menu'
 import Plus from '@lucide/solid/icons/plus'
 
-import { circlePath } from '@/data/address.ts'
+import { circlePath, signInPath } from '@/data/address.ts'
 import { getViewer } from '@/data/circles.ts'
 import type { Viewer } from '@/data/circles.ts'
 
@@ -18,6 +18,8 @@ export function AppShell(props: ParentProps) {
   const viewer = createMemo(() => getViewer())
   const isRouting = useIsRouting()
   keepFresh()
+  followAccount()
+  sendFormsOnce()
   return (
     <div class="mx-auto flex min-h-dvh max-w-6xl flex-col px-4 sm:px-6">
       <Show when={isRouting()}>
@@ -69,11 +71,12 @@ export function AppShell(props: ParentProps) {
 }
 
 /**
- * A page may show a private circle that the viewer has since been removed from.
- * Ask again when they come back to it, and don't let the browser restore it.
- * Going back in the history is handled in router.ts.
+ * Someone may lose access to a private circle, or switch accounts, while pages
+ * are open. Nothing that was loaded earlier is shown again without asking.
  */
 function keepFresh() {
+  // The router reuses data for a few seconds, and minutes when going back.
+  useBeforeLeave(() => revalidate())
   onSettled(() => {
     const abort = new AbortController()
     document.addEventListener('visibilitychange', reloadData, abort)
@@ -88,6 +91,38 @@ function reloadData() {
 
 function reloadRestored(event: PageTransitionEvent) {
   if (event.persisted) window.location.reload()
+}
+
+/** Starts over when the account changes, in every tab. Drafts and loaded pages belong to one person. */
+function followAccount() {
+  const viewer = createMemo(() => getViewer())
+  createEffect(
+    () => viewer()?.person.did ?? null,
+    (did, previous) => {
+      if (previous !== undefined && previous !== did) window.location.reload()
+      const tabs = new BroadcastChannel('viewer')
+      tabs.addEventListener('message', ({ data }) => {
+        if (data !== did) window.location.reload()
+      })
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- channels have none
+      tabs.postMessage(did)
+      return () => tabs.close()
+    },
+  )
+}
+
+/** The router marks a form while it is being sent. Pressing Enter again shouldn't send it twice. */
+function sendFormsOnce() {
+  onSettled(() => {
+    document.addEventListener('submit', stopRepeated, true)
+    return () => document.removeEventListener('submit', stopRepeated, true)
+  })
+}
+
+function stopRepeated(event: SubmitEvent) {
+  if (!(event.target instanceof Element) || event.target.ariaBusy !== 'true') return
+  event.preventDefault()
+  event.stopPropagation()
 }
 
 function Logo() {
@@ -110,12 +145,11 @@ function Logo() {
 
 function Account(props: { viewer: Viewer | null }) {
   const location = useLocation()
-  const signIn = () => `/sign-in?${new URLSearchParams({ returnTo: location.pathname })}`
   return (
     <Show
       when={props.viewer}
       fallback={
-        <a class="button button-primary" href={signIn()}>
+        <a class="button button-primary" href={signInPath(location.pathname)}>
           Sign in
         </a>
       }

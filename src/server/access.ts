@@ -67,14 +67,6 @@ export class Access {
   }
 
   /**
-   * Drops this request's answers. A response to a change can carry page data
-   * too, and that has to see the change, and access as it is after it.
-   */
-  recheck(): void {
-    this.#answers = new Answers()
-  }
-
-  /**
    * Runs something that reads from the index, and starts over if a private
    * circle changed there meanwhile. Someone removed a moment ago would
    * otherwise get what was written after they left.
@@ -86,7 +78,7 @@ export class Access {
       // Another read of this request may have started over already.
       if (answers !== this.#answers) continue
       if (answers.areCurrent()) return result
-      this.recheck()
+      this.#answers = new Answers()
     }
     throw new Error('The index kept changing')
   }

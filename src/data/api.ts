@@ -42,6 +42,8 @@ export type Viewer = {
   circles: CircleSummary[]
 }
 
+export type CirclePage = CircleDetail & { threads: ThreadPage }
+
 export type ThreadView = ThreadDetail & { circle: CircleDetail }
 
 /** Messages by field name. `form` is about the whole form. */
@@ -98,20 +100,23 @@ export async function loadCircle(address: CircleAddress): Promise<CircleDetail |
   })
 }
 
-export async function loadCircleThreads(
+/** A circle with its threads. */
+export async function loadCirclePage(
   address: CircleAddress,
   sort: string,
   page: number,
-): Promise<ThreadPage | null> {
+): Promise<CirclePage | null> {
   'use server'
   return read(async (access) => {
     const circle = await findCircle(access, v.parse(input.CircleAddress, address))
     if (!circle) return null
-    return listThreads(access, [circle], {
+    const [detail] = await describeCircles(access, [circle])
+    const threads = await listThreads(access, [circle], {
       sort: v.parse(input.Sort, sort),
       page: v.parse(input.Page, page),
       pinnedFirst: true,
     })
+    return { ...detail!, threads }
   })
 }
 
