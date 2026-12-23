@@ -14,8 +14,8 @@ import { PageEvents } from './events.ts'
 
 const CirclePageMessage = UiSchema.TaggedEnum({
   FailedLoad: {},
-  ClickedJoin: {},
-  ClickedLeave: {},
+  ClickedJoin: { isPrivate: Schema.Boolean },
+  ClickedLeave: { isPrivate: Schema.Boolean },
   ChangedMembership: {},
   FailedMembership: { reason: Schema.String },
 })
@@ -51,13 +51,13 @@ const CirclePageNoDeps = CirclePageDef.make({
   init: () => ({ error: null }),
   update: {
     FailedLoad: ($) => $.emit(PageEvents.Missed()),
-    ClickedJoin: ($) =>
+    ClickedJoin: ($, query) =>
       $.evolve({ error: null }).run(
-        JoinCircle.make({ params: $.props.route.params }).pipe(onMembership),
+        JoinCircle.make({ params: $.props.route.params, query }).pipe(onMembership),
       ),
-    ClickedLeave: ($) =>
+    ClickedLeave: ($, query) =>
       $.evolve({ error: null }).run(
-        LeaveCircle.make({ params: $.props.route.params }).pipe(onMembership),
+        LeaveCircle.make({ params: $.props.route.params, query }).pipe(onMembership),
       ),
     ChangedMembership: ($) => $.model,
     FailedMembership: ($, { reason }) => $.evolve({ error: reason }),
@@ -114,8 +114,8 @@ const CirclePageNoDeps = CirclePageDef.make({
                   .on(
                     'click',
                     circle.isJoined
-                      ? CirclePageMessage.ClickedLeave()
-                      : CirclePageMessage.ClickedJoin(),
+                      ? CirclePageMessage.ClickedLeave({ isPrivate: circle.isPrivate })
+                      : CirclePageMessage.ClickedJoin({ isPrivate: circle.isPrivate }),
                   )
                   .children(circle.isJoined ? 'Leave' : 'Join'),
                 circle.isPrivate &&

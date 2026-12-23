@@ -47,7 +47,7 @@ const makeWorld = Effect.fnUntraced(function* () {
     )
   }
   for (const person of [member, removed]) {
-    yield* app.request(person, 'PUT', `/api/circles/${circle}/subscription`)
+    yield* app.request(person, 'PUT', `/api/circles/${circle}/subscription?isPrivate=true`)
   }
   return {
     app,
