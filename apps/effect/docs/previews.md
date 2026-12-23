@@ -17,13 +17,13 @@ There is no volume. **Every deployment starts from the seed again**, so accounts
 
 ## Who can open one
 
-The seeded password is public, so only the home network and the tailnet may connect. A Traefik IP allow list in [docker-compose.yaml](../docker-compose.yaml) covers both names. Everyone else gets a 403, and plain HTTP only redirects to HTTPS. Never publish a port or put a tunnel in front of a preview.
+The seeded password is public, so only the home network and the tailnet may connect. A Traefik IP allow list in [compose.effect.yaml](../../../compose.effect.yaml) covers both names. Everyone else gets a 403, and plain HTTP only redirects to HTTPS. Never publish a port or put a tunnel in front of a preview.
 
 The allow list also refuses the container itself. The app and its PDS have to reach each other by their public names, for OAuth and DID documents, so `local/shortcuts.ts` sends those requests straight to where the two listen. Allowing Docker's address ranges instead would let in anything that comes through another container, such as a tunnel.
 
 ## Coolify
 
-In the `circles` project, `circles-effect-pr` uses the GitHub app for `It-s-complicated/circles`. Use the repository root as the base directory and `/apps/effect/docker-compose.yaml` as the Compose file.
+In the `circles` project, `circles-effect-pr` uses the GitHub app for `It-s-complicated/circles`. Use the repository root as the base directory and `/compose.effect.yaml` as the Compose file.
 
 - Build pack Docker Compose, base branch `main`, previews on, automatic deployment of `main` off. Nothing runs outside of previews.
 - For the service `circles`, set `https://effect-circles.homelab.einzelmensch.de:3200` first, then `https://effect-circles-pds.homelab.einzelmensch.de:3201`. The order matters, as the container gets both in one variable.

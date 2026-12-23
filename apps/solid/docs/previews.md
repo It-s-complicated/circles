@@ -13,7 +13,7 @@ and also lets you create an account. The development account switcher isn't in i
 seed and removes accounts and posts made in the preview. A restart keeps them.
 
 **Only the home network and the tailnet get in**, since the seeded password is public. The allowlist is a
-label in [`compose.preview.yaml`](../compose.preview.yaml), and Coolify adds it to the routers it makes for both
+label in [`compose.solid.yaml`](../../../compose.solid.yaml), and Coolify adds it to the routers it makes for both
 domains. Never expose a preview through a public tunnel.
 
 **Nothing is published to the real network.** `network/local-only.ts` makes the Node processes refuse connections to
@@ -27,7 +27,7 @@ In the `circles` project, `circles-solid-pr` uses the GitHub app for `It-s-compl
 
 | Setting              | Value                                                                                                                                   |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Compose file         | `/apps/solid/compose.preview.yaml`                                                                                                      |
+| Compose file         | `/compose.solid.yaml`                                                                                                                   |
 | Domains of `circles` | `https://solid-circles.homelab.einzelmensch.de:3100`, then `https://solid-circles-pds.homelab.einzelmensch.de:3101` (the order matters) |
 | Preview URL template | `pr-{{pr_id}}-{{domain}}`: one label, which is all the wildcard certificate covers                                                      |
 | Preview deployments  | On                                                                                                                                      |

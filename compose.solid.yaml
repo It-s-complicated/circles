@@ -1,8 +1,8 @@
-# Deployed by Coolify for each pull request. See docs/previews.md.
+# Deployed by Coolify for each pull request. See apps/solid/docs/previews.md.
 services:
   circles:
     build:
-      context: ../..
+      context: .
       dockerfile: apps/solid/deploy/Dockerfile
     init: true
     healthcheck:
