@@ -17,43 +17,25 @@ import { Settings } from './Settings.ts'
  * `entry.server.ts` imports this file behind `import.meta.env.QUICK_SWITCH`,
  * so a build doesn't contain it. `tests/build.test.ts` checks that.
  */
-const clients = new Map<Did, Client>()
+declare global {
+  var quickSwitchClients: Map<Did, Client> | undefined
+}
+// Global, so an edit that reloads this module doesn't sign anyone out.
+const clients = (globalThis.quickSwitchClients ??= new Map<Did, Client>())
 
-const signIn = Effect.fnUntraced(function* (service: string, identifier: string) {
-  const session = yield* Effect.tryPromise({
-    try: () => PasswordSession.login({ service, identifier, password: devPassword }),
-    catch: (cause) => new SignInFailed({ cause }),
-  })
-  const client = new Client(session)
-  clients.set(session.did, client)
-  return { client, did: session.did }
-})
-
-/**
- * People who switched act with that session, and everyone else with OAuth.
- * Editing server code clears `clients`, so a seeded person is signed in again.
- */
+/** People who switched act with that session, and everyone else with OAuth. */
 export const DevAgents = Layer.effect(
   Agents,
-  Effect.gen(function* () {
-    const oauth = yield* Agents
-    const { pdsUrl } = yield* Settings
-    return Agents.of({
-      client: (did) => {
-        const client = clients.get(did)
-        if (client !== undefined) return Effect.succeed(client)
-        return oauth
-          .client(did)
-          .pipe(
-            Effect.catchTag('SignInRequired', (error) =>
-              signIn(pdsUrl, did).pipe(
-                Effect.mapBoth({ onSuccess: ({ client }) => client, onFailure: () => error }),
-              ),
-            ),
-          )
-      },
-    })
-  }),
+  Agents.pipe(
+    Effect.map((oauth) =>
+      Agents.of({
+        client: (did) => {
+          const client = clients.get(did)
+          return client === undefined ? oauth.client(did) : Effect.succeed(client)
+        },
+      }),
+    ),
+  ),
 )
 
 export const DevSignInRoutes = HttpRouter.use(
@@ -68,10 +50,15 @@ export const DevSignInRoutes = HttpRouter.use(
         const { handle } = yield* HttpServerRequest.schemaBodyUrlParams(
           Schema.Struct({ handle: Schema.String }),
         )
-        const { did } = yield* signIn(pdsUrl, handle)
-        yield* identities.remember([did])
+        const session = yield* Effect.tryPromise({
+          try: () =>
+            PasswordSession.login({ service: pdsUrl, identifier: handle, password: devPassword }),
+          catch: (cause) => new SignInFailed({ cause }),
+        })
+        clients.set(session.did, new Client(session))
+        yield* identities.remember([session.did])
         const home = HttpServerResponse.redirect(AppRoute.Home.href(), { status: 303 })
-        return yield* sessions.start(did, home)
+        return yield* sessions.start(session.did, home)
       }).pipe(Effect.orDie),
     )
   }),

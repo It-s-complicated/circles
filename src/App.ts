@@ -52,7 +52,7 @@ const AppNoDeps = Html.component({
   head: ({ model: { route } }) => [
     Head.titleTemplate((title) => `${title} · Circles`),
     // Pages with a name of their own replace this.
-    Head.title(route._tag === 'NotFound' ? 'Nothing here' : 'Sign in'),
+    Head.title(route._tag === 'NotFound' ? 'Nothing here · Circles' : 'Sign in · Circles'),
     HtmlHead.lang('en'),
     HtmlHead.meta({ name: 'robots', content: 'noindex' }),
   ],

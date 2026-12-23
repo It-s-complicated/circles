@@ -15,7 +15,7 @@ interface FieldOptions<M> {
 export const TextField = <M>(h: Html.H<M>, options: FieldOptions<M>) =>
   Field(h, {
     key: options.key,
-    props: { invalid: options.error !== null },
+    props: { invalid: options.error !== null, described: options.hint !== undefined },
     view: (field) =>
       field.root(h.div.class('field')).children(
         field.label(h.label.class('font-semibold')).children(options.label),
@@ -33,7 +33,7 @@ export const TextField = <M>(h: Html.H<M>, options: FieldOptions<M>) =>
 export const TextArea = <M>(h: Html.H<M>, options: FieldOptions<M> & { readonly rows: number }) =>
   Field(h, {
     key: options.key,
-    props: { invalid: options.error !== null },
+    props: { invalid: options.error !== null, described: options.hint !== undefined },
     view: (field) =>
       field.root(h.div.class('field')).children(
         field.label(h.label.class('font-semibold')).children(options.label),

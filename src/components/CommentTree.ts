@@ -60,7 +60,7 @@ export const CommentTree = Html.component({
               h.div.class('max-w-prose').children(Prose(h, comment.text)),
               h.div.class('flex flex-wrap items-center gap-3').children(
                 VoteControl(h, {
-                  key: 'vote',
+                  key: comment.uri,
                   props: {
                     circle: { owner: thread.owner, key: thread.key },
                     subject: comment.uri,
@@ -87,7 +87,7 @@ export const CommentTree = Html.component({
               ),
               replyingTo === comment.uri &&
                 ReplyForm(h, {
-                  key: 'reply',
+                  key: comment.uri,
                   props: {
                     thread,
                     isPrivate,

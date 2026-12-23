@@ -71,6 +71,7 @@ export const Pages = HttpRouter.use(
               `connect-src 'self' ${import.meta.env.DEV ? 'ws:' : ''}`,
               // Signing in is a form that ends up on the PDS.
               `form-action 'self' ${pdsUrl}`,
+              ...(import.meta.env.DEV ? ['worker-src blob:'] : []),
               "base-uri 'none'",
               "frame-ancestors 'none'",
             ].join('; '),

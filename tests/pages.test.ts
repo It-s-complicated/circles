@@ -34,6 +34,18 @@ const makeWorld = Effect.fnUntraced(function* () {
   const { rkey } = yield* Schema.decodeEffect(
     Schema.fromJsonString(Schema.Struct({ rkey: Schema.String })),
   )(body)
+  for (const person of [owner, member]) {
+    yield* app.request(
+      person,
+      'POST',
+      `/api/circles/${circle}/threads/${owner.name}/${rkey}/comments`,
+      {
+        text: `${secret} is what ${person.name} wants`,
+        replyTo: null,
+        isPrivate: true,
+      },
+    )
+  }
   for (const person of [member, removed]) {
     yield* app.request(person, 'PUT', `/api/circles/${circle}/subscription`)
   }
@@ -80,6 +92,30 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('page
         }),
         { concurrency: 'unbounded', discard: true },
       )
+    }),
+  )
+
+  it.effect('the parts of a page are all there', () =>
+    Effect.gen(function* () {
+      const app = yield* TestApp
+      const owner = yield* app.signIn('page-owner')
+      const { key } = yield* app.findCircle(owner, secret)
+      const circle = `/c/${owner.name}/${key}`
+      const { body: list } = yield* app.request(owner, 'GET', circle)
+      const thread = /href="([^"]+\/t\/[^"#]+)"/.exec(list)?.[1] ?? ''
+      // A part that fails to render is left out, and the rest of the page isn't.
+      for (const [path, parts] of [
+        [
+          thread,
+          ['Add a comment', 'is what page-owner.test wants', 'is what page-member.test wants'],
+        ],
+        [`${circle}/members`, ['Add someone', 'Remove page-member.test']],
+        [`${circle}/new`, ['Title', 'Post the thread']],
+        ['/new', ['What is it about?', 'Only people you add']],
+      ] as const) {
+        const { body } = yield* app.request(owner, 'GET', path)
+        for (const part of parts) assert.include(body.split('id="state"')[0] ?? '', part, path)
+      }
     }),
   )
 
