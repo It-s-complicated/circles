@@ -1,10 +1,9 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { Component } from 'effect/ui'
 import { Story } from 'effect/ui/testing'
 import { App, AppMessage } from '#/App'
 import { Reload } from '#client/account'
-import { CreateThread, RefetchAll, Vote } from '#client/commands'
+import { CreateThread, Vote } from '#client/commands'
 import { VoteControl, VoteMessage } from '#components/VoteControl'
 import {
   type Circle,
@@ -18,9 +17,8 @@ import { AppRoute } from '#routes'
 
 const params = { owner: 'mara.test', key: RecordKey.make('3n4egb4x2222i') }
 
-const circle = (isPrivate: boolean, key = params.key): Circle => ({
-  owner: params.owner,
-  key,
+const circle = (isPrivate: boolean): Circle => ({
+  ...params,
   name: 'Allotment 14',
   description: '',
   isPrivate,
@@ -30,39 +28,41 @@ const circle = (isPrivate: boolean, key = params.key): Circle => ({
   isJoined: true,
 })
 
-const session = (handle: string, ...keys: ReadonlyArray<string>) => ({
-  viewer: { did: `did:plc:${handle}` as const, name: `${handle}.test` },
-  circles: keys.map((key) => circle(true, RecordKey.make(key))),
-})
-
 describe('what a page keeps', () => {
-  it.effect('a draft for a private circle is never sent as a public one', () =>
+  it.effect('a draft never moves between a private circle and a public one', () =>
     Effect.gen(function* () {
-      const page = yield* Story.make(NewThreadPage, { route: AppRoute.NewThread({ params }) })
-      page.loaded('circle', circle(true))
-      for (const name of ['title', 'text'] as const) {
-        page.send(NewThreadMessage.UpdatedField({ name, value: 'Secret', isPrivate: true }))
+      for (const started of [true, false]) {
+        const page = yield* Story.make(NewThreadPage, { route: AppRoute.NewThread({ params }) })
+        const type = (name: 'title' | 'text', isPrivate: boolean) =>
+          page.send(NewThreadMessage.UpdatedField({ name, value: `${name} 1`, isPrivate }))
+        page.loaded('circle', circle(started))
+        type('title', started)
+        type('text', started)
+        const draft = page.model.form
+        // The other kind of circle takes over the address.
+        page.loaded('circle', circle(!started))
+        type('text', !started)
+        assert.strictEqual(page.model.form, draft)
+        page.send(NewThreadMessage.SubmittedForm({ isPrivate: !started }))
+        assert.isEmpty(page.pending)
+        assert.include(page.model.error, 'different circle')
+        page.loaded('circle', circle(started))
+        page.send(NewThreadMessage.SubmittedForm({ isPrivate: started })).expectExact(CreateThread)
+        page.fail(CreateThread, new CircleNotFound())
       }
-      // A public circle takes over the address.
-      page.loaded('circle', circle(false))
-      page.send(NewThreadMessage.UpdatedField({ name: 'text', value: 'More', isPrivate: false }))
-      page.send(NewThreadMessage.SubmittedForm({ isPrivate: false })).expectExact(CreateThread)
-      assert.deepNestedInclude(page.pending[0]?.command.args, { 'payload.isPrivate': true })
-      page.fail(CreateThread, new CircleNotFound())
-      assert.strictEqual(page.model.error, "This isn't available any more.")
     }),
   )
 
-  it.effect('losing a private circle or the account clears what is on screen', () =>
+  it.effect('another account in this browser reloads the page', () =>
     Effect.gen(function* () {
       const app = yield* Story.make(App, {
         route: AppRoute.Everything({ search: { sort: 'new', page: 1 } }),
       })
-      app.loaded('session', session('mara', 'a', 'b'))
-      app.loaded('session', session('mara', 'a', 'b', 'c'))
-      assert.isEmpty(app.pending)
-      app.loaded('session', session('mara', 'a', 'c')).expectExact(RefetchAll)
-      app.resolve(RefetchAll, Component.noop)
+      const session = (handle: string) => ({
+        viewer: { did: `did:plc:${handle}` as const, name: `${handle}.test` },
+        circles: [],
+      })
+      app.loaded('session', session('mara')).loaded('session', session('mara'))
       app.send(AppMessage.SawOtherTab({ account: 'did:plc:mara' }))
       assert.isEmpty(app.pending)
       app.send(AppMessage.SawOtherTab({ account: 'signed out' })).expectExact(Reload)
@@ -73,14 +73,15 @@ describe('what a page keeps', () => {
 
   it.effect('quick votes end on the last one the server took', () =>
     Effect.gen(function* () {
-      const control = yield* Story.make(VoteControl, {
+      const props = {
         circle: params,
         subject: 'at://did:plc:mara/garden.msg.thread/3n4gigbxs222i' as RecordUri,
         label: 'Winter rota',
         score: 1,
         vote: null,
         isSignedIn: true,
-      })
+      }
+      const control = yield* Story.make(VoteControl, props)
       const click = (direction: 'up' | 'down') =>
         control.send(VoteMessage.ClickedVote({ direction }))
       click('up')
@@ -91,6 +92,13 @@ describe('what a page keeps', () => {
       click('down').fail(Vote, new PdsUnavailable())
       assert.deepInclude(control.model, { vote: 'up', saved: 'up' })
       assert.isNotNull(control.model.error)
+      // A refetch between two answers knows only the first vote.
+      click('down')
+      click('up')
+      control.resolve(Vote, undefined)
+      control.props({ ...props, vote: 'down' })
+      control.resolve(Vote, undefined)
+      assert.deepInclude(control.model, { vote: 'up', saved: 'up' })
     }),
   )
 })

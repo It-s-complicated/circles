@@ -5,7 +5,6 @@ import { Html, HtmlHead } from 'effect/ui/html'
 import type { Circle } from './domain/Circle.ts'
 import { Reload, watchTabs } from './client/account.ts'
 import { ApiClient } from './client/ApiClient.ts'
-import { RefetchAll } from './client/commands.ts'
 import { GetSession } from './client/queries.ts'
 import { CircleMark, Icon, Wordmark } from './components/marks.ts'
 import { Loading, NotFound } from './components/states.ts'
@@ -24,8 +23,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
   ToggledMenu: { open: Schema.Boolean },
   MissedPage: {},
-  /** A fresh answer about who is signed in and which private circles they can see. */
-  LoadedSession: { account: Schema.String, privateCircles: Schema.Array(Schema.String) },
+  LoadedSession: { account: Schema.String },
   /** Another tab shows this account. */
   SawOtherTab: { account: Schema.String },
 })
@@ -38,9 +36,8 @@ const AppNoDeps = Html.component({
     isMenuOpen: Schema.Boolean,
     /** The server answers with 404 when this is set after its render. */
     isMissing: Schema.Boolean,
-    /** What the page was loaded for, once known. */
+    /** The account the page was loaded for, once known. */
     account: Schema.NullOr(Schema.String),
-    privateCircles: Schema.Array(Schema.String),
   }),
   message: AppMessage,
   queries: {
@@ -49,12 +46,7 @@ const AppNoDeps = Html.component({
       args: () => ({}),
       onChange: (result) =>
         AsyncResult.isSuccess(result)
-          ? AppMessage.LoadedSession({
-              account: result.value.viewer?.did ?? 'signed out',
-              privateCircles: result.value.circles.flatMap((circle) =>
-                circle.isPrivate ? [`${circle.owner}/${circle.key}`] : [],
-              ),
-            })
+          ? AppMessage.LoadedSession({ account: result.value.viewer?.did ?? 'signed out' })
           : undefined,
     },
   },
@@ -64,21 +56,15 @@ const AppNoDeps = Html.component({
     isMenuOpen: false,
     isMissing: $.props.route._tag === 'NotFound',
     account: null,
-    privateCircles: [],
   }),
   update: {
     ChangedRoute: ($, { route }) => $.evolve({ route, isMenuOpen: false, isMissing: false }),
     ToggledMenu: ($, { open }) => $.evolve({ isMenuOpen: open }),
     MissedPage: ($) => $.evolve({ isMissing: true }),
-    LoadedSession: ($, { account, privateCircles }) => {
-      if ($.model.account !== null && $.model.account !== account) {
-        return $.run(Reload.make().pipe(Command.asNoop))
-      }
-      const next = $.evolve({ account, privateCircles })
-      return $.model.privateCircles.every((circle) => privateCircles.includes(circle))
-        ? next
-        : next.run(RefetchAll.make().pipe(Command.asNoop))
-    },
+    LoadedSession: ($, { account }) =>
+      $.model.account === null || $.model.account === account
+        ? $.evolve({ account })
+        : $.run(Reload.make().pipe(Command.asNoop)),
     SawOtherTab: ($, { account }) =>
       $.model.account === account ? $.model : $.run(Reload.make().pipe(Command.asNoop)),
   },
@@ -259,5 +245,5 @@ const AppNoDeps = Html.component({
 })
 
 export const App = AppNoDeps.pipe(
-  Component.provide([GetSession.layer.pipe(Layer.provide(ApiClient.layer)), RefetchAll.layer]),
+  Component.provide(GetSession.layer.pipe(Layer.provide(ApiClient.layer))),
 )
