@@ -1,0 +1,227 @@
+// Every function here is an HTTP endpoint that anyone can call with anything.
+// Each one parses its input, and reads circles through `currentAccess()`.
+// Pages use them through the queries and actions in circles.ts.
+import { redirect, respond } from '@solidjs/web'
+import type { DidString } from '@atproto/lex'
+import * as v from 'valibot'
+
+import type { CircleDetail, CircleSummary, ThreadPage } from '../server/feeds.ts'
+import { describeCircles, joined, listThreads, summarize } from '../server/feeds.ts'
+import {
+  formError,
+  parseForm,
+  requireCircle,
+  requireComment,
+  requireOwnPrivateCircle,
+  requireThread,
+  requireViewer,
+} from '../server/forms.ts'
+import { findCircle, findThread } from '../server/lookup.ts'
+import type { Person } from '../server/people.ts'
+import { didFromUrl, people } from '../server/people.ts'
+import { currentAccess } from '../server/request.ts'
+import type { ThreadDetail } from '../server/thread.ts'
+import {
+  addMember,
+  createCircle,
+  createComment,
+  createThread,
+  listMembers,
+  removeMember,
+  setJoined,
+  setVote,
+} from '../server/write.ts'
+import type { CircleAddress, ThreadAddress } from './address.ts'
+import { circlePath, threadPath } from './address.ts'
+import * as input from './input.ts'
+
+export type Viewer = {
+  person: Person
+  /** Circles for the sidebar: joined ones, and every private one they can read. */
+  circles: CircleSummary[]
+}
+
+export type ThreadView = ThreadDetail & { circle: CircleDetail }
+
+/** Messages by field name. `form` is about the whole form. */
+export type Issues = Record<string, string>
+
+export async function loadViewer(): Promise<Viewer | null> {
+  'use server'
+  const access = currentAccess()
+  if (!access.viewerDid) return null
+  const privateCircles = await access.privateCircles()
+  const circles = [...joined(access, access.publicCircles()), ...privateCircles]
+  const person = await people([access.viewerDid, ...circles.map(({ ownerDid }) => ownerDid)])
+  return {
+    person: person(access.viewerDid),
+    circles: circles.map((circle) => summarize(circle, person)),
+  }
+}
+
+/** Threads from the viewer's circles, or from every public circle. */
+export async function loadFeed(
+  scope: 'mine' | 'all',
+  sort: string,
+  page: number,
+): Promise<ThreadPage> {
+  'use server'
+  const access = currentAccess()
+  const circles =
+    scope === 'mine'
+      ? joined(access, [...access.publicCircles(), ...(await access.privateCircles())])
+      : access.publicCircles()
+  return listThreads(access, circles, {
+    sort: v.parse(input.Sort, sort),
+    page: v.parse(input.Page, page),
+  })
+}
+
+/** Every public circle, and the private ones the viewer can read. */
+export async function loadCircles(): Promise<CircleDetail[]> {
+  'use server'
+  const access = currentAccess()
+  return describeCircles(access, [...(await access.privateCircles()), ...access.publicCircles()])
+}
+
+export async function loadCircle(address: CircleAddress): Promise<CircleDetail | null> {
+  'use server'
+  const access = currentAccess()
+  const circle = await findCircle(access, v.parse(input.CircleAddress, address))
+  if (!circle) return null
+  const [detail] = await describeCircles(access, [circle])
+  return detail ?? null
+}
+
+export async function loadCircleThreads(
+  address: CircleAddress,
+  sort: string,
+  page: number,
+): Promise<ThreadPage | null> {
+  'use server'
+  const access = currentAccess()
+  const circle = await findCircle(access, v.parse(input.CircleAddress, address))
+  if (!circle) return null
+  return listThreads(access, [circle], {
+    sort: v.parse(input.Sort, sort),
+    page: v.parse(input.Page, page),
+    pinnedFirst: true,
+  })
+}
+
+export async function loadThread(address: ThreadAddress, sort: string): Promise<ThreadView | null> {
+  'use server'
+  const access = currentAccess()
+  const found = await findThread(
+    access,
+    v.parse(input.ThreadAddress, address),
+    v.parse(input.Sort, sort),
+  )
+  if (!found) return null
+  const [circle] = await describeCircles(access, [found.circle])
+  return { ...found.detail, circle: circle! }
+}
+
+/** The member list of a private circle, for its owner only. Null for everyone else. */
+export async function loadMembers(address: CircleAddress): Promise<Person[] | null> {
+  'use server'
+  const access = currentAccess()
+  const circle = await findCircle(access, v.parse(input.CircleAddress, address))
+  if (!circle?.private || circle.ownerDid !== access.viewerDid) return null
+  const dids = await listMembers(access, circle)
+  const person = await people(dids)
+  return dids.map((did) => person(did))
+}
+
+/** The viewer as a page address names them. */
+async function viewerOf(viewerDid: DidString): Promise<Person> {
+  const person = await people([viewerDid])
+  return person(viewerDid)
+}
+
+export async function submitCircle(form: FormData): Promise<void> {
+  'use server'
+  const access = requireViewer()
+  const { name, description, visibility } = parseForm(input.NewCircle, form)
+  const key = await createCircle(access, {
+    name,
+    description,
+    private: visibility === 'private',
+  })
+  throw redirect(circlePath({ owner: await viewerOf(access.viewerDid), key }))
+}
+
+export async function submitThread(address: CircleAddress, form: FormData): Promise<void> {
+  'use server'
+  const circle = await requireCircle(address)
+  const values = parseForm(input.NewThread, form)
+  const access = requireViewer()
+  const key = await createThread(access, circle, values)
+  const person = await people([circle.ownerDid])
+  throw redirect(
+    threadPath({
+      circle: { owner: person(circle.ownerDid), key: circle.key },
+      author: await viewerOf(access.viewerDid),
+      key,
+    }),
+  )
+}
+
+/** Answers a comment, or the thread itself when `replyTo` is null. */
+export async function submitComment(
+  address: ThreadAddress,
+  replyTo: string | null,
+  form: FormData,
+): Promise<void> {
+  'use server'
+  const { text } = parseForm(input.NewComment, form)
+  const { circle, detail } = await requireThread(address)
+  if (detail.thread.locked) throw formError('This thread is locked')
+  await createComment(currentAccess(), circle, detail, {
+    replyTo: replyTo === null ? null : requireComment(detail, replyTo).uri,
+    text,
+  })
+}
+
+export async function submitJoin(address: CircleAddress, shouldJoin: boolean): Promise<void> {
+  'use server'
+  await setJoined(currentAccess(), await requireCircle(address), v.parse(v.boolean(), shouldJoin))
+}
+
+/** Votes on a comment, or on the thread itself when `comment` is null. */
+export async function submitVote(
+  address: ThreadAddress,
+  comment: string | null,
+  direction: number,
+): Promise<void> {
+  'use server'
+  const { circle, detail } = await requireThread(address)
+  const access = currentAccess()
+  const vote = v.parse(input.Direction, direction)
+  if (comment !== null) {
+    await setVote(access, circle, requireComment(detail, comment).uri, [], vote)
+    return
+  }
+  // Other apps may have put the vote on the opening post (see docs/architecture.md).
+  const { thread, opening } = detail
+  await setVote(access, circle, thread.uri, opening ? [opening.uri] : [], vote)
+}
+
+export async function submitMember(address: CircleAddress, form: FormData): Promise<void> {
+  'use server'
+  const { handle } = parseForm(input.Member, form)
+  const circle = await requireOwnPrivateCircle(address)
+  const did = await didFromUrl(handle.replace(/^@/, ''))
+  if (!did) throw respond({ handle: 'No account has that handle' }, { status: 400 })
+  if (did === circle.ownerDid) {
+    throw respond({ handle: 'You own this circle, so you are already in it' }, { status: 400 })
+  }
+  await addMember(currentAccess(), circle, did)
+}
+
+export async function submitMemberRemoval(address: CircleAddress, member: string): Promise<void> {
+  'use server'
+  const circle = await requireOwnPrivateCircle(address)
+  const did = await didFromUrl(v.parse(v.string(), member))
+  if (did) await removeMember(currentAccess(), circle, did)
+}

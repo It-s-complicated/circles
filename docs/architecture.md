@@ -1,0 +1,110 @@
+# Architecture
+
+One Node process: Solid 2 server rendering, server functions, and a SQLite index. People's
+records live in their own repos on their PDS. The index can be deleted at any time and
+rebuilds itself.
+
+```
+browser ── pages, server functions ── app ── index (SQLite)
+                                       ├── firehose + listRecords ── PDS   public circles
+                                       └── space credentials ────── PDS    private circles, per viewer
+```
+
+| Path                               | Holds                                                                              |
+| ---------------------------------- | ---------------------------------------------------------------------------------- |
+| `src/routes`, `src/components`     | Pages and UI                                                                       |
+| `src/data/api.ts`                  | Server functions: validate, check access, call `src/server`                        |
+| `src/data/circles.ts`              | The router's queries and actions over them                                         |
+| `src/server/access.ts`             | The only way to get a readable circle                                              |
+| `src/server/feeds.ts`, `thread.ts` | Reads. They take circles that `access.ts` returned                                 |
+| `src/server/index`                 | Fills the index: `records.ts` (rules), `public.ts` (firehose), `space.ts` (spaces) |
+| `src/server/auth`                  | OAuth client, sessions, the development sign-in                                    |
+| `src/atproto`                      | Shared with the seed: where a record gets written                                  |
+| `network`                          | Local PLC + PDS, seed, and the preview entry point                                 |
+
+## Data contract
+
+Records are [`garden.msg.*`](../lexicons/README.md): `group` is a circle, `thread` a title,
+`post` the opening post, a comment or a reply, `recommend` a vote, `subscription` a join and
+`override` a moderation decision. The account that creates a circle is its authority.
+
+- **Public circle.** A `garden.msg.group` in the creator's public repo. Everyone's threads,
+  posts, votes and joins are in their own public repos.
+- **Private circle.** A space `at:space/{creator}/de.einzelmensch.circles.circle/{tid}` with
+  `com.atproto.memberspace.policy`. Every record about it, the group and votes included, is
+  written into the space. Nothing about it is in a public repo.
+
+Choices the lexicon leaves open:
+
+| Question                                  | Here                                                                                                                           |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| What does `thread.group` hold in a space? | The group record's space URI. When reading, any thread in the space belongs to the circle, since a space is one circle         |
+| What does a vote on a thread point at?    | The thread. When reading, votes on its opening post count too, once per person                                                 |
+| `replyTo` on a comment                    | Always set, to the opening post for a top-level comment, so the opening post stays unambiguous. When reading, it may be absent |
+| `group.url` (required)                    | The app's origin. For a private circle that says nothing about it                                                              |
+
+## Private access
+
+Spaces give access control, not encryption: PDS operators and this server can read the data.
+
+1. **The space host decides, on every request.** For each private circle a request touches, the app
+   gets a delegation token with the _viewer's own_ session and exchanges it at the space host
+   (`authorizeSpaceSync`). The answer lasts for that request. A space credential that was issued
+   earlier keeps working for about ten minutes after a member is removed, so having one proves
+   nothing.
+2. **It fails closed.** A refusal, a timeout or an unreachable host all mean "not found".
+3. **The same call keeps the index fresh.** It returns the space's revision. If the index has another
+   one, the app lists the space's writers, copies the repos that changed, drops the ones that are
+   gone, and asks for access once more, since copying takes time. There is no background sync, and
+   one person's session is never used on behalf of another.
+4. **Reads need proof.** `feeds.ts` and `thread.ts` take a `ReadableCircle`, which only `access.ts`
+   can make.
+5. **A list of possible circles is only a hint.** `space_hints` remembers which spaces to ask about
+   for an account (from `listSpaces`, the owner's member list, and visited links). Every hint is
+   checked as in 1, and a refused one is deleted.
+6. **Not found is one answer.** An unknown circle, a private one, a deleted one and a thread that isn't
+   in the circle take the same path to the same 404. Pages wait for the answer before the first byte
+   (`renderMode: 'async'`), so the status is right too.
+7. **Writes resolve their targets.** The thread, parent comment or vote subject that a browser names is
+   looked up inside the circle it may read. A record can't point from one circle into another.
+8. **No mixing.** `records.ts` drops a public record that points at a space URI, and a space record that
+   points outside its own space, so neither side can affect the other's threads or counts.
+9. **No caching.** Every response is `Cache-Control: private, no-store`. Hovering a link loads code, never
+   data. Coming back to a tab loads its data again, and signing out or switching accounts is a full
+   page load, which drops everything the page knew.
+
+Consequences to know about:
+
+- When a member is removed, the space host drops their repo from the space. Their threads, posts
+  and votes disappear from the circle, and replies to them show "Comment unavailable". If they are
+  added again, those return once they write something new.
+- A removed member who got a credential from their PDS outside this app can keep reading the space at
+  its host until that runs out, about ten minutes. That is how the beta works.
+- A page that is already open keeps showing what it loaded until the next request.
+- A member added outside this app sees the circle after opening its link, or once the owner has
+  signed in here: atproto has no "spaces I was added to" call.
+- Members can write to their own repo in a space even after they were removed. Nobody sees it, because
+  the host no longer lists them.
+
+## Public index
+
+On an empty index the app lists every repo on the PDS and reads its `garden.msg.*` records, then
+follows `subscribeRepos` from the saved cursor. After a write the app waits for that commit to
+arrive, so people see their own changes. It indexes one PDS. Following the whole network would
+need a relay or Tap in front of the same `records.ts`.
+
+## Decisions
+
+- **SolidStart is not used.** Its released version runs on Solid 1. Solid 2's documentation moves apps to
+  [`@solidjs/vite-plugin` start mode](https://docs.solidjs.com/migration/from-solid-start), which
+  this project uses with `ssr: true`: circles are public reading material and should show up before
+  JavaScript does.
+- **`eslint-plugin-solid` `v2-strict`**, plus Oxlint's `correctness` and `suspicious`.
+- **No Jetstream for spaces.** The per-request check above already brings the revision, and a
+  second service would hold a copy of every private circle.
+- **Accounts belong to the PDS.** Signing up uses its own OAuth screen (`prompt=create`). The app never
+  sees a password, except the seeded one in development.
+- **Moderation is read, not written.** The app honors the owner's `override` records (hide, lock, pin,
+  rename), and the seed has some, but there is no interface for them yet.
+- **OAuth scopes list every collection.** A bare `space:` scope makes the PDS look up our unpublished
+  lexicon, and fail.

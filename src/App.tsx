@@ -1,5 +1,6 @@
+import { Router } from './router.ts'
 import './style.css'
 
 export default function App() {
-  return <h1>Circles</h1>
+  return <Router>{(props) => <>{props.children}</>}</Router>
 }

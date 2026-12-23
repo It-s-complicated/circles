@@ -2,11 +2,14 @@ import { fileURLToPath } from 'node:url'
 import solid from '@solidjs/vite-plugin'
 import tailwindcss from '@tailwindcss/vite'
 import solidStrict from 'eslint-plugin-solid/configs/v2-strict'
+import { fileRoutes } from 'filesystem-routing/vite'
 import { defineConfig } from 'vite-plus'
 
 const generated = ['src/lexicons/**', 'drizzle/**', '*.d.ts', '.claude/**', 'lexicons/**']
 
 export default defineConfig({
+  // Lets src/pages.test.ts run a second dev server.
+  ...(process.env.VITE_CACHE_DIR && { cacheDir: process.env.VITE_CACHE_DIR }),
   staged: {
     '*': 'vp check --fix',
   },
@@ -16,6 +19,8 @@ export default defineConfig({
     settings: solidStrict.settings,
     rules: {
       ...solidStrict.rules,
+      // The router's submission hooks, which the rule doesn't know.
+      'solid/reactivity': ['error', { customReactiveFunctions: ['onSubmit', 'onSettled'] }],
       'import/no-unassigned-import': [
         'error',
         { allow: ['server-only', '**/*.css', '@fontsource-variable/*', '**/local-only.ts'] },
@@ -44,12 +49,15 @@ export default defineConfig({
         // Waits for every access decision before the first byte, so that a circle the
         // viewer can't read is a real 404. See docs/architecture.md.
         renderMode: 'async',
+        middleware: './src/middleware.ts',
         nodeServer: true,
       },
+      serverFunctions: { serverSetup: './src/server-config.ts' },
       diagnostics: true,
       // Also compile the `?pick=` route modules emitted by fileRoutes.
       extensions: ['.jsx', '.tsx'],
     }),
+    fileRoutes({ httpMethods: true, types: 'file-routes.d.ts' }),
     tailwindcss(),
   ],
   resolve: {
@@ -83,6 +91,7 @@ export default defineConfig({
           name: 'client',
           include: ['src/**/*.test.tsx'],
           environment: 'jsdom',
+          setupFiles: ['./src/test/setup.ts'],
         },
       },
     ],

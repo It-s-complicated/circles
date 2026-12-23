@@ -12,6 +12,7 @@
     "start": "node dist/server/node.js",
     "test": "vp test run",
     "lexicons": "lex build --clear --lexicons ./lexicons --out ./src/lexicons --import-ext .ts --index-file",
+    "migrate:generate": "drizzle-kit generate",
     "prepare": "pnpm lexicons && vp config"
   },
   "dependencies": {
