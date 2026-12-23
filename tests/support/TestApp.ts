@@ -26,11 +26,13 @@ import { Agents } from '#server/Agents'
 import { Atproto, spaceUri } from '#server/Atproto'
 import { ApiRoutes } from '#server/ApiHandlers'
 import * as Database from '#server/Database'
+import { SecurityHeaders } from '#server/Security'
 import * as Services from '#server/Services'
 import { Identities } from '#server/Identities'
 import { Sessions } from '#server/Sessions'
 import { Settings } from '#server/Settings'
-import { devPassword, LocalNetwork } from '../../local/LocalNetwork.ts'
+import { LocalNetwork } from '../../local/LocalNetwork.ts'
+import { devPassword } from '../../local/seed/world.ts'
 
 export const publicUrl = 'http://127.0.0.1:3299'
 
@@ -151,7 +153,7 @@ export class TestApp extends Context.Service<
             : never
         >()
       const { dispose, handler } = HttpRouter.toWebHandler(
-        ApiRoutes.pipe(Layer.provide(Layer.succeedContext(context))),
+        Layer.merge(ApiRoutes, SecurityHeaders).pipe(Layer.provide(Layer.succeedContext(context))),
         { disableLogger: true },
       )
       yield* Effect.addFinalizer(() => Effect.promise(() => dispose()))

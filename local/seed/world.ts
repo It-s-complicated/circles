@@ -3,6 +3,9 @@
  * record keys, so add new circles at the end of the list.
  */
 
+/** The password of every seeded account. It is public, so never reuse it. */
+export const devPassword = 'circles-dev'
+
 export const people = [
   // Not a character: the account for the person trying the app out. It owns
   // things and is let into things, but says nothing.

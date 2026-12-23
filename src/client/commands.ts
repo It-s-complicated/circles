@@ -14,11 +14,6 @@ import {
 const options = { api: Api, client: ApiClient, group: 'circles' } as const
 const membership = () => [GetSession, GetCircle, ListCircles, GetFeed]
 
-export class SignOut extends UiHttpApi.CommandService<SignOut>()('circles/SignOut', {
-  ...options,
-  endpoint: 'signOut',
-}) {}
-
 export class CreateCircle extends UiHttpApi.CommandService<CreateCircle>()('circles/CreateCircle', {
   ...options,
   endpoint: 'create',

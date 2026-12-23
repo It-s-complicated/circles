@@ -23,7 +23,10 @@ const FeedPageNoDeps = Html.component({
       query: GetFeed,
       dropPrevious: true,
       args: ({ props }) => ({
-        query: { ...props.route.search, scope: props.route._tag === 'Home' ? 'joined' : 'all' },
+        query: {
+          ...props.route.search,
+          scope: props.route._tag === 'Home' ? ('joined' as const) : ('all' as const),
+        },
       }),
     },
   },

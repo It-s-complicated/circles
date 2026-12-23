@@ -2,9 +2,7 @@ import { mockResolvers, TestPds, TestPlc } from '@atproto/dev-env'
 import { Hex } from 'effect/encoding'
 import { SecureRandom } from 'effect/crypto'
 import { Config, Context, Effect, FileSystem, Layer, Path, Schema } from 'effect'
-
-/** The password of every seeded account. It is public, so never reuse it. */
-export const devPassword = 'circles-dev'
+import { devPassword } from './seed/world.ts'
 
 const lexiconAuthority = {
   handle: 'lexicons.test',

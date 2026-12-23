@@ -63,7 +63,6 @@ const threadPath = `${circlePath}/threads/:author/:rkey`
 export class CirclesApi extends HttpApiGroup.make('circles')
   .add(
     HttpApiEndpoint.get('session', '/session', { success: Session, error: PdsUnavailable }),
-    HttpApiEndpoint.post('signOut', '/sign-out', { success: HttpApiSchema.NoContent }),
     HttpApiEndpoint.get('feed', '/feed', {
       query: { scope: FeedScope, sort, page },
       success: ThreadPage,

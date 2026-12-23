@@ -11,9 +11,9 @@ import { AtUri, SpaceRef } from '@atproto/syntax'
 import { DateTime, Duration, Effect, HashMap, Schema } from 'effect'
 import { circle as circleSpace } from '#lexicons/de/einzelmensch/circles'
 import * as garden from '#lexicons/garden/msg'
-import { devPassword } from '../LocalNetwork.ts'
 import {
   circles,
+  devPassword,
   people,
   type PersonName,
   type SeedCircle,

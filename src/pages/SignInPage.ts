@@ -1,13 +1,14 @@
 import type { Html } from 'effect/ui/html'
+import { people } from '../../local/seed/world.ts'
+
+/** A production build replaces the condition with false and drops the list. */
+const devPeople = import.meta.env.DEV ? people.map(({ name }) => name) : []
 
 /**
  * Plain forms that the server answers with a redirect to the PDS. The password
  * is only ever typed there.
  */
-export const SignInPage = <M>(
-  h: Html.H<M>,
-  options: { readonly hasFailed: boolean; readonly devPeople: ReadonlyArray<string> },
-) =>
+export const SignInPage = <M>(h: Html.H<M>, options: { readonly hasFailed: boolean }) =>
   h.div.class('grid max-w-prose gap-10 py-6').children(
     h.h1.class('page-title').children('Sign in'),
     options.hasFailed &&
@@ -55,12 +56,12 @@ export const SignInPage = <M>(
           .attrs({ method: 'post', action: '/oauth/sign-up' })
           .children(h.button.attr('type', 'submit').class('button').children('Create account')),
       ),
-    options.devPeople.length > 0 &&
+    devPeople.length > 0 &&
       h.section.class('grid gap-3 border-t border-line pt-8').children(
         h.h2.class('text-xl font-bold').children('Development'),
         h.p.class('text-muted').children('Switch to a seeded person without a password.'),
         h.div.class('flex flex-wrap gap-2').children(
-          options.devPeople.map((name) =>
+          devPeople.map((name) =>
             h.form
               .key(name)
               .attrs({ method: 'post', action: '/dev/sign-in' })
