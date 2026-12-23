@@ -51,8 +51,12 @@ export interface CircleAccess {
  */
 const maxAttempts = 5
 
-/** How many private circles one page asks space hosts about, at most. */
-const maxCandidates = 50
+/**
+ * How many private circles one request asks space hosts about, at most. Anyone
+ * can add anyone to a circle, so without a limit they could make every page of
+ * someone else slow. Circles the viewer joined come before mere invitations.
+ */
+const maxCandidates = 100
 
 /**
  * The only way to read a private circle. The circle's space host decides, on
@@ -130,7 +134,7 @@ export class Access extends Context.Service<
         const listed = yield* atproto
           .listSpaces(client.value)
           .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
-        const candidates = new Set([...remembered.map(({ space }) => space), ...listed])
+        const candidates = new Set([...listed, ...remembered.map(({ space }) => space)])
         const granted = yield* Effect.forEach(
           [...candidates].slice(0, maxCandidates),
           (space) =>

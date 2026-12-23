@@ -51,7 +51,11 @@ export class Index extends Context.Service<
       subject: RecordUri,
     ): Effect.Effect<boolean>
     /** Record keys of the viewer's own votes on a subject, or subscriptions to a circle. */
-    ownVotes(visibility: Visibility, subject: RecordUri): Effect.Effect<ReadonlyArray<string>>
+    ownVotes(
+      visibility: Visibility,
+      circle: FoundCircle,
+      subject: RecordUri,
+    ): Effect.Effect<ReadonlyArray<string>>
     ownSubscriptions(
       visibility: Visibility,
       circle: FoundCircle,
@@ -151,12 +155,14 @@ export class Index extends Context.Service<
           Effect.orDie,
         )
 
-      const ownKeys = (visibility: Visibility, where: Statement.Fragment) =>
+      /** The viewer's own records, in the place of this circle and nowhere else. */
+      const ownKeys = (visibility: Visibility, { space }: FoundCircle, where: Statement.Fragment) =>
         SqlSchema.findAll({
           Request: Schema.Void,
           Result: Schema.Struct({ rkey: RecordKey }),
           execute: () =>
-            sql`SELECT rkey FROM record WHERE repo = ${visibility.viewer} AND ${where}`,
+            sql`SELECT rkey FROM record
+              WHERE space = ${space} AND repo = ${visibility.viewer} AND ${where}`,
         })().pipe(
           Effect.map((rows) => rows.map(({ rkey }) => rkey)),
           Effect.orDie,
@@ -223,13 +229,17 @@ export class Index extends Context.Service<
             Effect.orDie,
           ),
         ),
-        ownVotes: (visibility, subject) =>
-          ownKeys(visibility, sql`collection = 'garden.msg.recommend' AND subject = ${subject}`),
+        ownVotes: (visibility, circle, subject) =>
+          ownKeys(
+            visibility,
+            circle,
+            sql`collection = 'garden.msg.recommend' AND subject = ${subject}`,
+          ),
         ownSubscriptions: (visibility, circle) =>
           ownKeys(
             visibility,
-            sql`collection = 'garden.msg.subscription' AND thread IS NULL
-              AND space = ${circle.space} AND circle = ${circle.id}`,
+            circle,
+            sql`collection = 'garden.msg.subscription' AND thread IS NULL AND circle = ${circle.id}`,
           ),
       })
     }),

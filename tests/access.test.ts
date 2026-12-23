@@ -137,8 +137,9 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
       const key = circle.split('/').at(-1) ?? ''
       for (const person of [removed, outsider, null]) {
         for (const path of world.reads) {
-          const { body, status } = yield* app.request(person, 'GET', path)
+          const { body, headers, status } = yield* app.request(person, 'GET', path)
           const label = `${person?.name ?? 'signed out'} ${path}`
+          assert.strictEqual(headers['cache-control'], 'private, no-store', label)
           assert.strictEqual(status, path.includes(key) ? expectedStatus(path, person) : 200, label)
           assert.notInclude(body, secret, label)
           assert.notInclude(body, key, label)
@@ -204,6 +205,32 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
         assert.notInclude(records, key)
       }
       assert.include(yield* app.publicRecords(owner), 'Open garden')
+    }),
+  )
+
+  it.effect('a vote only touches votes in its own circle', () =>
+    Effect.gen(function* () {
+      const { app, circle, detail, member, publicCircle, publicThread, thread } =
+        yield* makeWorld('votes')
+      const other = yield* thread(member, publicCircle, 'Beans')
+      const [tomatoes, beans] = yield* Effect.all(
+        [detail(member, publicThread), detail(member, other)],
+        { concurrency: 2 },
+      )
+      const vote = (subject: string) =>
+        app
+          .request(member, 'PUT', `${publicCircle}/vote`, { subject, direction: 'up' })
+          .pipe(Effect.flatMap(ok))
+      yield* vote(beans.thread.uri)
+      // Another app may write a private vote about something public. This one
+      // has the key of the public vote on something else.
+      yield* app.writePrivateVote(member, circle, {
+        subject: tomatoes.thread.uri,
+        rkeyOfPublicVoteOn: beans.thread.uri,
+      })
+      yield* vote(tomatoes.thread.uri)
+      const after = yield* detail(member, other)
+      assert.strictEqual(after.thread.vote, 'up')
     }),
   )
 

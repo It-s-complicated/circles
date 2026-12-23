@@ -46,6 +46,7 @@ export class SpaceSync extends Context.Service<
       const locks = yield* RcMap.make({ lookup: (_uri: string) => Semaphore.make(1) })
 
       const versions = new Map<string, number>()
+      const suggested = new Set<string>()
       const version = (uri: string) => versions.get(uri) ?? 0
       const bump = (uri: string) => Effect.sync(() => versions.set(uri, version(uri) + 1))
 
@@ -193,12 +194,16 @@ export class SpaceSync extends Context.Service<
         const { spaceRev } = yield* attempt((signal) => space.authorize({ signal })).pipe(
           Effect.tapError((error) => (error.code === 'SpaceDeleted' ? forget(uri) : Effect.void)),
         )
+        // Once per start is enough, as the index can't be deleted while running.
+        if (client.did === space.ref.spaceDid && !suggested.has(uri)) {
+          suggested.add(uri)
+          yield* suggestToMembers(client, space.ref)
+        }
         const known = yield* findRev(uri).pipe(Effect.orDie)
         const rev = Option.getOrUndefined(known)?.rev ?? undefined
         if (spaceRev !== undefined && spaceRev === rev) return version(uri)
 
         const complete = yield* pull(space)
-        if (client.did === space.ref.spaceDid) yield* suggestToMembers(client, space.ref)
         const { skey, spaceDid } = SpaceRef.parse(uri)
         const row = {
           uri,

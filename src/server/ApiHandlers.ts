@@ -1,6 +1,7 @@
 import { Effect, Layer } from 'effect'
 import { HttpServerRequest } from 'effect/http'
 import { HttpApiBuilder } from 'effect/http-api'
+import { SecurityHeaders } from './Security.ts'
 import { Api, CrossOriginRequest, CurrentViewer, ViewerSession } from '#domain/Api'
 import { Circles } from './Circles.ts'
 import { Sessions } from './Sessions.ts'
@@ -93,4 +94,5 @@ const SystemHandlers = HttpApiBuilder.group(Api, 'system', (handlers) =>
 export const ApiRoutes = HttpApiBuilder.layer(Api).pipe(
   Layer.provide([CirclesHandlers, SystemHandlers]),
   Layer.provide(ViewerSessionLayer),
+  Layer.merge(SecurityHeaders),
 )

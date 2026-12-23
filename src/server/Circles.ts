@@ -380,7 +380,7 @@ export class Circles extends Context.Service<
             Effect.fnUntraced(function* ({ circle, visibility }) {
               const isKnown = yield* index.canVoteOn(visibility, circle, subject)
               if (!isKnown) return yield* new ThreadNotFound()
-              return { circle, own: yield* index.ownVotes(visibility, subject) }
+              return { circle, own: yield* index.ownVotes(visibility, circle, subject) }
             }),
           )
           const vote = {
