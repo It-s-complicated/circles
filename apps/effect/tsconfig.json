@@ -1,0 +1,49 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite-plus/client", "effect/ui/html/HtmlServerViteDocument"],
+    "noEmit": true,
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedIndexedAccess": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true,
+    "forceConsistentCasingInFileNames": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        // Oxlint reports the Effect diagnostics, see the lint block in vite.config.ts.
+        "diagnostics": false,
+        // Effect UI is experimental and most platform modules are unstable. The
+        // exact pin on `effect` is what protects us, so allow what the app uses.
+        "allowedExperimentalApis": ["effect/ui"],
+        "allowedUnstableApis": [
+          "effect/FileSystem",
+          "effect/Path",
+          "effect/crypto",
+          "effect/encoding",
+          "effect/http",
+          "effect/http-api",
+          "effect/process",
+          "effect/reactivity",
+          "effect/sql",
+          "@effect/platform-node",
+          "@effect/sql-sqlite-node",
+          "@effect/vitest"
+        ]
+      }
+    ]
+  },
+  "include": ["src", "local", "tests", "server.ts", "dist.d.ts", "vite.config.ts"],
+  "exclude": ["src/lexicons"]
+}

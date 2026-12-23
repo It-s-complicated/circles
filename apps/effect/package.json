@@ -1,0 +1,63 @@
+{
+  "name": "circles-effect",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#*": "./src/*.ts"
+  },
+  "scripts": {
+    "dev": "node local/main.ts",
+    "dev:https": "dev-https --port 3200 --map 3201:13201 -- sh -c 'PUBLIC_URL=$DEV_HTTPS_ORIGIN PDS_PUBLIC_URL=https://$DEV_HTTPS_HOST:13201 DATA_DIR=.data/https pnpm dev'",
+    "build": "NODE_ENV=production vp build",
+    "start": "NODE_ENV=production node server.ts",
+    "preview": "node local/main.ts --built",
+    "check": "effect-tsgo vp check",
+    "check:rules": "scripts/check-rules.sh",
+    "test": "vp test run",
+    "seed": "node local/seed/main.ts",
+    "reset": "rm -rf .data",
+    "lexicons": "lex build --lexicons lexicons --out src/lexicons --clear --import-ext .ts"
+  },
+  "dependencies": {
+    "@atproto-labs/did-resolver": "0.5.0",
+    "@atproto-labs/fetch-node": "0.7.0",
+    "@atproto/common-web": "0.5.23",
+    "@atproto/identity": "0.6.0",
+    "@atproto/lex": "0.8.5",
+    "@atproto/lex-space": "0.2.0",
+    "@atproto/oauth-client-node": "0.7.0",
+    "@atproto/oauth-types": "0.9.1",
+    "@atproto/repo": "0.13.0",
+    "@atproto/sync": "0.4.40",
+    "@atproto/syntax": "0.8.0",
+    "@effect/platform-node": "4.2.1",
+    "@effect/sql-sqlite-node": "4.2.1",
+    "@fontsource-variable/schibsted-grotesk": "5.3.1",
+    "effect": "4.2.1"
+  },
+  "devDependencies": {
+    "@atproto/dev-env": "0.10.3",
+    "@atproto/lex-password-session": "0.4.2",
+    "@atproto/pds": "0.7.3",
+    "@effect/tsgo": "0.79.0",
+    "@effect/vitest": "4.2.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "26.6.12",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.1.2",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.30.1",
+      "onFail": "download"
+    }
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}

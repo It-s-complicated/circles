@@ -1,0 +1,22 @@
+{
+  "lexicon": 1,
+  "id": "de.einzelmensch.circles.circle",
+  "defs": {
+    "main": {
+      "type": "space",
+      "key": "any",
+      "title": "Private circle",
+      "description": "A members-only garden.msg group. Every record about the circle, its garden.msg.group included, stays inside the space.",
+      "collections": [
+        "garden.msg.channel",
+        "garden.msg.group",
+        "garden.msg.override",
+        "garden.msg.post",
+        "garden.msg.reaction",
+        "garden.msg.recommend",
+        "garden.msg.subscription",
+        "garden.msg.thread"
+      ]
+    }
+  }
+}
