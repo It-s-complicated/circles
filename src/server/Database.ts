@@ -41,10 +41,6 @@ const schema = Effect.gen(function* () {
     state BLOB,
     PRIMARY KEY (space, did)
   ) STRICT`
-  yield* sql`CREATE TABLE firehose (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    cursor INTEGER NOT NULL
-  ) STRICT`
   yield* sql`CREATE TABLE space (
     uri TEXT PRIMARY KEY,
     owner TEXT NOT NULL,

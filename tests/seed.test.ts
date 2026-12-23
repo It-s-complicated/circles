@@ -41,6 +41,7 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('seed
       yield* app.request(rngesus, 'POST', `/api/circles/rngesus.test/${key}/threads`, {
         title: 'Mine',
         text: 'Written by hand',
+        isPrivate: true,
       })
       const jonas = yield* app.signIn('jonas')
       const tools = yield* app.findCircle(jonas, 'Tiny Tools')

@@ -1,5 +1,6 @@
 import { assert, layer } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
+import * as garden from '#lexicons/garden/msg'
 import { Access, type Visibility } from '#server/Access'
 import { Index } from '#server/Index'
 import { type Answer, type Person, TestApp } from './support/TestApp.ts'
@@ -52,8 +53,8 @@ const makeWorld = Effect.fn('makeWorld')(function* (prefix: string) {
         Effect.flatMap(read(Ref)),
         Effect.map(({ key, owner: name }) => `/api/circles/${name}/${key}`),
       )
-  const thread = (as: Person, circle: string, title: string) =>
-    app.request(as, 'POST', `${circle}/threads`, { title, text: `${title} text` }).pipe(
+  const thread = (as: Person, circle: string, title: string, isPrivate: boolean) =>
+    app.request(as, 'POST', `${circle}/threads`, { title, text: `${title} text`, isPrivate }).pipe(
       Effect.flatMap(read(ThreadRef)),
       Effect.map(({ author, rkey }) => `${circle}/threads/${author}/${rkey}`),
     )
@@ -61,18 +62,19 @@ const makeWorld = Effect.fn('makeWorld')(function* (prefix: string) {
     app.request(as, 'GET', path).pipe(Effect.flatMap(read(Detail)))
 
   const publicCircle = yield* create('Open garden', false)
-  const publicThread = yield* thread(member, publicCircle, 'Tomatoes')
+  const publicThread = yield* thread(member, publicCircle, 'Tomatoes', false)
   const circle = yield* create(`${secret} club`, true)
   for (const person of [member, removed]) {
     yield* app.request(owner, 'PUT', `${circle}/members/${person.name}`).pipe(Effect.flatMap(ok))
   }
-  const privateThread = yield* thread(member, circle, `${secret} plans`)
-  const removedThread = yield* thread(removed, circle, `${secret} from someone who left`)
+  const privateThread = yield* thread(member, circle, `${secret} plans`, true)
+  const removedThread = yield* thread(removed, circle, `${secret} from someone who left`, true)
   for (const person of [owner, removed]) {
     yield* app
       .request(person, 'POST', `${privateThread}/comments`, {
         text: `${secret} by ${person.name}`,
         replyTo: null,
+        isPrivate: true,
       })
       .pipe(Effect.flatMap(ok))
   }
@@ -163,7 +165,7 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
         ['PUT', '/subscription'] as const,
         ['DELETE', '/subscription'] as const,
         ['PUT', '/vote', { subject, direction: 'up' }] as const,
-        ['POST', '/threads', { title: 'Hi', text: 'Hi' }] as const,
+        ['POST', '/threads', { title: 'Hi', text: 'Hi', isPrivate: true }] as const,
         ['PUT', `/members/${member.name}`] as const,
         ['PUT', '/members/nobody.test'] as const,
         ['DELETE', `/members/${member.name}`] as const,
@@ -196,6 +198,7 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
       const reply = yield* app.request(member, 'POST', `${publicThread}/comments`, {
         text: 'Hello',
         replyTo: subject,
+        isPrivate: false,
       })
       assert.deepStrictEqual([vote.status, reply.status], [404, 404])
 
@@ -214,7 +217,7 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
     Effect.gen(function* () {
       const { app, circle, detail, member, publicCircle, publicThread, thread } =
         yield* makeWorld('votes')
-      const other = yield* thread(member, publicCircle, 'Beans')
+      const other = yield* thread(member, publicCircle, 'Beans', false)
       const [tomatoes, beans] = yield* Effect.all(
         [detail(member, publicThread), detail(member, other)],
         { concurrency: 2 },
@@ -282,7 +285,7 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
       const interfere = yield* Effect.cached(
         Effect.gen(function* () {
           yield* app.request(owner, 'DELETE', `${circle}/members/${removed.name}`)
-          const post = { title: later, text: later }
+          const post = { title: later, text: later, isPrivate: true }
           yield* app.request(member, 'POST', `${circle}/threads`, post).pipe(Effect.flatMap(ok))
         }),
       )
@@ -294,6 +297,43 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
       const feed = yield* access.all(removed, threads)
       assert.notInclude(feed, later)
       assert.isFalse(feed.some((title) => title.includes(secret)))
+    }),
+  )
+
+  it.effect('a public circle with the key of a private one never receives its posts', () =>
+    Effect.gen(function* () {
+      const { app, circle, member, owner, privateThread } = yield* makeWorld('double')
+      const key = circle.split('/').at(-1) ?? ''
+      // This app never does that, but the owner can with another one.
+      yield* Effect.promise(() =>
+        owner.client.createRecord(
+          { $type: garden.group.$type, name: 'Double', url: 'https://example.test/' },
+          key,
+        ),
+      )
+      yield* app.eventually(null, circle, ({ status }) => status === 200)
+
+      const post = { title: secret, text: secret, isPrivate: true }
+      assert.strictEqual(
+        (yield* app.request(member, 'POST', `${circle}/threads`, post)).status,
+        404,
+      )
+      const comment = { text: secret, replyTo: null, isPrivate: true }
+      const answer = yield* app.request(member, 'POST', `${privateThread}/comments`, comment)
+      assert.strictEqual(answer.status, 404)
+      assert.notInclude(yield* app.publicRecords(member), secret)
+      assert.notInclude(yield* app.publicRecords(owner), secret)
+    }),
+  )
+
+  it.effect('answers the router makes itself are not kept either', () =>
+    Effect.gen(function* () {
+      const app = yield* TestApp
+      for (const path of ['/api/nothing', '/api/feed?scope=nothing']) {
+        const { headers, status } = yield* app.request(null, 'GET', path)
+        assert.isAtLeast(status, 400)
+        assert.strictEqual(headers['cache-control'], 'private, no-store', path)
+      }
     }),
   )
 
