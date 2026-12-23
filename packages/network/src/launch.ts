@@ -49,8 +49,11 @@ export type Running = {
   close(): Promise<void>
 }
 
-/** Runs one PLC directory and one PDS with the seeded circles, and the apps on top of it. */
-export async function launch(options: Launch): Promise<Running> {
+/**
+ * Runs one PLC directory and one PDS with the seeded circles, and the apps on
+ * top of it. Aborting `signal` while it starts closes everything and rejects.
+ */
+export async function launch(options: Launch, signal?: AbortSignal): Promise<Running> {
   const { dataDir, pdsOrigin, pdsPort } = options
   const shortcuts: Shortcuts = {}
   if (pdsOrigin) shortcuts[pdsOrigin] = `http://localhost:${pdsPort}`
@@ -66,7 +69,9 @@ export async function launch(options: Launch): Promise<Running> {
     await network.close()
   }
   try {
-    await seedOnce(dataDir, network)
+    signal?.throwIfAborted()
+    // Closing the PDS ends the seeding. The next start completes it.
+    await unlessAborted(seedOnce(dataDir, network), signal)
     for (const app of options.apps) children.push(startApp(app, options, network, shortcuts))
     const stopped = Promise.race(
       children.map(async (child) => {
@@ -74,11 +79,27 @@ export async function launch(options: Launch): Promise<Running> {
         return typeof code === 'number' ? code : 1
       }),
     )
-    await Promise.all(options.apps.map(({ port }, index) => waitUntilReady(port, children[index]!)))
+    await unlessAborted(
+      Promise.all(options.apps.map(({ port }, index) => waitUntilReady(port, children[index]!))),
+      signal,
+    )
     return { network, stopped, close }
   } catch (error) {
     await close()
     throw error
+  }
+}
+
+/** Waits for `work`, but no longer than until `signal` is aborted. */
+async function unlessAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return work
+  const aborted = Promise.withResolvers<never>()
+  const onAbort = () => aborted.reject(signal.reason)
+  signal.addEventListener('abort', onAbort, { once: true })
+  try {
+    return await Promise.race([work, aborted.promise])
+  } finally {
+    signal.removeEventListener('abort', onAbort)
   }
 }
 
@@ -180,19 +201,25 @@ async function stop(child: ChildProcess): Promise<void> {
 
 /** Keeps it running until an app stops, or until this process is asked to. */
 export async function runUntilStopped(launches: Launch[]): Promise<void> {
+  const stopping = new AbortController()
+  const { signal } = stopping
   const asked = new Promise<number>((resolve) => {
-    process.once('SIGINT', () => resolve(0))
-    process.once('SIGTERM', () => resolve(0))
+    signal.addEventListener('abort', () => resolve(0), { once: true })
   })
+  process.once('SIGINT', () => stopping.abort())
+  process.once('SIGTERM', () => stopping.abort())
   const running: Running[] = []
   try {
     for (const options of launches) {
-      running.push(await launch(options))
+      running.push(await launch(options, signal))
       for (const { name, origin, port } of options.apps) {
         console.log(`${name.padEnd(6)} │ Ready at ${origin ?? `http://127.0.0.1:${port}`}`)
       }
     }
     process.exitCode = await Promise.race([asked, ...running.map(({ stopped }) => stopped)])
+  } catch (error) {
+    // Asked to stop while it was still starting: that isn't a failure.
+    if (!signal.aborted) throw error
   } finally {
     await Promise.all(running.map((one) => one.close()))
   }
