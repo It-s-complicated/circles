@@ -62,9 +62,9 @@ const VoteControlNoDeps = Html.component({
         ),
       )
     },
-    // While a vote is on its way, its own answer is the newer one.
+    // A vote on its way stays on screen. Its own answer comes later than this one.
     ReceivedVote: ($, { vote }) =>
-      $.model.pending > 0 ? $.model : $.evolve({ vote, saved: vote }),
+      $.evolve({ saved: vote, ...($.model.pending === 0 && { vote }) }),
     SucceededVote: ($, { vote }) => {
       const pending = $.model.pending - 1
       return $.evolve({ saved: vote, pending, ...(pending === 0 && { vote }) })

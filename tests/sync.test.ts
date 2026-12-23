@@ -19,7 +19,9 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('publ
       const app = yield* TestApp
       const sql = yield* SqlClient.SqlClient
       const ana = yield* app.person('ana')
-      const threads = `${yield* createCircle(ana, 'Clouds')}/threads`
+      const circle = yield* createCircle(ana, 'Clouds')
+      const uri = yield* app.uriOf(ana, circle)
+      const threads = `${circle}/threads`
 
       // The thread and its opening post are one commit. Storing the post fails.
       yield* sql`CREATE TABLE broken (id INTEGER)`
@@ -30,7 +32,7 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('publ
       yield* app.request(ana, 'POST', threads, {
         title: 'Cumulus',
         text: 'Like cotton',
-        isPrivate: false,
+        circle: uri,
       })
       const without = yield* app.request(ana, 'GET', threads)
       assert.notInclude(without.body, 'Like cotton')

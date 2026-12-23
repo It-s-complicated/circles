@@ -94,7 +94,7 @@ const ThreadPageNoDeps = Html.component({
                     key: thread.uri,
                     props: {
                       thread: route.params,
-                      isPrivate: circle.isPrivate,
+                      uri: thread.uri,
                       replyTo: null,
                       label: 'Add a comment',
                     },
@@ -108,7 +108,7 @@ const ThreadPageNoDeps = Html.component({
                 key: 'comments',
                 props: {
                   thread: route.params,
-                  isPrivate: circle.isPrivate,
+                  uri: thread.uri,
                   comments,
                   isSignedIn,
                 },

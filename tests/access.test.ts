@@ -59,8 +59,11 @@ const makeWorld = Effect.fn('makeWorld')(function* (prefix: string) {
         Effect.flatMap(read(Ref)),
         Effect.map(({ key, owner: name }) => `/api/circles/${name}/${key}`),
       )
-  const thread = (as: Person, circle: string, title: string, isPrivate: boolean) =>
-    app.request(as, 'POST', `${circle}/threads`, { title, text: `${title} text`, isPrivate }).pipe(
+  const thread = (as: Person, circle: string, title: string) =>
+    app.uriOf(as, circle).pipe(
+      Effect.flatMap((uri) =>
+        app.request(as, 'POST', `${circle}/threads`, { title, text: `${title} text`, circle: uri }),
+      ),
       Effect.flatMap(read(ThreadRef)),
       Effect.map(({ author, rkey }) => `${circle}/threads/${author}/${rkey}`),
     )
@@ -68,29 +71,29 @@ const makeWorld = Effect.fn('makeWorld')(function* (prefix: string) {
     app.request(as, 'GET', path).pipe(Effect.flatMap(read(Detail)))
 
   const publicCircle = yield* create('Open garden', false)
-  const publicThread = yield* thread(member, publicCircle, 'Tomatoes', false)
+  const publicThread = yield* thread(member, publicCircle, 'Tomatoes')
   const circle = yield* create(`${secret} club`, true)
   for (const person of [member, removed]) {
     yield* app.request(owner, 'PUT', `${circle}/members/${person.name}`).pipe(Effect.flatMap(ok))
   }
-  const privateThread = yield* thread(member, circle, `${secret} plans`, true)
-  const removedThread = yield* thread(removed, circle, `${secret} from someone who left`, true)
+  const privateThread = yield* thread(member, circle, `${secret} plans`)
+  const removedThread = yield* thread(removed, circle, `${secret} from someone who left`)
+  const subject = yield* app.uriOf(owner, privateThread)
   for (const person of [owner, removed]) {
     yield* app
       .request(person, 'POST', `${privateThread}/comments`, {
         text: `${secret} by ${person.name}`,
         replyTo: null,
-        isPrivate: true,
+        thread: subject,
       })
       .pipe(Effect.flatMap(ok))
   }
-  const { thread: found } = yield* detail(owner, privateThread)
+  const uri = yield* app.uriOf(owner, circle)
+  const subscription = `${circle}/subscription?circle=${encodeURIComponent(uri)}`
   for (const person of [owner, member, removed]) {
+    yield* app.request(person, 'PUT', subscription).pipe(Effect.flatMap(ok))
     yield* app
-      .request(person, 'PUT', `${circle}/subscription?isPrivate=true`)
-      .pipe(Effect.flatMap(ok))
-    yield* app
-      .request(person, 'PUT', `${circle}/vote`, { subject: found.uri, direction: 'up' })
+      .request(person, 'PUT', `${circle}/vote`, { subject, direction: 'up' })
       .pipe(Effect.flatMap(ok))
   }
   return {
@@ -106,7 +109,9 @@ const makeWorld = Effect.fn('makeWorld')(function* (prefix: string) {
     circle,
     privateThread,
     removedThread,
-    subject: found.uri,
+    subject,
+    uri,
+    subscription,
     reads: [
       '/api/session',
       '/api/circles',
@@ -170,10 +175,10 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
         ...['', '/threads', '/members', world.privateThread.slice(circle.length)].map(
           (path) => ['GET', path] as const,
         ),
-        ['PUT', '/subscription?isPrivate=true'] as const,
-        ['DELETE', '/subscription?isPrivate=true'] as const,
+        ['PUT', world.subscription.slice(circle.length)] as const,
+        ['DELETE', world.subscription.slice(circle.length)] as const,
         ['PUT', '/vote', { subject, direction: 'up' }] as const,
-        ['POST', '/threads', { title: 'Hi', text: 'Hi', isPrivate: true }] as const,
+        ['POST', '/threads', { title: 'Hi', text: 'Hi', circle: world.uri }] as const,
         ['PUT', `/members/${member.name}`] as const,
         ['PUT', '/members/nobody.test'] as const,
         ['DELETE', `/members/${member.name}`] as const,
@@ -206,7 +211,7 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
       const reply = yield* app.request(member, 'POST', `${publicThread}/comments`, {
         text: 'Hello',
         replyTo: subject,
-        isPrivate: false,
+        thread: yield* app.uriOf(null, publicThread),
       })
       assert.deepStrictEqual([vote.status, reply.status], [404, 404])
 
@@ -225,7 +230,7 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
     Effect.gen(function* () {
       const { app, circle, detail, member, publicCircle, publicThread, thread } =
         yield* makeWorld('votes')
-      const other = yield* thread(member, publicCircle, 'Beans', false)
+      const other = yield* thread(member, publicCircle, 'Beans')
       const [tomatoes, beans] = yield* Effect.all(
         [detail(member, publicThread), detail(member, other)],
         { concurrency: 2 },
@@ -284,7 +289,7 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
 
   it.effect('a removal in the middle of a read wins', () =>
     Effect.gen(function* () {
-      const { app, circle, member, owner, removed } = yield* makeWorld('late')
+      const { app, circle, member, owner, removed, uri } = yield* makeWorld('late')
       const access = yield* Access
       const index = yield* Index
       const later = 'written after the removal'
@@ -293,7 +298,7 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
       const interfere = yield* Effect.cached(
         Effect.gen(function* () {
           yield* app.request(owner, 'DELETE', `${circle}/members/${removed.name}`)
-          const post = { title: later, text: later, isPrivate: true }
+          const post = { title: later, text: later, circle: uri }
           yield* app.request(member, 'POST', `${circle}/threads`, post).pipe(Effect.flatMap(ok))
         }),
       )
@@ -308,10 +313,14 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
     }),
   )
 
-  it.effect('a public circle with the key of a private one never receives its posts', () =>
+  it.effect('what is written for one circle never lands in another at its address', () =>
     Effect.gen(function* () {
-      const { app, circle, member, owner, privateThread } = yield* makeWorld('double')
+      const { app, circle, member, owner, privateThread, publicCircle, subject, ...world } =
+        yield* makeWorld('double')
       const key = circle.split('/').at(-1) ?? ''
+      const post = { title: secret, text: secret, circle: world.uri }
+      const elsewhere = yield* app.request(member, 'POST', `${publicCircle}/threads`, post)
+      assert.strictEqual(elsewhere.status, 404)
       // This app never does that, but the owner can with another one.
       yield* Effect.promise(() =>
         owner.client.createRecord(
@@ -321,16 +330,15 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
       )
       yield* app.eventually(null, circle, ({ status }) => status === 200)
 
-      const post = { title: secret, text: secret, isPrivate: true }
       assert.strictEqual(
         (yield* app.request(member, 'POST', `${circle}/threads`, post)).status,
         404,
       )
-      const comment = { text: secret, replyTo: null, isPrivate: true }
+      const comment = { text: secret, replyTo: null, thread: subject }
       const answer = yield* app.request(member, 'POST', `${privateThread}/comments`, comment)
       assert.strictEqual(answer.status, 404)
-      const join = `${circle}/subscription?isPrivate=true`
-      assert.strictEqual((yield* app.request(member, 'PUT', join)).status, 404)
+      const joining = yield* app.request(member, 'PUT', world.subscription)
+      assert.strictEqual(joining.status, 404)
       const published = yield* app.publicRecords(member)
       assert.notInclude(published, secret)
       assert.notInclude(published, key)

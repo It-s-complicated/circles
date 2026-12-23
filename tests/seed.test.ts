@@ -35,20 +35,20 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('seed
       assert.notInclude(theirs.body, 'Surprise')
 
       // Someone undoes part of the seed and adds something. Both have to last.
-      const { key } = yield* app.findCircle(rngesus, 'Back Room')
+      const { key, uri } = yield* app.findCircle(rngesus, 'Back Room')
       const members = `/api/circles/rngesus.test/${key}/members`
       yield* app.request(rngesus, 'DELETE', `${members}/jonas.test`)
       yield* app.request(rngesus, 'POST', `/api/circles/rngesus.test/${key}/threads`, {
         title: 'Mine',
         text: 'Written by hand',
-        isPrivate: true,
+        circle: uri,
       })
       const jonas = yield* app.signIn('jonas')
       const tools = yield* app.findCircle(jonas, 'Tiny Tools')
       yield* app.request(
         jonas,
         'DELETE',
-        `/api/circles/rngesus.test/${tools.key}/subscription?isPrivate=false`,
+        `/api/circles/rngesus.test/${tools.key}/subscription?circle=${encodeURIComponent(tools.uri)}`,
       )
       const mine = yield* app.request(jonas, 'GET', '/api/circles')
       const changed = yield* app.request(rngesus, 'GET', feed)

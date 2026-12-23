@@ -28,19 +28,19 @@ const ThreadValidation = Validation.make({
 
 export const NewThreadMessage = UiSchema.TaggedEnum({
   FailedLoad: {},
-  /** With the kind of circle the page shows. */
+  /** With the `uri` of the circle the page shows. */
   UpdatedField: {
     name: Schema.Literals(['title', 'text']),
     value: Schema.String,
-    isPrivate: Schema.Boolean,
+    circle: Schema.String,
   },
-  SubmittedForm: { isPrivate: Schema.Boolean },
+  SubmittedForm: { circle: Schema.String },
   SucceededCreate: { thread: ThreadRef },
   FailedCreate: { reason: Schema.String },
 })
 
-const isOther = (draft: { readonly isPrivate: boolean | null }, isPrivate: boolean) =>
-  draft.isPrivate !== null && draft.isPrivate !== isPrivate
+const isOther = (draft: { readonly circle: string | null }, circle: string) =>
+  draft.circle !== null && draft.circle !== circle
 const moved = 'This address leads to a different circle now. Copy your text and reload the page.'
 
 const NewThreadPageNoDeps = Html.component({
@@ -49,10 +49,10 @@ const NewThreadPageNoDeps = Html.component({
   model: Schema.Struct({
     form: ThreadValidation.State,
     /**
-     * The kind of circle the draft is for. A public circle can take over the
-     * address of a private one, and nothing may go from one to the other.
+     * The circle the draft is for. An address can come to mean another one, and
+     * nothing may go from a private circle to somewhere else.
      */
-    isPrivate: Schema.NullOr(Schema.Boolean),
+    circle: Schema.NullOr(Schema.String),
     error: Schema.NullOr(Schema.String),
   }),
   message: NewThreadMessage,
@@ -67,17 +67,17 @@ const NewThreadPageNoDeps = Html.component({
 }).make({
   init: () => ({
     form: ThreadValidation.init({ title: '', text: '' }),
-    isPrivate: null,
+    circle: null,
     error: null,
   }),
   update: {
     FailedLoad: ($) => $.emit(PageEvents.Missed()),
-    UpdatedField: ($, { isPrivate, name, value }) =>
-      isOther($.model, isPrivate)
+    UpdatedField: ($, { circle, name, value }) =>
+      isOther($.model, circle)
         ? $.evolve({ error: moved })
-        : $.evolve({ form: ThreadValidation.change(name, value), isPrivate, error: null }),
-    SubmittedForm: ($, { isPrivate }) => {
-      if (isOther($.model, isPrivate)) return $.evolve({ error: moved })
+        : $.evolve({ form: ThreadValidation.change(name, value), circle, error: null }),
+    SubmittedForm: ($, { circle }) => {
+      if (isOther($.model, circle)) return $.evolve({ error: moved })
       const form = ThreadValidation.submit($.model.form)
       return Option.match(ThreadValidation.validate(form).value, {
         onNone: () => ({ ...$.model, form }),
@@ -85,7 +85,7 @@ const NewThreadPageNoDeps = Html.component({
           $.evolve({ form, error: null }).run(
             CreateThread.make({
               params: $.props.route.params,
-              payload: { title: title.trim(), text: text.trim(), isPrivate },
+              payload: { title: title.trim(), text: text.trim(), circle },
             }).pipe(
               Command.match({
                 onSuccess: (thread) => NewThreadMessage.SucceededCreate({ thread }),
@@ -126,7 +126,7 @@ const NewThreadPageNoDeps = Html.component({
           h.form
             .attr('novalidate', '')
             .class('grid max-w-prose gap-6')
-            .on('submit', NewThreadMessage.SubmittedForm({ isPrivate: circle.isPrivate }))
+            .on('submit', NewThreadMessage.SubmittedForm({ circle: circle.uri }))
             .children(
               TextField(h, {
                 key: 'title',
@@ -138,7 +138,7 @@ const NewThreadPageNoDeps = Html.component({
                   NewThreadMessage.UpdatedField({
                     name: 'title',
                     value,
-                    isPrivate: circle.isPrivate,
+                    circle: circle.uri,
                   }),
               }),
               TextArea(h, {
@@ -151,7 +151,7 @@ const NewThreadPageNoDeps = Html.component({
                   NewThreadMessage.UpdatedField({
                     name: 'text',
                     value,
-                    isPrivate: circle.isPrivate,
+                    circle: circle.uri,
                   }),
               }),
               h.div.class('flex items-center gap-3').children(

@@ -14,8 +14,8 @@ import { PageEvents } from './events.ts'
 
 const CirclePageMessage = UiSchema.TaggedEnum({
   FailedLoad: {},
-  ClickedJoin: { isPrivate: Schema.Boolean },
-  ClickedLeave: { isPrivate: Schema.Boolean },
+  ClickedJoin: { circle: Schema.String },
+  ClickedLeave: { circle: Schema.String },
   ChangedMembership: {},
   FailedMembership: { reason: Schema.String },
 })
@@ -125,8 +125,8 @@ const CirclePageNoDeps = CirclePageDef.make({
                   .on(
                     'click',
                     circle.isJoined
-                      ? CirclePageMessage.ClickedLeave({ isPrivate: circle.isPrivate })
-                      : CirclePageMessage.ClickedJoin({ isPrivate: circle.isPrivate }),
+                      ? CirclePageMessage.ClickedLeave({ circle: circle.uri })
+                      : CirclePageMessage.ClickedJoin({ circle: circle.uri }),
                   )
                   .children(circle.isJoined ? 'Leave' : 'Join'),
                 circle.isPrivate &&
