@@ -152,6 +152,16 @@ describe('pages of a private circle', () => {
   })
 })
 
+it('never suggests that a new circle is public', async () => {
+  const { html } = await get('odessa', '/circles/new')
+  const choices = html.match(/<input[^>]+type="radio"[^>]*>/g)
+  expect(choices).toHaveLength(2)
+  for (const choice of choices!) {
+    expect(choice).toContain('required')
+    expect(choice).not.toContain('checked')
+  }
+})
+
 describe('sign-in', () => {
   it('refuses forms that other sites post', async () => {
     for (const path of ['/oauth/dev', '/oauth/sign-in', '/oauth/sign-up', '/oauth/sign-out']) {
