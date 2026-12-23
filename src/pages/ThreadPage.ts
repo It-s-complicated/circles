@@ -1,6 +1,6 @@
 import { Layer, Schema } from 'effect'
 import { AsyncResult } from 'effect/reactivity'
-import { Component, Head, UiSchema } from 'effect/ui'
+import { Component, Head, Router, UiSchema } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import { ApiClient } from '#client/ApiClient'
 import { GetThread } from '#client/queries'
@@ -34,9 +34,18 @@ const ThreadPageNoDeps = Html.component({
   init: () => ({}),
   update: { FailedLoad: ($) => $.emit(PageEvents.Missed()) },
   head: ({ queries }) => [
+    // Titles stay in the browser's history after signing out, so a private one isn't used.
     Head.title(
-      AsyncResult.isSuccess(queries.detail) ? queries.detail.value.thread.title : 'Thread',
+      !AsyncResult.isSuccess(queries.detail)
+        ? 'Thread'
+        : queries.detail.value.circle.isPrivate
+          ? 'Private thread'
+          : queries.detail.value.thread.title,
     ),
+  ],
+  subscriptions: ({ queries }) => [
+    // A link to the comments has nowhere to go before they're here.
+    AsyncResult.isInitial(queries.detail) && Router.unsettled,
   ],
   view: (h) => {
     const { isSignedIn, route } = h.props

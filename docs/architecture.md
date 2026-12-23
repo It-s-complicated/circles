@@ -50,7 +50,7 @@ The sync always reads the full list of writers when the space changed. Whoever i
 
 A viewer's candidate circles come from `candidate`, which is filled when an owner adds a member, when a viewer opens a link and is let in, and when an owner opens a circle the index doesn't know. Their own `listSpaces` adds the circles they wrote to. A candidate only means "ask the host about this one", and it's dropped when the host says no. So after deleting the index, a member who never wrote anything sees the circle in lists again once its owner has visited, or they open its link.
 
-Pages are rendered per request with a client that forwards only that request's cookie to the API, so server rendering has no read path of its own. Pages and API responses are `Cache-Control: private, no-store`. The router doesn't save page state in `history.state`, and signing in or out reloads the page, so nothing from one account is shown to the next.
+Pages are rendered per request with a client that forwards only that request's cookie to the API, so server rendering has no read path of its own. Pages and API responses are `Cache-Control: private, no-store`. The router doesn't save page state in `history.state`. Signing in or out reloads the page, and tabs tell each other which account they show (`src/client/account.ts`), so every other tab reloads too. Private circles and threads get a generic page title, because browsers keep titles in their history.
 
 Spaces are access control, not encryption. The operators of the members' PDSes and of this app can read private circles.
 
@@ -70,6 +70,8 @@ Threads and comments can be voted on. The vote goes on the `garden.msg.thread` f
 
 ## Sessions
 
-The browser holds a random id in an `HttpOnly`, `SameSite=Lax` cookie. OAuth tokens stay on the server. Requests that change something must come from the app's own origin.
+The browser holds a random id in an `HttpOnly`, `SameSite=Lax` cookie. OAuth tokens stay on the server. Requests that change something must come from the app's own origin. A name typed into the sign-in form is looked up on the PDS first, and only an account that lives there goes on to OAuth. So nobody can make the server contact a host of their choice.
 
 In development the sign-in page also lists the seeded users for one-click sign-in. That code is behind `import.meta.env.QUICK_SWITCH`, which `vite.config.ts` sets to false for every build whatever the environment says. So a build doesn't contain it, and `tests/build.test.ts` checks that.
+
+Vite's dev server serves files below the project root. `server.fs.allow` limits it to source files and packages, which keeps the index, the sessions and the PDS's keys in `.data` out of reach.

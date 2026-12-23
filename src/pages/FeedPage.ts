@@ -1,5 +1,6 @@
 import { Layer, Schema } from 'effect'
-import { Component, Head } from 'effect/ui'
+import { AsyncResult } from 'effect/reactivity'
+import { Component, Head, Router } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import { ApiClient } from '#client/ApiClient'
 import { GetFeed } from '#client/queries'
@@ -34,6 +35,10 @@ const FeedPageNoDeps = Html.component({
   init: () => ({}),
   update: ($) => $.model,
   head: ({ props }) => [Head.title(props.route._tag === 'Home' ? 'Home' : 'Everything')],
+  subscriptions: ({ queries }) => [
+    // Going back restores the scroll position once there is something to scroll.
+    AsyncResult.isInitial(queries.feed) && Router.unsettled,
+  ],
   view: (h) => {
     const { isSignedIn, route } = h.props
     const isHome = route._tag === 'Home'

@@ -1,6 +1,6 @@
 import { Layer, Schema } from 'effect'
 import { AsyncResult } from 'effect/reactivity'
-import { Command, Component, Head, UiSchema } from 'effect/ui'
+import { Command, Component, Head, Router, UiSchema } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import { ApiClient } from '#client/ApiClient'
 import { failureText, JoinCircle, LeaveCircle } from '#client/commands'
@@ -63,7 +63,18 @@ const CirclePageNoDeps = CirclePageDef.make({
     FailedMembership: ($, { reason }) => $.evolve({ error: reason }),
   },
   head: ({ queries }) => [
-    Head.title(AsyncResult.isSuccess(queries.circle) ? queries.circle.value.name : 'Circle'),
+    // Titles stay in the browser's history after signing out, so a private name isn't one.
+    Head.title(
+      !AsyncResult.isSuccess(queries.circle)
+        ? 'Circle'
+        : queries.circle.value.isPrivate
+          ? 'Private circle'
+          : queries.circle.value.name,
+    ),
+  ],
+  subscriptions: ({ queries }) => [
+    // Going back restores the scroll position once there is something to scroll.
+    AsyncResult.isInitial(queries.threads) && Router.unsettled,
   ],
   view: (h, { error }) => {
     const { isSignedIn, route } = h.props
