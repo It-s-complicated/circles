@@ -1,9 +1,9 @@
-# One pull request preview on Coolify, see docs/previews.md. No volume and no
+# One pull request preview on Coolify, see apps/effect/docs/previews.md. No volume and no
 # published port: the data lives as long as the container does.
 services:
   circles:
     build:
-      context: ../..
+      context: .
       dockerfile: apps/effect/Dockerfile
     init: true
     # Nothing in here needs a name from outside, so none resolves.
