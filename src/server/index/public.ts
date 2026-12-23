@@ -32,6 +32,10 @@ const host = new Client({ service: env.PDS_URL })
 const firehose = new Firehose({
   service: env.PDS_URL.replace(/^http/, 'ws'),
   idResolver: new IdResolver({ plcUrl: env.PLC_URL }),
+  // Everything comes from the PDS that holds the accounts, like the copy that
+  // `copyRepo` makes. Events from a relay would need these checks.
+  unauthenticatedCommits: true,
+  unauthenticatedHandles: true,
   filterCollections: INDEXED_COLLECTIONS,
   getCursor: () => db.select().from(publicCursor).get()?.cursor ?? 0,
   handleEvent,

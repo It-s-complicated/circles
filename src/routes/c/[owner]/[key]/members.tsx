@@ -5,7 +5,14 @@ import { defineFileRoute } from '@solidjs/router/fs'
 import { Title } from '@solidjs/meta'
 
 import { BackToCircle } from '@/components/CirclePage.tsx'
-import { clearSent, Field, FormMessage, issuesFrom, PageTitle } from '@/components/Form.tsx'
+import {
+  clearSent,
+  Field,
+  FormAbout,
+  FormMessage,
+  issuesFrom,
+  PageTitle,
+} from '@/components/Form.tsx'
 import { NotFound } from '@/components/Notice.tsx'
 import { displayName, PersonName } from '@/components/Person.tsx'
 import type { CircleAddress } from '@/data/address.ts'
@@ -27,7 +34,9 @@ export default function Members(props: RouteProps<typeof route>) {
               <Title>Members · {found().circle.name}</Title>
               <BackToCircle circle={found().circle} />
               <PageTitle>Members</PageTitle>
-              <AddMember address={address()} />
+              <FormAbout address={address()}>
+                <AddMember address={address()} />
+              </FormAbout>
               <MemberList address={address()} owner={found().circle.owner} people={people()} />
               <p class="text-sm text-pretty text-soft">
                 Someone you remove loses access here right away, and what they wrote disappears from

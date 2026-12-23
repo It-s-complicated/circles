@@ -1,6 +1,7 @@
 import type { ParentProps } from 'solid-js'
 import { createUniqueId, onSettled, Show } from 'solid-js'
 
+import type { CircleAddress, ThreadAddress } from '@/data/address.ts'
 import type { Issues } from '@/data/circles.ts'
 
 /** The messages of a form's latest submission, by field name. */
@@ -13,6 +14,19 @@ export function issuesFrom(submission: { error?: unknown } | undefined): Issues 
 
 function isIssues(error: unknown): error is Issues {
   return typeof error === 'object' && error !== null && !(error instanceof Error)
+}
+
+/**
+ * Starts a form over when it is about another circle or thread. The router keeps
+ * a page when only its address changes, and what someone typed for a private
+ * circle must never be sent to a different one.
+ */
+export function FormAbout(props: ParentProps<{ address: CircleAddress | ThreadAddress }>) {
+  return (
+    <Show when={Object.values(props.address).join('/')} keyed>
+      {props.children}
+    </Show>
+  )
 }
 
 /** Empties a form after it was sent, unless someone kept typing in it. */
