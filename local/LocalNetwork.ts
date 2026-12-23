@@ -116,6 +116,9 @@ export class LocalNetwork extends Context.Service<
           ),
           (server) => Effect.promise(() => server.close()),
         ).pipe(
+          // The PDS can pass requests on to any service, with an HTTP client of its
+          // own that `stayLocal` doesn't see. Nothing here uses that.
+          Effect.tap((pds) => Effect.promise(() => pds.ctx.proxyAgent.destroy())),
           // `.test` handles have no DNS, so resolve them on the PDS itself.
           Effect.tap((pds) =>
             Effect.sync(() => {
