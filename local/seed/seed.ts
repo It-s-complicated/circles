@@ -227,6 +227,7 @@ const open = (client: Client, space: SpaceRef) =>
 const createSpace = (owner: Client, space: SpaceRef, members: ReadonlyArray<l.DidString>) =>
   attempt(`create ${space.toString()}`, async () => {
     const policy = memberspace.policy.$build({ publicRead: false, publicWrite: false })
+    let isNew = true
     try {
       await SpaceClient.createSpace(
         owner.agent,
@@ -235,18 +236,14 @@ const createSpace = (owner: Client, space: SpaceRef, members: ReadonlyArray<l.Di
         { safeFetch: fetch },
       )
     } catch (cause) {
-      // Left behind by a run that was stopped halfway.
       if (!hasCode(cause, 'SpaceAlreadyExists')) throw cause
+      isNew = false
     }
     const manager = await SpaceManager.open(owner.agent, space, {
       policies: [MemberspacePolicyManager],
     })
-    const current = await Array.fromAsync(manager.members(), ({ did }) => did)
-    // The owner may have removed people since. Only a space nobody has written to
-    // yet is one where the first run didn't get to this.
-    const isNew =
-      current.length === 0 && (await recordKeys(owner, space, garden.subscription.$type)).size === 0
-    if (!isNew) return new Set(current)
+    // The owner may have removed people since, so a space that's there keeps its members.
+    if (!isNew) return new Set(await Array.fromAsync(manager.members(), ({ did }) => did))
     await manager.putMembers(members.map((did) => ({ did, read: true, write: true })))
     return new Set(members)
   })

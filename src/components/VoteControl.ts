@@ -62,8 +62,13 @@ const VoteControlNoDeps = Html.component({
         ),
       )
     },
-    ReceivedVote: ($, { vote }) => $.evolve({ vote, saved: vote }),
-    SucceededVote: ($, { vote }) => $.evolve({ saved: vote, pending: (count) => count - 1 }),
+    // While a vote is on its way, its own answer is the newer one.
+    ReceivedVote: ($, { vote }) =>
+      $.model.pending > 0 ? $.model : $.evolve({ vote, saved: vote }),
+    SucceededVote: ($, { vote }) => {
+      const pending = $.model.pending - 1
+      return $.evolve({ saved: vote, pending, ...(pending === 0 && { vote }) })
+    },
     FailedVote: ($, { reason }) => {
       const pending = $.model.pending - 1
       return pending === 0

@@ -4,7 +4,8 @@ import { ApiClient } from './ApiClient.ts'
 
 /**
  * Nothing is kept once it's off screen. Someone removed from a private circle
- * would otherwise still see it on the way back, until the refetch says no.
+ * would otherwise still see it on the way back, until the refetch says no. An
+ * open page asks again every minute, so it follows changes of access too.
  */
 const options = {
   api: Api,
@@ -12,13 +13,12 @@ const options = {
   group: 'circles',
   staleTime: 0,
   idleTimeToLive: 0,
+  refetchInterval: '1 minute',
 } as const
 
 export class GetSession extends UiHttpApi.QueryService<GetSession>()('circles/GetSession', {
   ...options,
   endpoint: 'session',
-  // Someone may be added to a private circle, or removed, while the page is open.
-  refetchInterval: '1 minute',
 }) {}
 
 export class GetFeed extends UiHttpApi.QueryService<GetFeed>()('circles/GetFeed', {
@@ -44,8 +44,6 @@ export class GetCircleThreads extends UiHttpApi.QueryService<GetCircleThreads>()
 export class GetThread extends UiHttpApi.QueryService<GetThread>()('circles/GetThread', {
   ...options,
   endpoint: 'thread',
-  // An open thread stays current, and goes away when access does.
-  refetchInterval: '1 minute',
 }) {}
 
 export class ListMembers extends UiHttpApi.QueryService<ListMembers>()('circles/ListMembers', {

@@ -39,14 +39,18 @@ export const NewThreadMessage = UiSchema.TaggedEnum({
   FailedCreate: { reason: Schema.String },
 })
 
+const isOther = (draft: { readonly isPrivate: boolean | null }, isPrivate: boolean) =>
+  draft.isPrivate !== null && draft.isPrivate !== isPrivate
+const moved = 'This address leads to a different circle now. Copy your text and reload the page.'
+
 const NewThreadPageNoDeps = Html.component({
   name: 'NewThreadPage',
   props: Schema.Struct({ route: AppRoute.subset(['NewThread']) }),
   model: Schema.Struct({
     form: ThreadValidation.State,
     /**
-     * The kind of circle the text was written for. A public circle can take over
-     * the address of a private one, and the server refuses the text there.
+     * The kind of circle the draft is for. A public circle can take over the
+     * address of a private one, and nothing may go from one to the other.
      */
     isPrivate: Schema.NullOr(Schema.Boolean),
     error: Schema.NullOr(Schema.String),
@@ -69,12 +73,11 @@ const NewThreadPageNoDeps = Html.component({
   update: {
     FailedLoad: ($) => $.emit(PageEvents.Missed()),
     UpdatedField: ($, { isPrivate, name, value }) =>
-      $.evolve({
-        form: ThreadValidation.change(name, value),
-        isPrivate: $.model.isPrivate ?? isPrivate,
-        error: null,
-      }),
+      isOther($.model, isPrivate)
+        ? $.evolve({ error: moved })
+        : $.evolve({ form: ThreadValidation.change(name, value), isPrivate, error: null }),
     SubmittedForm: ($, { isPrivate }) => {
+      if (isOther($.model, isPrivate)) return $.evolve({ error: moved })
       const form = ThreadValidation.submit($.model.form)
       return Option.match(ThreadValidation.validate(form).value, {
         onNone: () => ({ ...$.model, form }),
@@ -82,11 +85,7 @@ const NewThreadPageNoDeps = Html.component({
           $.evolve({ form, error: null }).run(
             CreateThread.make({
               params: $.props.route.params,
-              payload: {
-                title: title.trim(),
-                text: text.trim(),
-                isPrivate: $.model.isPrivate ?? isPrivate,
-              },
+              payload: { title: title.trim(), text: text.trim(), isPrivate },
             }).pipe(
               Command.match({
                 onSuccess: (thread) => NewThreadMessage.SucceededCreate({ thread }),
