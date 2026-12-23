@@ -11,7 +11,13 @@ import { env } from 'virtual:solid-env/server'
 
 import { db } from '../db/client.ts'
 import { handles, publicCursor } from '../db/schema.ts'
-import { INDEXED_COLLECTIONS, indexRecord, removeAllUnder, removeRecord } from './records.ts'
+import {
+  INDEXED_COLLECTIONS,
+  indexRecord,
+  removeAllUnder,
+  removePublicRecords,
+  removeRecord,
+} from './records.ts'
 
 /** Hosts replay a limited window of events (a day by default). Older positions start over. */
 const MAX_CURSOR_AGE = 12 * 60 * 60 * 1000
@@ -41,7 +47,10 @@ async function start(): Promise<void> {
   const position = db.select().from(publicCursor).get()
   if (!position || position.savedAt < Date.now() - MAX_CURSOR_AGE) {
     db.delete(publicCursor).run()
-    for (const did of await listRepos()) await copyRepo(did)
+    const repos = await listRepos()
+    // Accounts that went away in the meantime aren't listed any more.
+    removePublicRecords()
+    for (const did of repos) await copyRepo(did)
   }
   // Replaying events that the copy above already covers changes nothing.
   void firehose.start()

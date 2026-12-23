@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { DidString } from '@atproto/lex'
+import { Client } from '@atproto/lex'
 import { createRequestEvent } from '@solidjs/web'
 import { provideRequestEvent } from '@solidjs/web/storage'
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
@@ -12,6 +13,7 @@ import type { SeedUser } from '../../network/seed-data.ts'
 import { seed } from '../../network/seed.ts'
 import type { LocalNetwork } from '../../network/start.ts'
 import { startLocalNetwork } from '../../network/start.ts'
+import { addressKey } from '../data/address.ts'
 import type { CircleAddress, ThreadAddress } from '../data/address.ts'
 
 // Runs the server functions against a real PDS, as different people. The ports
@@ -98,7 +100,7 @@ beforeAll(async () => {
   )
   const found = await as('odessa', () => data.loadCircles())
   const summary = found.find((detail) => detail.circle.name === CIRCLE)!.circle
-  circle = { owner: summary.owner.did, key: summary.key }
+  circle = { owner: summary.owner.did, key: addressKey(summary) }
   const page = await as('odessa', () => data.loadCircleThreads(circle, 'top', 1))
   const first = page!.threads[0]!
   thread = { ...circle, author: first.author.did, thread: first.key }
@@ -121,14 +123,14 @@ describe('a private circle', () => {
     const seen = await everythingFor(user)
     for (const secret of secrets) expect(seen).not.toContain(secret)
     expect(seen).not.toContain('at:space')
-    expect(seen).not.toContain(circle.key)
+    expect(seen).not.toContain(circle.key.slice(1))
     expect(await as(user, () => data.loadCircle(circle))).toBeNull()
     expect(await as(user, () => data.loadCircleThreads(circle, 'new', 1))).toBeNull()
     expect(await as(user, () => data.loadThread(thread, 'new'))).toBeNull()
   })
 
   it('answers the same for a forbidden and an unknown address', async () => {
-    const unknown = { ...circle, key: '3zzzzzzzzzzz2' }
+    const unknown = { ...circle, key: '!3zzzzzzzzzzz2' }
     expect(await answer('petra', () => data.submitJoin(unknown, true))).toEqual(REFUSED)
     expect(await as('petra', () => data.loadCircle(unknown))).toBeNull()
   })
@@ -140,7 +142,7 @@ describe('a private circle', () => {
       () => data.submitComment(thread, null, form({ text: 'Let me in' })),
       () => data.submitVote(thread, null, 1),
       () => data.submitMember(circle, form({ handle: 'petra.test' })),
-      () => data.submitMemberRemoval(circle, 'juno.test'),
+      () => data.submitMemberRemoval(circle, dids.get('juno')!),
     ]
     const before = await everythingFor('odessa')
     for (const attempt of attempts) {
@@ -156,7 +158,7 @@ describe('a private circle', () => {
     expect(
       await answer('juno', () => data.submitMember(circle, form({ handle: 'petra.test' }))),
     ).toEqual(REFUSED)
-    expect(await answer('juno', () => data.submitMemberRemoval(circle, 'milo.test'))).toEqual(
+    expect(await answer('juno', () => data.submitMemberRemoval(circle, dids.get('milo')!))).toEqual(
       REFUSED,
     )
   })
@@ -183,11 +185,50 @@ describe('a private circle', () => {
     const voted = await as('milo', () => data.loadThread(address, 'new'))
     expect(voted!.comments[0]!.content).toMatchObject({ score: 2, vote: 1 })
 
-    const exports = await Promise.all([circle.owner, written.author.did].map(publicRepo))
-    for (const repo of exports) {
-      expect(repo).not.toContain('at:space')
-      expect(repo).not.toContain(title)
+    // Creating a circle, joining one and leaving it.
+    const name = 'A circle nobody else may hear about'
+    const created = form({ name, description: '', visibility: 'private' })
+    expect(await answer('milo', () => data.submitCircle(created))).toMatchObject({ status: 302 })
+    const mine = await as('milo', () => data.loadCircles())
+    const own = mine.find((found) => found.circle.name === name)!.circle
+    await as('milo', () => data.submitJoin(circle, false))
+    await as('milo', () => data.submitJoin(circle, true))
+    expect(await as('milo', () => data.loadCircle(circle))).toMatchObject({ hasJoined: true })
+
+    for (const user of ['odessa', 'juno', 'milo'] as const) {
+      const repo = await publicRepo(dids.get(user)!)
+      // Proves that this is the repo, and that it can be searched as text.
+      expect(repo).toContain('garden.msg.')
+      for (const secret of ['at:space', title, name, 'Our secret', circle.key.slice(1), own.key]) {
+        expect(repo).not.toContain(secret)
+      }
     }
+  })
+
+  it('is never mistaken for a public circle with the same key', async () => {
+    const agent = await dev.devAgent(circle.owner)
+    const { publicRepo: repoOf } = await import('../atproto/circle-repo.ts')
+    const { commitIndexed } = await import('./index/public.ts')
+    const garden = await import('../lexicons/garden.ts')
+    const key = circle.key.slice(1)
+    const { group } = garden.msg
+    const place = { collection: group.$type, rkey: key } as const
+    const value = group.$build({ url: 'http://127.0.0.1:3120', name: 'Public twin' })
+    const repo = repoOf(new Client(agent))
+    const { rev } = await repo.write([{ action: 'create', ...place, value }])
+    await commitIndexed(circle.owner, rev!)
+
+    const twin = await as(null, () => data.loadCircle({ ...circle, key }))
+    expect(twin!.circle).toMatchObject({ name: 'Public twin', private: false })
+    expect(await as(null, () => data.loadCircle(circle))).toBeNull()
+    expect(await as('juno', () => data.loadCircle(circle))).toMatchObject({
+      circle: { name: CIRCLE, private: true },
+    })
+    const text = 'Only for the supper club'
+    await answer('juno', () => data.submitThread(circle, form({ title: 'Twin check', text })))
+    expect(await everythingFor('odessa')).toContain(text)
+    expect(await publicRepo(dids.get('juno')!)).not.toContain(text)
+    await repo.write([{ action: 'delete', ...place }])
   })
 
   it('refuses targets from another circle', async () => {
@@ -202,7 +243,7 @@ describe('a private circle', () => {
 
     const publicAddress = {
       owner: other.circle.owner.did,
-      key: other.circle.key,
+      key: addressKey(other.circle),
       author: other.author.did,
       thread: other.key,
     }
@@ -220,17 +261,20 @@ describe('a private circle', () => {
 
   it('closes for a removed member on their next request, and opens again when they return', async () => {
     expect(await everythingFor('milo')).toContain(CIRCLE)
-    await as('odessa', () => data.submitMemberRemoval(circle, 'milo.test'))
+    const note = 'Milo was here'
+    await as('milo', () => data.submitComment(thread, null, form({ text: note })))
+    expect(await everythingFor('odessa')).toContain(note)
+    await as('odessa', () => data.submitMemberRemoval(circle, dids.get('milo')!))
 
     const seen = await everythingFor('milo')
     for (const secret of secrets) expect(seen).not.toContain(secret)
-    expect(seen).not.toContain(circle.key)
+    expect(seen).not.toContain(circle.key.slice(1))
     expect(await answer('milo', () => data.submitVote(thread, null, -1))).toEqual(REFUSED)
     expect(
       await answer('milo', () => data.submitComment(thread, null, form({ text: 'Still here' }))),
     ).toEqual(REFUSED)
     // What he wrote left with him.
-    expect(await everythingFor('odessa')).not.toContain('Our secret')
+    expect(await everythingFor('odessa')).not.toContain(note)
 
     await as('odessa', () => data.submitMember(circle, form({ handle: '@milo.test' })))
     expect(await as('milo', () => data.loadCircle(circle))).not.toBeNull()
@@ -241,7 +285,7 @@ describe('a private circle', () => {
     await as('odessa', () => data.submitMember(circle, form({ handle: 'petra.test' })))
     const viewer = await as('petra', () => data.loadViewer())
     expect(viewer!.circles.map(({ name }) => name)).toContain(CIRCLE)
-    await as('odessa', () => data.submitMemberRemoval(circle, 'petra.test'))
+    await as('odessa', () => data.submitMemberRemoval(circle, dids.get('petra')!))
     expect(await as('petra', () => data.loadCircle(circle))).toBeNull()
   })
 })
@@ -249,5 +293,6 @@ describe('a private circle', () => {
 /** An account's whole public repo, the way any other server gets it. */
 async function publicRepo(did: DidString): Promise<string> {
   const response = await fetch(`${network.pdsUrl}/xrpc/com.atproto.sync.getRepo?did=${did}`)
+  expect(response.status).toBe(200)
   return Buffer.from(await response.arrayBuffer()).toString('latin1')
 }

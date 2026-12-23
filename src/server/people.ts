@@ -49,6 +49,20 @@ export async function findPerson(identifier: string): Promise<Person | null> {
   }
 }
 
+/**
+ * The account that has a handle right now. For giving someone access: a handle
+ * from yesterday may belong to somebody else today.
+ */
+export async function currentDid(handle: string): Promise<DidString | null> {
+  if (!isHandleString(handle)) return null
+  try {
+    const found = await oauthClient.identityResolver.resolve(handle, { noCache: true })
+    return found.handle === handle.toLowerCase() ? found.did : null
+  } catch {
+    return null
+  }
+}
+
 /** The account a URL names, by handle or DID. */
 export async function didFromUrl(identifier: string): Promise<DidString | null> {
   if (isDidString(identifier)) return identifier

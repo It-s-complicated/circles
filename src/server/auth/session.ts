@@ -40,6 +40,8 @@ export function findSession(token: string): Session | null {
     .from(sessions)
     .where(and(eq(sessions.tokenHash, hash(token)), gt(sessions.expiresAt, Date.now())))
     .get()
+  // A database that development also used has sessions nobody signed in for.
+  if (row?.kind === 'dev' && !import.meta.env.DEV) return null
   return row ?? null
 }
 

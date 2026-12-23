@@ -66,12 +66,19 @@ Spaces give access control, not encryption: PDS operators and this server can re
    in the circle take the same path to the same 404. Pages wait for the answer before the first byte
    (`renderMode: 'async'`), so the status is right too.
 7. **Writes resolve their targets.** The thread, parent comment or vote subject that a browser names is
-   looked up inside the circle it may read. A record can't point from one circle into another.
+   looked up inside the circle it may read. A record can't point from one circle into another. The
+   address of a private circle has a `!` before its key (`/c/odessa.test/!3m…`), because an owner
+   can have a public circle with the same key, and a post must not end up in that one.
 8. **No mixing.** `records.ts` drops a public record that points at a space URI, and a space record that
    points outside its own space, so neither side can affect the other's threads or counts.
 9. **No caching.** Every response is `Cache-Control: private, no-store`. Hovering a link loads code, never
-   data. Coming back to a tab loads its data again, and signing out or switching accounts is a full
-   page load, which drops everything the page knew.
+   data. Coming back to a tab or going back in the history loads the data again, and signing out or
+   switching accounts is a full page load, which drops everything the page knew. Following links
+   reuses what the router loaded in the last five seconds.
+10. **Access is given to accounts, not names.** Adding a member looks up who has the handle at that
+    moment, past every cache, and removing one names the account's DID.
+11. **Logs say what failed, not where.** `log.ts` writes an operation and an error code. Error objects
+    carry requests and sign-in state, which name circles.
 
 Consequences to know about:
 

@@ -1,18 +1,29 @@
 import type { Person } from '@/server/people.ts'
 
-/** Which circle: its owner's handle or DID, and its key. */
+/**
+ * Marks the key of a private circle in an address. An owner can have a public
+ * and a private circle with the same key, and what someone writes in the
+ * private one must never end up in the other. No record key contains a `!`.
+ */
+export const PRIVATE_KEY_PREFIX = '!'
+
+/** Which circle: its owner's handle or DID, and its key as `addressKey` gives it. */
 export type CircleAddress = { owner: string; key: string }
 
 /** Which thread in it: the author's handle or DID, and the thread's key. */
 export type ThreadAddress = CircleAddress & { author: string; thread: string }
 
-type CirclePlace = { owner: Person; key: string }
+type CirclePlace = { owner: Person; key: string; private: boolean }
 type ThreadPlace = { circle: CirclePlace; author: Person; key: string }
+
+export function addressKey(circle: { key: string; private: boolean }): string {
+  return circle.private ? `${PRIVATE_KEY_PREFIX}${circle.key}` : circle.key
+}
 
 const nameOf = (person: Person) => person.handle ?? person.did
 
 export function circlePath(circle: CirclePlace): string {
-  return `/c/${nameOf(circle.owner)}/${circle.key}`
+  return `/c/${nameOf(circle.owner)}/${addressKey(circle)}`
 }
 
 export function threadPath(thread: ThreadPlace): string {

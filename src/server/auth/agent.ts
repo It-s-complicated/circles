@@ -2,6 +2,7 @@ import 'server-only'
 
 import type { AccountAgent } from '@atproto/lex-client'
 
+import { logFailure } from '../log.ts'
 import { oauthClient } from './oauth.ts'
 import type { Session } from './session.ts'
 import { endAllSessions } from './session.ts'
@@ -18,7 +19,7 @@ export async function agentFor(session: Session): Promise<AccountAgent> {
     return await oauthClient.restore(session.did)
   } catch (error) {
     // The tokens were revoked or ran out: ask the person to sign in again.
-    console.error('An OAuth session could not be restored:', error)
+    logFailure('An OAuth session could not be restored', error)
     endAllSessions(session.did)
     throw new Response('Sign in first', { status: 401 })
   }

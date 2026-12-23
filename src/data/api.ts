@@ -3,6 +3,7 @@
 // Pages use them through the queries and actions in circles.ts.
 import { redirect, respond } from '@solidjs/web'
 import type { DidString } from '@atproto/lex'
+import { isDidString } from '@atproto/lex'
 import * as v from 'valibot'
 
 import type { CircleDetail, CircleSummary, ThreadPage } from '../server/feeds.ts'
@@ -18,7 +19,7 @@ import {
 } from '../server/forms.ts'
 import { findCircle, findThread } from '../server/lookup.ts'
 import type { Person } from '../server/people.ts'
-import { didFromUrl, people } from '../server/people.ts'
+import { currentDid, people } from '../server/people.ts'
 import { currentAccess } from '../server/request.ts'
 import type { ThreadDetail } from '../server/thread.ts'
 import {
@@ -143,12 +144,10 @@ export async function submitCircle(form: FormData): Promise<void> {
   'use server'
   const access = requireViewer()
   const { name, description, visibility } = parseForm(input.NewCircle, form)
-  const key = await createCircle(access, {
-    name,
-    description,
-    private: visibility === 'private',
-  })
-  throw redirect(circlePath({ owner: await viewerOf(access.viewerDid), key }))
+  const isPrivate = visibility === 'private'
+  const key = await createCircle(access, { name, description, private: isPrivate })
+  const owner = await viewerOf(access.viewerDid)
+  throw redirect(circlePath({ owner, key, private: isPrivate }))
 }
 
 export async function submitThread(address: CircleAddress, form: FormData): Promise<void> {
@@ -160,7 +159,7 @@ export async function submitThread(address: CircleAddress, form: FormData): Prom
   const person = await people([circle.ownerDid])
   throw redirect(
     threadPath({
-      circle: { owner: person(circle.ownerDid), key: circle.key },
+      circle: { owner: person(circle.ownerDid), key: circle.key, private: circle.private },
       author: await viewerOf(access.viewerDid),
       key,
     }),
@@ -211,7 +210,7 @@ export async function submitMember(address: CircleAddress, form: FormData): Prom
   'use server'
   const { handle } = parseForm(input.Member, form)
   const circle = await requireOwnPrivateCircle(address)
-  const did = await didFromUrl(handle.replace(/^@/, ''))
+  const did = await currentDid(handle.replace(/^@/, ''))
   if (!did) throw respond({ handle: 'No account has that handle' }, { status: 400 })
   if (did === circle.ownerDid) {
     throw respond({ handle: 'You own this circle, so you are already in it' }, { status: 400 })
@@ -222,6 +221,7 @@ export async function submitMember(address: CircleAddress, form: FormData): Prom
 export async function submitMemberRemoval(address: CircleAddress, member: string): Promise<void> {
   'use server'
   const circle = await requireOwnPrivateCircle(address)
-  const did = await didFromUrl(v.parse(v.string(), member))
-  if (did) await removeMember(currentAccess(), circle, did)
+  // Always by DID, as the member list has it: a handle may belong to someone else by now.
+  const did = v.parse(v.custom<DidString>(isDidString), member)
+  await removeMember(currentAccess(), circle, did)
 }

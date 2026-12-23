@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { randomBytes } from 'node:crypto'
+import type { DidString } from '@atproto/lex'
 import type { AccountAgent } from '@atproto/lex-client'
 import type { AuthorizeOptions } from '@atproto/oauth-client'
 import { parseCookieHeader, serializeCookie } from '@solidjs/web'
@@ -8,6 +9,7 @@ import * as v from 'valibot'
 import { env } from 'virtual:solid-env/server'
 
 import { discoverSpaces } from '../discover.ts'
+import { logFailure } from '../log.ts'
 import { clientMetadata, oauthClient } from './oauth.ts'
 import type { Session } from './session.ts'
 import { cookieOptions, createSession, endSession, SESSION_COOKIE } from './session.ts'
@@ -42,7 +44,7 @@ async function startAuthorization(
       state: JSON.stringify({ browser, returnTo: safePath(returnTo) }),
     })
   } catch (error) {
-    console.error('Sign-in could not start:', error)
+    logFailure('Sign-in could not start', error)
     const query = new URLSearchParams({ error: 'start', returnTo: safePath(returnTo) })
     if (!options.prompt) query.set('handle', input)
     return redirect(`/sign-in?${query.toString()}`)
@@ -61,7 +63,7 @@ export async function finishSignIn(request: Request): Promise<Response> {
     if (browser !== cookies[STATE_COOKIE]) throw new Error('Started in another browser')
     return await signedIn(request, session, 'oauth', returnTo)
   } catch (error) {
-    console.error('Sign-in failed:', error)
+    logFailure('Sign-in failed', error)
     return redirect('/sign-in?error=callback')
   }
 }
@@ -73,9 +75,9 @@ export async function signedIn(
   kind: Session['kind'],
   returnTo: string | null,
 ): Promise<Response> {
-  await signOut(request)
+  await endBrowserSession(request, agent.did)
   await discoverSpaces(agent).catch((error: unknown) => {
-    console.error('Private circles could not be looked up:', error)
+    logFailure('Private circles could not be looked up', error)
   })
   return redirect(safePath(returnTo), [
     createSession({ did: agent.did, kind }),
@@ -83,16 +85,18 @@ export async function signedIn(
   ])
 }
 
-export async function signOut(request: Request): Promise<Response> {
+/** Ends this browser's session, and the account's tokens if nothing else uses them. */
+async function endBrowserSession(request: Request, signingIn?: DidString): Promise<void> {
   const token = parseCookieHeader(request.headers.get('cookie'))[SESSION_COOKIE]
-  if (token) {
-    const ended = endSession(token)
-    if (ended && ended.kind === 'oauth' && !ended.signedInElsewhere) {
-      await oauthClient.revoke(ended.did).catch((error: unknown) => {
-        console.error('Tokens could not be revoked:', error)
-      })
-    }
-  }
+  const ended = token ? endSession(token) : null
+  if (ended?.kind !== 'oauth' || ended.signedInElsewhere || ended.did === signingIn) return
+  await oauthClient.revoke(ended.did).catch((error: unknown) => {
+    logFailure('Tokens could not be revoked', error)
+  })
+}
+
+export async function signOut(request: Request): Promise<Response> {
+  await endBrowserSession(request)
   return redirect('/', [serializeCookie(SESSION_COOKIE, '', { ...cookieOptions, maxAge: 0 })])
 }
 

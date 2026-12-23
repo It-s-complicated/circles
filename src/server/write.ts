@@ -37,8 +37,6 @@ async function write(
     : publicRepo(new Client(agent))
   const { rev } = await repo.write(build(repo))
   if (rev) await commitIndexed(agent.did, rev)
-  // Private circles are indexed when they are read. Make this request read again.
-  access.recheck()
 }
 
 const spaceOf = ({ uri }: ReadableCircle) => (isSpaceUri(uri) ? uri : null)
@@ -213,7 +211,6 @@ export async function addMember(
   const manager = await manage(access, circle)
   await manager.putMembers([{ did, read: true, write: true }])
   hint(did, requireSpace(circle))
-  access.recheck()
 }
 
 export async function removeMember(
@@ -226,7 +223,6 @@ export async function removeMember(
   db.delete(spaceHints)
     .where(and(eq(spaceHints.did, did), eq(spaceHints.space, requireSpace(circle))))
     .run()
-  access.recheck()
 }
 
 function requireSpace(circle: ReadableCircle): SpaceRefString {

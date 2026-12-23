@@ -11,6 +11,7 @@ any change that reads or writes circles.
   request may read. An address from the browser is not proof of anything.
 - Write through a `CircleRepo`. A record about a private circle in a public repo is a leak that
   can't be taken back.
+- Log failures with `logFailure`, never the error object: it carries the request.
 - Keep names and addresses of private circles out of logs, page titles of error pages, and URLs
   to other sites.
 - Add a case to `src/server/access.test.ts`, for the owner, a member, a removed member, an

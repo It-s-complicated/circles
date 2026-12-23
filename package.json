@@ -7,7 +7,7 @@
     "dev": "node network/dev.ts",
     "dev:reset": "node network/dev.ts --reset",
     "dev:seed": "node network/dev.ts --seed",
-    "build": "vp build",
+    "build": "vp build && node scripts/check-build.ts",
     "check": "vp check",
     "start": "node dist/server/node.js",
     "test": "vp test run",

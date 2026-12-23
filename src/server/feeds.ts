@@ -206,5 +206,6 @@ export function joined(access: Access, readable: ReadableCircle[]): ReadableCirc
 function excerpt(text: string): string {
   const flat = text.replaceAll(/\s+/g, ' ').trim()
   if (flat.length <= EXCERPT_LENGTH) return flat
-  return `${flat.slice(0, flat.lastIndexOf(' ', EXCERPT_LENGTH))}…`
+  const lastSpace = flat.lastIndexOf(' ', EXCERPT_LENGTH)
+  return `${flat.slice(0, lastSpace > 0 ? lastSpace : EXCERPT_LENGTH)}…`
 }

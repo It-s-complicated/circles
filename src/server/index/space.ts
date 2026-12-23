@@ -28,12 +28,16 @@ export function isIndexed(space: SpaceRefString, revision: string): boolean {
  * Copies whatever changed in a space into the index, reading with a credential
  * that the viewer was just granted. One at a time per space.
  */
-export async function syncSpace(reader: SpaceReader, revision: string): Promise<void> {
+export async function syncSpace(
+  reader: SpaceReader,
+  revision: string,
+  signal: AbortSignal,
+): Promise<void> {
   const previous = running.get(reader.uri)
   const current = (async () => {
     // Whoever started that one reports its failure.
     await previous?.catch(() => {})
-    if (!isIndexed(reader.uri, revision)) await copyChanges(reader, revision)
+    if (!isIndexed(reader.uri, revision)) await copyChanges(reader, revision, signal)
   })()
   running.set(reader.uri, current)
   try {
@@ -51,7 +55,11 @@ export function forgetSpace(uri: SpaceRefString): void {
   db.delete(spaces).where(eq(spaces.uri, uri)).run()
 }
 
-async function copyChanges(reader: SpaceReader, revision: string): Promise<void> {
+async function copyChanges(
+  reader: SpaceReader,
+  revision: string,
+  signal: AbortSignal,
+): Promise<void> {
   const space = reader.uri
   const indexed = new Map(
     db
@@ -62,21 +70,26 @@ async function copyChanges(reader: SpaceReader, revision: string): Promise<void>
       .map(({ did, rev }) => [did, rev]),
   )
 
+  // A repo can be listed again when it changes, or its writer is removed,
+  // while the pages are read. The last entry is the current one.
+  const revs = new Map<DidString, string>()
+  for await (const writer of reader.writers({ signal })) {
+    if (writer.$type === 'com.atproto.space.defs#repoWrite') revs.set(writer.repo, writer.repoRev)
+    else revs.delete(writer.repo)
+  }
+  // Whoever is no longer listed has left the space, and their records with them.
+  for (const did of indexed.keys()) if (!revs.has(did)) dropRepo(space, did)
+
   let failure: unknown
-  for await (const writer of reader.writers()) {
-    if (writer.$type !== 'com.atproto.space.defs#repoWrite') continue
-    const isCurrent = indexed.get(writer.repo) === writer.repoRev
-    indexed.delete(writer.repo)
-    if (isCurrent) continue
+  for (const [did, rev] of revs) {
+    if (indexed.get(did) === rev) continue
     try {
-      await copyRepo(reader, writer.repo)
+      await copyRepo(reader, did, signal)
     } catch (error) {
       // One unreachable PDS shouldn't keep everyone else's posts out.
       failure = error
     }
   }
-  // Whoever is no longer listed has left the space, and their records with them.
-  for (const did of indexed.keys()) dropRepo(space, did)
 
   // Without this row the next visit tries again.
   if (failure) throw failure
@@ -86,10 +99,10 @@ async function copyChanges(reader: SpaceReader, revision: string): Promise<void>
     .run()
 }
 
-async function copyRepo(reader: SpaceReader, repo: DidString): Promise<void> {
+async function copyRepo(reader: SpaceReader, repo: DidString, signal: AbortSignal): Promise<void> {
   let snapshot: SpaceReader.RepoSnapshot
   try {
-    snapshot = await reader.getRepoSnapshot({ repo })
+    snapshot = await reader.getRepoSnapshot({ repo, signal })
   } catch (error) {
     if (error instanceof XrpcResponseError && NOTHING_TO_READ.has(error.error)) {
       dropRepo(reader.uri, repo)

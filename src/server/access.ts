@@ -7,6 +7,7 @@ import type { SpaceRefString } from '@atproto/lex-space'
 import { delegationTokenProviderFor, SpaceRef } from '@atproto/lex-space'
 import { and, asc, eq } from 'drizzle-orm'
 
+import { PRIVATE_KEY_PREFIX } from '@/data/address.ts'
 import * as de from '@/lexicons/de.ts'
 
 import { agentFor } from './auth/agent.ts'
@@ -14,10 +15,13 @@ import type { Session } from './auth/session.ts'
 import { db } from './db/client.ts'
 import { circles, spaceHints } from './db/schema.ts'
 import { forgetSpace, isIndexed, syncSpace } from './index/space.ts'
+import { logFailure } from './log.ts'
 import { spaces } from './network.ts'
 
 const circleSpace = de.einzelmensch.circles.circle
 const CHECK_TIMEOUT = 8000
+/** A busy circle can change during every copy. The next request picks up the rest. */
+const MAX_COPIES = 3
 
 const granted = Symbol('granted')
 
@@ -52,26 +56,27 @@ export class Access {
   }
 
   /**
-   * Drops this request's answers. Call it after changing a private circle, so
-   * that the page data sent back with the change includes it.
+   * Drops this request's answers. A response to a change can carry page data
+   * too, and that has to see the change, and access as it is after it.
    */
   recheck(): void {
     this.#checks.clear()
   }
 
   /** The circle at an address, or null. Never says why not. */
-  async circle(ownerDid: DidString, key: string): Promise<ReadableCircle | null> {
-    const isPublic = eq(circles.private, false)
-    const here = and(eq(circles.ownerDid, ownerDid), eq(circles.key, key))
-    const found = db.select().from(circles).where(and(here, isPublic)).get()
-    if (found) return grant(found)
-
+  async circle(ownerDid: DidString, addressKey: string): Promise<ReadableCircle | null> {
+    if (!addressKey.startsWith(PRIVATE_KEY_PREFIX)) {
+      const isPublic = eq(circles.private, false)
+      const here = and(eq(circles.ownerDid, ownerDid), eq(circles.key, addressKey))
+      const found = db.select().from(circles).where(and(here, isPublic)).get()
+      return found ? grant(found) : null
+    }
     // Asks the space host even about a space that nobody here has heard of:
     // that's how a new member's link works, and unknown and forbidden circles
     // take the same path.
+    const key = addressKey.slice(PRIVATE_KEY_PREFIX.length)
     if (!isRecordKeyString(key)) return null
-    const space = new SpaceRef(ownerDid, circleSpace.$spaceType, key).toString()
-    return this.#private(space)
+    return this.#private(new SpaceRef(ownerDid, circleSpace.$spaceType, key).toString())
   }
 
   /** Every private circle the viewer can read. */
@@ -117,13 +122,14 @@ export class Access {
       const reader = spaces.openReader(circleSpace, space, {
         delegationTokenProvider: delegationTokenProviderFor(await this.agent()),
       })
-      const { spaceRev = '' } = await reader.authorize({ signal })
-      if (!isIndexed(space, spaceRev)) {
-        await syncSpace(reader, spaceRev).catch((error: unknown) => {
-          console.error('A private circle could not be fully updated:', error)
+      let { spaceRev = '' } = await reader.authorize({ signal })
+      for (let round = 0; round < MAX_COPIES && !isIndexed(space, spaceRev); round++) {
+        await syncSpace(reader, spaceRev, signal).catch((error: unknown) => {
+          logFailure('A private circle could not be fully updated', error)
         })
-        // Copying can take a while. The viewer may have been removed meanwhile.
-        await reader.authorize({ signal, renew: true })
+        // Copying takes a while. Meanwhile the viewer may have been removed, or
+        // someone else, whose posts then have to go too.
+        spaceRev = (await reader.authorize({ signal, renew: true })).spaceRev ?? ''
       }
       db.insert(spaceHints).values({ did: this.viewerDid!, space }).onConflictDoNothing().run()
       return true
@@ -138,8 +144,7 @@ export class Access {
         if (error.error === 'SpaceDeleted') forgetSpace(space)
         if (isRefusal || error.error === 'SpaceDeleted') return false
       }
-      // Leaves out the URI, which would name a private circle in the logs.
-      console.error('A private circle could not be checked:', error)
+      logFailure('A private circle could not be checked', error)
       return false
     }
   }

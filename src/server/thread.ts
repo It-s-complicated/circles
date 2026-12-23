@@ -28,8 +28,8 @@ export type Comment = {
 
 export type ThreadDetail = {
   thread: ThreadSummary
-  /** The opening post. Threads written by other apps may have none. */
-  opening: { uri: AtUriString; text: string } | null
+  /** The opening post, without its text if the owner hid it. Other apps may write none. */
+  opening: { uri: AtUriString; text: string | null } | null
   comments: Comment[]
 }
 
@@ -138,7 +138,9 @@ export async function readThread(
 
   return {
     thread,
-    opening: opening && !opening.hidden ? { uri: opening.post.uri, text: opening.post.text } : null,
+    opening: opening
+      ? { uri: opening.post.uri, text: opening.hidden ? null : opening.post.text }
+      : null,
     comments: sortComments(top, sort),
   }
 }
