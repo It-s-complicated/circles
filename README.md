@@ -1,5 +1,6 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# circles-solid
+# Circles (Solid)
 
-Created in [T3 Code](https://t3.codes).
+Group conversations on [atproto](https://atproto.com), built with SolidJS 2. Circles are public, or
+private to their members.
