@@ -19,7 +19,7 @@ const [command, ...args] = isBuilt ? ['node', 'server.ts'] : ['vp', 'dev']
 const main = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  const { pdsPublicUrl, plcUrl } = yield* LocalNetwork
+  const { pdsPublicUrl, pdsUrl, plcUrl } = yield* LocalNetwork
   const port = yield* Config.Port('PORT').pipe(Config.withDefault(3200))
   const local = `http://127.0.0.1:${port}`
   const publicUrl = (yield* Config.URL('PUBLIC_URL').pipe(Config.withDefault(new URL(local))))
@@ -33,7 +33,7 @@ const main = Effect.gen(function* () {
   const seeded = path.join(dataDirectory, 'seeded')
   if (!(yield* fs.exists(seeded))) {
     yield* Effect.log('Filling the local network with people and circles')
-    yield* seed({ pdsUrl: pdsPublicUrl, publicUrl })
+    yield* seed({ pdsUrl, publicUrl })
     yield* fs.writeFileString(seeded, '')
   }
 
@@ -42,6 +42,8 @@ const main = Effect.gen(function* () {
       NODE_ENV: isBuilt ? 'production' : 'development',
       PORT: `${port}`,
       PUBLIC_URL: publicUrl,
+      // Vite only answers to names it knows.
+      __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: new URL(publicUrl).hostname,
       PDS_URL: pdsPublicUrl,
       PLC_URL: plcUrl,
       ALLOW_PRIVATE_HOSTS: 'true',

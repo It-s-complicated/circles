@@ -31,7 +31,7 @@ const Server = Layer.unwrap(
   }),
 )
 
-const Main = HttpRouter.serve(Layer.mergeAll(Assets, App)).pipe(
+const Main = HttpRouter.serve(Layer.mergeAll(Assets, App), { disableLogger: true }).pipe(
   Layer.provide(Server),
   Layer.provide(Layer.effectDiscard(Effect.addFinalizer(() => Effect.promise(dispose)))),
 )
