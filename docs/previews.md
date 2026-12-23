@@ -36,5 +36,3 @@ In the `circles` project, `circles-pr` uses the GitHub app for `It-s-complicated
 | Preview URL template | `pr-{{pr_id}}-{{domain}}`: one label, which is all the wildcard certificate covers |
 | Preview deployments | On, for pull requests against `main` |
 | Automatic deployment | Off: `main` itself isn't deployed |
-
-`compose.solid.yaml`, `compose.effect.yaml` and the Dockerfiles in the apps belong to the previews from before, with one app and one network per container. They can go once `circles-solid-pr` and `circles-effect-pr` are gone from Coolify.
