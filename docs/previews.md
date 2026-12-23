@@ -7,6 +7,8 @@ Every pull request against `main` gets its own copy of everything on Coolify: th
 | The app | `https://pr-<number>-circles-effect.homelab.einzelmensch.de`     |
 | The PDS | `https://pr-<number>-circles-effect-pds.homelab.einzelmensch.de` |
 
+After a deployment it takes about half a minute until everything is seeded. Until then Coolify shows "Site not available".
+
 Sign in with a [seeded account](../README.md#who-you-can-be) or create one. The one-click switch isn't there, because it isn't in any build.
 
 ## Data
