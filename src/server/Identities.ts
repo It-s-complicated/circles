@@ -33,9 +33,9 @@ export class Identities extends Context.Service<
     Identities,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
-      const { pdsUrl, plcUrl } = yield* Settings
+      const { pdsInternalUrl, plcUrl } = yield* Settings
       const http = (yield* HttpClient.HttpClient).pipe(
-        HttpClient.mapRequest(HttpClientRequest.prependUrl(pdsUrl)),
+        HttpClient.mapRequest(HttpClientRequest.prependUrl(pdsInternalUrl)),
       )
       const resolver = new IdResolver({ plcUrl })
 

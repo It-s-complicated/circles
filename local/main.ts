@@ -1,10 +1,11 @@
 import { NodeRuntime, NodeServices } from '@effect/platform-node'
-import { Config, Effect, FileSystem, Layer, Path, Schedule } from 'effect'
+import { Config, Effect, FileSystem, Layer, Path, Schedule, Schema } from 'effect'
 import { SecureRandom } from 'effect/crypto'
 import { FetchHttpClient, HttpClient } from 'effect/http'
 import { ChildProcess } from 'effect/process'
 import { LocalNetwork } from './LocalNetwork.ts'
 import { seed } from './seed/seed.ts'
+import { shortcutsVariable, takeShortcuts } from './shortcuts.ts'
 
 /**
  * `pnpm dev`: a PLC directory, a PDS with Spaces and the app, all on this
@@ -15,6 +16,8 @@ import { seed } from './seed/seed.ts'
  */
 const isBuilt = process.argv.includes('--built')
 const [command, ...args] = isBuilt ? ['node', 'server.ts'] : ['vp', 'dev']
+
+const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))
 
 const main = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
@@ -27,6 +30,12 @@ const main = Effect.gen(function* () {
   const dataDirectory = path.resolve(
     yield* Config.String('DATA_DIR').pipe(Config.withDefault('.data')),
   )
+
+  const shortcuts =
+    publicUrl.startsWith('https:') || pdsPublicUrl.startsWith('https:')
+      ? { [publicUrl]: local, [pdsPublicUrl]: pdsUrl }
+      : undefined
+  if (shortcuts !== undefined) takeShortcuts(shortcuts)
 
   // Only the first run seeds by itself. What people changed or removed since
   // then stays that way.
@@ -45,9 +54,14 @@ const main = Effect.gen(function* () {
       // Vite only answers to names it knows.
       __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: new URL(publicUrl).hostname,
       PDS_URL: pdsPublicUrl,
+      PDS_INTERNAL_URL: pdsUrl,
       PLC_URL: plcUrl,
       ALLOW_PRIVATE_HOSTS: 'true',
       DATABASE_FILE: path.join(dataDirectory, 'index.db'),
+      ...(shortcuts !== undefined && {
+        [shortcutsVariable]: yield* encodeJson(shortcuts),
+        NODE_OPTIONS: `--import=${path.resolve('local/shortcuts.ts')}`,
+      }),
     },
     extendEnv: true,
     stdin: 'inherit',

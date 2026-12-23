@@ -56,8 +56,6 @@ Everything is in `.data`. Accounts and posts you make survive restarts.
 
 `pnpm dev:https` runs the app at `https://<machine>.<tailnet>.ts.net:13200` and the PDS at port 13201, for devices in your tailnet only. It uses [dev-https](/root/.agents/skills/dev-https/SKILL.md) and has its own data in `.data/https`, because an account's address is fixed when it's made.
 
-The machine has to know its own tailnet name, as the app and the PDS call each other by it. If `getent hosts <machine>.<tailnet>.ts.net` prints nothing, add the name with the address from `tailscale ip -4` to `/etc/hosts`.
-
 ## Commands
 
 | Command            |                                                                        |

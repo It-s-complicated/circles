@@ -50,9 +50,9 @@ export class PublicSync extends Context.Service<
     Effect.gen(function* () {
       const records = yield* Records
       const identities = yield* Identities
-      const { pdsUrl } = yield* Settings
+      const { pdsInternalUrl } = yield* Settings
       const http = (yield* HttpClient.HttpClient).pipe(
-        HttpClient.mapRequest(HttpClientRequest.prependUrl(`${pdsUrl}/xrpc`)),
+        HttpClient.mapRequest(HttpClientRequest.prependUrl(`${pdsInternalUrl}/xrpc`)),
       )
       const attempt = <A>(run: () => Promise<A>) =>
         Effect.tryPromise({ try: run, catch: (cause) => new SyncError({ cause }) })
@@ -138,7 +138,7 @@ export class PublicSync extends Context.Service<
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           const firehose = new Firehose({
-            service: pdsUrl.replace(/^http/, 'ws'),
+            service: pdsInternalUrl.replace(/^http/, 'ws'),
             idResolver: identities.resolver,
             filterCollections: collections,
             // Nothing in an event is used but whose repo to fetch.

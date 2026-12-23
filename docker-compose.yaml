@@ -1,0 +1,12 @@
+# One pull request preview on Coolify, see docs/previews.md. No volume and no
+# published port: the data lives as long as the container does.
+services:
+  circles:
+    build: .
+    init: true
+    environment:
+      - PUBLIC_URL=${PUBLIC_URL:-}
+      - PDS_PUBLIC_URL=${PDS_PUBLIC_URL:-}
+    labels:
+      # Coolify puts this in front of every router it makes for this service.
+      - traefik.http.middlewares.circles-effect-private.ipallowlist.sourcerange=192.168.1.0/24,100.64.0.0/10,fd7a:115c:a1e0::/48

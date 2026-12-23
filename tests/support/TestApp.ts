@@ -77,6 +77,7 @@ const settings = Layer.effect(
       publicUrl,
       internalUrl: publicUrl,
       pdsUrl,
+      pdsInternalUrl: pdsUrl,
       plcUrl,
       allowPrivateHosts: true,
     })
