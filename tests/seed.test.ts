@@ -66,8 +66,10 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('seed
       // without some of the records. The next run completes it.
       const { key: plot } = yield* app.findCircle(rngesus, 'Allotment 14')
       const threads = `/api/circles/mara.test/${plot}/threads?sort=top`
-      const whole = yield* app.request(rngesus, 'GET', threads)
       const mara = yield* app.signIn('mara')
+      const plotMembers = `/api/circles/mara.test/${plot}/members`
+      yield* app.request(mara, 'DELETE', `${plotMembers}/priya.test`)
+      const whole = yield* app.request(rngesus, 'GET', threads)
       yield* Effect.promise(() =>
         atproto.openSpace(mara.client, spaceUri(mara.did, plot)).clearRecords(),
       )
@@ -75,6 +77,10 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('seed
       yield* seed({ pdsUrl, publicUrl })
       const restored = yield* app.eventually(rngesus, threads, ({ status }) => status === 200)
       assert.strictEqual(restored.body, whole.body)
+      // Completing it doesn't let anyone back in.
+      const { body: plotters } = yield* app.request(mara, 'GET', plotMembers)
+      assert.include(plotters, 'theo.test')
+      assert.notInclude(plotters, 'priya.test')
     }),
   )
 })

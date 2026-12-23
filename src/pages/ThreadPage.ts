@@ -34,13 +34,12 @@ const ThreadPageNoDeps = Html.component({
   init: () => ({}),
   update: { FailedLoad: ($) => $.emit(PageEvents.Missed()) },
   head: ({ queries }) => [
-    // Titles stay in the browser's history after signing out, so a private one isn't used.
+    // Titles stay in the browser's history after signing out. A private thread
+    // has the one of a page that doesn't exist.
     Head.title(
-      !AsyncResult.isSuccess(queries.detail)
-        ? 'Thread'
-        : queries.detail.value.circle.isPrivate
-          ? 'Private thread'
-          : queries.detail.value.thread.title,
+      AsyncResult.isSuccess(queries.detail) && !queries.detail.value.circle.isPrivate
+        ? queries.detail.value.thread.title
+        : 'Thread',
     ),
   ],
   subscriptions: ({ queries }) => [
@@ -90,7 +89,9 @@ const ThreadPageNoDeps = Html.component({
                 .children(count(comments.length, 'comment', 'comments')),
               isSignedIn
                 ? ReplyForm(h, {
-                    key: 'reply',
+                    // A public thread can take over the address of a private one. Its
+                    // form starts empty.
+                    key: thread.uri,
                     props: {
                       thread: route.params,
                       isPrivate: circle.isPrivate,

@@ -1,4 +1,5 @@
-import { UiHttpApi } from 'effect/ui'
+import { Effect } from 'effect'
+import { Command, UiHttpApi } from 'effect/ui'
 import { Api } from '#domain/Api'
 import { ApiClient } from './ApiClient.ts'
 import {
@@ -63,6 +64,16 @@ export class RemoveMember extends UiHttpApi.CommandService<RemoveMember>()('circ
   endpoint: 'removeMember',
   invalidates: () => [ListMembers, GetCircle],
 }) {}
+
+/**
+ * Asks again for everything on screen, after a private circle stopped being
+ * visible to this account. What it left on the page goes with the answers.
+ */
+export class RefetchAll extends Command.Service<RefetchAll>()('circles/RefetchAll', {
+  invalidates: () => [GetFeed, ListCircles, GetCircle, GetCircleThreads, GetThread, ListMembers],
+}) {
+  static readonly layer = this.toLayer(() => Effect.void)
+}
 
 /** What to tell people when a request failed. */
 export const failureText = (error: { readonly _tag: string }): string => {

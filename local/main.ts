@@ -46,7 +46,6 @@ const main = Effect.gen(function* () {
       __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: new URL(publicUrl).hostname,
       PDS_URL: pdsPublicUrl,
       PLC_URL: plcUrl,
-      ALLOW_PRIVATE_HOSTS: 'true',
       DATABASE_FILE: path.join(dataDirectory, 'index.db'),
     },
     extendEnv: true,

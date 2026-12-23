@@ -1,4 +1,4 @@
-import { IdResolver } from '@atproto/identity'
+import { getPds, IdResolver } from '@atproto/identity'
 import { isValidHandle } from '@atproto/syntax'
 import { Array, Context, Effect, Layer, Option, Schema } from 'effect'
 import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
@@ -13,18 +13,17 @@ const isDid = Schema.is(Did)
 export class Identities extends Context.Service<
   Identities,
   {
-    /** The account a handle or DID names, if there is one. A handle's answer may be old. */
+    /**
+     * The account a handle or DID names, if it lives on this app's PDS. A
+     * handle's answer may be old. Names come from anyone, so this asks the PDS
+     * and the PLC directory, and never a host the name leads to.
+     */
     find(name: string): Effect.Effect<Option.Option<Did>, AtprotoError>
     /**
      * Like `find`, but asks who has the handle now. Handles change hands, so
      * giving someone access has to use this.
      */
     findNow(name: string): Effect.Effect<Option.Option<Did>, AtprotoError>
-    /**
-     * The account with this handle if it lives on this app's PDS. For names
-     * typed by anyone: it asks the PDS and the PLC directory and no other host.
-     */
-    findLocal(handle: string): Effect.Effect<Option.Option<Did>, AtprotoError>
     /** Makes sure the accounts have a name to show. */
     remember(dids: ReadonlyArray<Did>): Effect.Effect<void>
     /** The accounts with the names to show for them. */
@@ -44,6 +43,8 @@ export class Identities extends Context.Service<
         HttpClient.mapRequest(HttpClientRequest.prependUrl(pdsUrl)),
       )
       const resolver = new IdResolver({ plcUrl })
+      // A `did:web` is a host name, which would be asked for the DID document.
+      resolver.did.methods.delete('web')
 
       // The PDS checks that the account and the handle point at each other.
       const resolveHandle = Effect.fn('Identities.resolveHandle')(
@@ -116,9 +117,14 @@ export class Identities extends Context.Service<
           WHERE ${sql.in('did', dids)} ORDER BY name`,
       })
 
-      const findNow = Effect.fn('Identities.findNow')((input: string) => {
+      const findNow = Effect.fn('Identities.findNow')(function* (input: string) {
         const name = input.toLowerCase()
-        return isDid(name) ? Effect.succeedSome(name) : resolveHandle(name)
+        if (!isDid(name) && !isValidHandle(name)) return Option.none()
+        const did = isDid(name) ? Option.some(name) : yield* resolveHandle(name)
+        if (Option.isNone(did) || !did.value.startsWith('did:plc:')) return Option.none()
+        const document = yield* attempt(() => resolver.did.resolve(did.value))
+        const pds = document === null ? undefined : getPds(document)
+        return pds !== undefined && new URL(pds).origin === pdsUrl ? did : Option.none()
       })
 
       return Identities.of({
@@ -132,15 +138,6 @@ export class Identities extends Context.Service<
           return Option.isSome(known) ? Option.some(known.value.did) : yield* findNow(input)
         }),
         findNow,
-        findLocal: Effect.fn('Identities.findLocal')(function* (input) {
-          const handle = input.toLowerCase()
-          if (!isValidHandle(handle)) return Option.none()
-          const did = yield* resolveHandle(handle)
-          // A `did:web` names a host of its own choice, which would be asked for the document.
-          if (Option.isNone(did) || !did.value.startsWith('did:plc:')) return Option.none()
-          const { pds } = yield* attempt(() => resolver.did.resolveAtprotoData(did.value, true))
-          return new URL(pds).origin === pdsUrl ? did : Option.none()
-        }),
       })
     }),
   )

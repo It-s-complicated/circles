@@ -175,16 +175,22 @@ export const seed = Effect.fn('seed')(function* (options: {
     )
     if (groups.has(key.rkey)) return
 
-    if (circle.members !== undefined) {
-      yield* createSpace(
-        as(circle.owner),
-        space,
-        circle.members.map((name) => as(name).assertDid),
-      )
-    }
+    const members =
+      circle.members === undefined
+        ? undefined
+        : yield* createSpace(
+            as(circle.owner),
+            space,
+            circle.members.map((name) => as(name).assertDid),
+          )
     const [group, ...records] = entries
     yield* Effect.forEach(
-      new Set(records.map(({ by }) => by)),
+      // Whoever was removed since the run that made the space can't write to it.
+      new Set(
+        records
+          .map(({ by }) => by)
+          .filter((by) => by === circle.owner || (members?.has(as(by).assertDid) ?? true)),
+      ),
       (by) =>
         write(
           as(by),
@@ -217,6 +223,7 @@ const signIn = (service: string, name: PersonName) => {
 const open = (client: Client, space: SpaceRef) =>
   SpaceClient.openSpace(circleSpace, space, { agent: client.agent, safeFetch: fetch })
 
+/** Makes the space if it's missing, and says who its members are. */
 const createSpace = (owner: Client, space: SpaceRef, members: ReadonlyArray<l.DidString>) =>
   attempt(`create ${space.toString()}`, async () => {
     const policy = memberspace.policy.$build({ publicRead: false, publicWrite: false })
@@ -234,7 +241,14 @@ const createSpace = (owner: Client, space: SpaceRef, members: ReadonlyArray<l.Di
     const manager = await SpaceManager.open(owner.agent, space, {
       policies: [MemberspacePolicyManager],
     })
+    const current = await Array.fromAsync(manager.members(), ({ did }) => did)
+    // The owner may have removed people since. Only a space nobody has written to
+    // yet is one where the first run didn't get to this.
+    const isNew =
+      current.length === 0 && (await recordKeys(owner, space, garden.subscription.$type)).size === 0
+    if (!isNew) return new Set(current)
     await manager.putMembers(members.map((did) => ({ did, read: true, write: true })))
+    return new Set(members)
   })
 
 /** The keys of someone's own records of one kind, in public or in a space. */

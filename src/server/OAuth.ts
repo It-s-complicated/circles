@@ -15,6 +15,7 @@ import { SqlClient, SqlSchema } from 'effect/sql'
 import { Did, SignInRequired } from '#domain/Circle'
 import { circle } from '#lexicons/de/einzelmensch/circles'
 import { Agents } from './Agents.ts'
+import { makeFetch } from './Atproto.ts'
 import { collections } from './Records.ts'
 import { Sessions } from './Sessions.ts'
 import { Settings } from './Settings.ts'
@@ -66,7 +67,8 @@ export class OAuth extends Context.Service<
       const sql = yield* SqlClient.SqlClient
       const sessions = yield* Sessions
       const { randomBytes } = yield* SecureRandom.SecureRandom
-      const { allowPrivateHosts, pdsUrl, plcUrl, publicUrl } = yield* Settings
+      const { pdsUrl, plcUrl, publicUrl } = yield* Settings
+      const safeFetch = yield* makeFetch
       const services = yield* Effect.context<never>()
       const run = Effect.runPromiseWith(services)
 
@@ -127,7 +129,8 @@ export class OAuth extends Context.Service<
               handleResolver: pdsUrl,
               plcDirectoryUrl: plcUrl,
               requestLock: requestLocalLock,
-              ...(allowPrivateHosts && { allowHttp: true, safeFetch: globalThis.fetch }),
+              allowHttp: pdsUrl.startsWith('http:'),
+              safeFetch,
               stateStore: {
                 get: (key) => run(getState(key)),
                 set: (key, state) => run(setState(key, state)),

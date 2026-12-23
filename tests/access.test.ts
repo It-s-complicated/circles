@@ -1,5 +1,7 @@
+import { NodeHttpServer } from '@effect/platform-node'
 import { assert, layer } from '@effect/vitest'
-import { Effect, Schema } from 'effect'
+import { Context, Effect, Layer, Schema } from 'effect'
+import { HttpServer, HttpServerResponse } from 'effect/http'
 import { SqlClient } from 'effect/sql'
 import { MemberspacePolicyManager, SpaceManager } from '@atproto/lex-space'
 import { SpaceRef } from '@atproto/syntax'
@@ -368,6 +370,32 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
       assert.strictEqual((yield* app.request(heir, 'GET', circle)).status, 200)
       const members = yield* app.request(owner, 'GET', `${circle}/members`)
       assert.include(members.body, heir.name)
+    }),
+  )
+
+  it.effect('an address that names another host does not make the server ask it', () =>
+    Effect.gen(function* () {
+      const app = yield* TestApp
+      const viewer = yield* app.person('curious')
+      const other = Context.get(yield* Layer.build(NodeHttpServer.layerTest), HttpServer.HttpServer)
+      let requests = 0
+      yield* other.serve(
+        Effect.sync(() => {
+          requests++
+          return HttpServerResponse.empty({ status: 404 })
+        }),
+      )
+      const { port } = new URL(HttpServer.formatAddress(other.address))
+      const did = `did:web:localhost%3A${port}`
+      for (const person of [viewer, null]) {
+        const { status } = yield* app.request(
+          person,
+          'GET',
+          `/api/circles/${encodeURIComponent(did)}/3zzzzzzzzzz22`,
+        )
+        assert.strictEqual(status, 404)
+      }
+      assert.strictEqual(requests, 0)
     }),
   )
 
