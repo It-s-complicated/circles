@@ -46,7 +46,6 @@ export class SpaceSync extends Context.Service<
       const locks = yield* RcMap.make({ lookup: (_uri: string) => Semaphore.make(1) })
 
       const versions = new Map<string, number>()
-      const suggested = new Set<string>()
       const version = (uri: string) => versions.get(uri) ?? 0
       const bump = (uri: string) => Effect.sync(() => versions.set(uri, version(uri) + 1))
 
@@ -184,7 +183,6 @@ export class SpaceSync extends Context.Service<
                 ON CONFLICT DO NOTHING`,
             { concurrency: 1, discard: true },
           )
-          suggested.add(ref.toString())
         },
         Effect.catch((error) => Effect.logWarning('Could not list the members of a circle', error)),
       )
@@ -198,11 +196,9 @@ export class SpaceSync extends Context.Service<
         )
         const known = yield* findRev(uri).pipe(Effect.orDie)
         const rev = Option.getOrUndefined(known)?.rev ?? undefined
-        const isUpToDate = spaceRev !== undefined && spaceRev === rev
-        if (client.did === space.ref.spaceDid && !(isUpToDate && suggested.has(uri))) {
-          yield* suggestToMembers(client, space.ref)
-        }
-        if (isUpToDate) return version(uri)
+        // Not only when something changed: adding a member doesn't change `spaceRev`.
+        if (client.did === space.ref.spaceDid) yield* suggestToMembers(client, space.ref)
+        if (spaceRev !== undefined && spaceRev === rev) return version(uri)
 
         const complete = yield* pull(space)
         const { skey, spaceDid } = SpaceRef.parse(uri)

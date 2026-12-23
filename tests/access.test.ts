@@ -1,5 +1,8 @@
 import { assert, layer } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
+import { MemberspacePolicyManager, SpaceManager } from '@atproto/lex-space'
+import { SpaceRef } from '@atproto/syntax'
+import { spaceUri } from '#server/Atproto'
 import * as garden from '#lexicons/garden/msg'
 import { Access, type Visibility } from '#server/Access'
 import { Index } from '#server/Index'
@@ -80,7 +83,9 @@ const makeWorld = Effect.fn('makeWorld')(function* (prefix: string) {
   }
   const { thread: found } = yield* detail(owner, privateThread)
   for (const person of [owner, member, removed]) {
-    yield* app.request(person, 'PUT', `${circle}/subscription`).pipe(Effect.flatMap(ok))
+    yield* app
+      .request(person, 'PUT', `${circle}/subscription?isPrivate=true`)
+      .pipe(Effect.flatMap(ok))
     yield* app
       .request(person, 'PUT', `${circle}/vote`, { subject: found.uri, direction: 'up' })
       .pipe(Effect.flatMap(ok))
@@ -162,8 +167,8 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
         ...['', '/threads', '/members', world.privateThread.slice(circle.length)].map(
           (path) => ['GET', path] as const,
         ),
-        ['PUT', '/subscription'] as const,
-        ['DELETE', '/subscription'] as const,
+        ['PUT', '/subscription?isPrivate=true'] as const,
+        ['DELETE', '/subscription?isPrivate=true'] as const,
         ['PUT', '/vote', { subject, direction: 'up' }] as const,
         ['POST', '/threads', { title: 'Hi', text: 'Hi', isPrivate: true }] as const,
         ['PUT', `/members/${member.name}`] as const,
@@ -321,8 +326,31 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
       const comment = { text: secret, replyTo: null, isPrivate: true }
       const answer = yield* app.request(member, 'POST', `${privateThread}/comments`, comment)
       assert.strictEqual(answer.status, 404)
-      assert.notInclude(yield* app.publicRecords(member), secret)
+      const join = `${circle}/subscription?isPrivate=true`
+      assert.strictEqual((yield* app.request(member, 'PUT', join)).status, 404)
+      const published = yield* app.publicRecords(member)
+      assert.notInclude(published, secret)
+      assert.notInclude(published, key)
       assert.notInclude(yield* app.publicRecords(owner), secret)
+    }),
+  )
+
+  it.effect('someone added with another app sees the circle after its owner comes by', () =>
+    Effect.gen(function* () {
+      const { app, circle, outsider, owner } = yield* makeWorld('invited')
+      const key = circle.split('/').at(-1) ?? ''
+      yield* app.request(owner, 'GET', circle)
+      yield* Effect.promise(async () => {
+        const manager = await SpaceManager.open(
+          owner.client.agent,
+          SpaceRef.parse(spaceUri(owner.did, key)),
+          { policies: [MemberspacePolicyManager] },
+        )
+        await manager.putMembers([{ did: outsider.did, read: true, write: true }])
+      })
+      yield* app.request(owner, 'GET', circle)
+      const { body } = yield* app.request(outsider, 'GET', '/api/circles')
+      assert.include(body, secret)
     }),
   )
 

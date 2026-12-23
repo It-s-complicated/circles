@@ -51,10 +51,16 @@ const CirclesHandlers = HttpApiBuilder.group(
         CurrentViewer.pipe(Effect.flatMap((viewer) => circles.get(viewer, params))),
       threads: ({ params, query }) =>
         CurrentViewer.pipe(Effect.flatMap((viewer) => circles.threads(viewer, params, query))),
-      join: ({ params }) =>
-        CurrentViewer.pipe(Effect.flatMap((viewer) => circles.setJoined(viewer, params, true))),
-      leave: ({ params }) =>
-        CurrentViewer.pipe(Effect.flatMap((viewer) => circles.setJoined(viewer, params, false))),
+      join: ({ params, query }) =>
+        CurrentViewer.pipe(
+          Effect.flatMap((viewer) => circles.setJoined(viewer, params, { ...query, joined: true })),
+        ),
+      leave: ({ params, query }) =>
+        CurrentViewer.pipe(
+          Effect.flatMap((viewer) =>
+            circles.setJoined(viewer, params, { ...query, joined: false }),
+          ),
+        ),
       vote: ({ params, payload }) =>
         CurrentViewer.pipe(Effect.flatMap((viewer) => circles.vote(viewer, params, payload))),
       createThread: ({ params, payload }) =>

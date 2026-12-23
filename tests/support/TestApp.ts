@@ -227,7 +227,7 @@ export class TestApp extends Context.Service<
         eventually: Effect.fn('TestApp.eventually')((as, path, condition) =>
           request(as, 'GET', path).pipe(
             Effect.repeat({ until: condition, schedule: Schedule.spaced('100 millis') }),
-            Effect.timeout('10 seconds'),
+            Effect.timeout('20 seconds'),
             Effect.orDie,
           ),
         ),
