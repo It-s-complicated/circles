@@ -13,7 +13,7 @@ import { AppRoute } from '#routes'
 
 const CircleRow = <M>(h: Html.H<M>, circle: Circle) =>
   h.li
-    .key(`${circle.owner}/${circle.key}`)
+    .key(circle.uri)
     .class('relative flex gap-4 border-t border-line py-5')
     .children(
       CircleMark(h, circle, 'large'),

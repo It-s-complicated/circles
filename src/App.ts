@@ -103,7 +103,7 @@ const AppNoDeps = Html.component({
         'key' in route.params &&
         route.params.key === circle.key &&
         route.params.owner === circle.owner
-      return h.li.key(`${circle.owner}/${circle.key}`).children(
+      return h.li.key(circle.uri).children(
         h.a
           .attrs({ href: circleHref(circle), 'aria-current': isCurrent ? 'page' : undefined })
           .class('nav-link')
