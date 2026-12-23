@@ -20,9 +20,16 @@ export class SpaceSync extends Context.Service<
   {
     /**
      * Succeeds only when the space host just granted `client` read access. Any
-     * failure means the viewer must not see the circle.
+     * failure means the viewer must not see the circle. Returns the version of
+     * the circle in the index that this answer is good for.
      */
-    sync(client: Client, uri: string): Effect.Effect<void, AtprotoError>
+    sync(client: Client, uri: string): Effect.Effect<number, AtprotoError>
+    /**
+     * Changes before anything new about the circle is written to the index. If
+     * it's still the one `sync` returned, everything read in between was there
+     * when the space host said yes.
+     */
+    version(uri: string): number
     /** Deletes everything known about a circle that no longer exists. */
     forget(uri: string): Effect.Effect<void>
   }
@@ -37,6 +44,11 @@ export class SpaceSync extends Context.Service<
       // One sync per space at a time. A slow one can't finish after a newer
       // one and put back what it removed.
       const locks = yield* RcMap.make({ lookup: (_uri: string) => Semaphore.make(1) })
+
+      const versions = new Map<string, number>()
+      const suggested = new Set<string>()
+      const version = (uri: string) => versions.get(uri) ?? 0
+      const bump = (uri: string) => Effect.sync(() => versions.set(uri, version(uri) + 1))
 
       const findRev = SqlSchema.findOneOption({
         Request: Schema.String,
@@ -65,6 +77,8 @@ export class SpaceSync extends Context.Service<
                 ),
           }),
         )
+        // Before the write, so a read that sees any of it also sees the new version.
+        if (pulled.type !== 'changes' || pulled.changes.length > 0) yield* bump(space.uri)
         switch (pulled.type) {
           case 'empty':
             return yield* records.removeRepo(place)
@@ -108,7 +122,9 @@ export class SpaceSync extends Context.Service<
           (repo) =>
             writers.has(repo as Did)
               ? Effect.void
-              : records.removeRepo({ space: space.uri, repo: repo as Did }),
+              : bump(space.uri).pipe(
+                  Effect.andThen(records.removeRepo({ space: space.uri, repo: repo as Did })),
+                ),
           { concurrency: 1, discard: true },
         )
         const pulled = yield* Effect.forEach(
@@ -178,12 +194,16 @@ export class SpaceSync extends Context.Service<
         const { spaceRev } = yield* attempt((signal) => space.authorize({ signal })).pipe(
           Effect.tapError((error) => (error.code === 'SpaceDeleted' ? forget(uri) : Effect.void)),
         )
+        // Once per start is enough, as the index can't be deleted while running.
+        if (client.did === space.ref.spaceDid && !suggested.has(uri)) {
+          suggested.add(uri)
+          yield* suggestToMembers(client, space.ref)
+        }
         const known = yield* findRev(uri).pipe(Effect.orDie)
         const rev = Option.getOrUndefined(known)?.rev ?? undefined
-        if (spaceRev !== undefined && spaceRev === rev) return
+        if (spaceRev !== undefined && spaceRev === rev) return version(uri)
 
         const complete = yield* pull(space)
-        if (client.did === space.ref.spaceDid) yield* suggestToMembers(client, space.ref)
         const { skey, spaceDid } = SpaceRef.parse(uri)
         const row = {
           uri,
@@ -195,10 +215,12 @@ export class SpaceSync extends Context.Service<
           ON CONFLICT (uri) DO UPDATE SET rev = excluded.rev`.pipe(Effect.orDie)
         // Pulling takes a while, and the viewer may have been removed meanwhile.
         yield* attempt((signal) => space.authorize({ renew: true, signal }))
+        return version(uri)
       })
 
       return SpaceSync.of({
         forget,
+        version,
         sync: Effect.fn('SpaceSync.sync')((client, uri) =>
           RcMap.get(locks, uri).pipe(
             Effect.flatMap((lock) => lock.withPermit(syncLocked(client, uri))),

@@ -17,6 +17,8 @@ export default defineConfig({
   ],
   test: {
     include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
+    // The tests talk to a real PDS, which takes a while on a small machine.
+    testTimeout: 60_000,
   },
   staged: { '*': 'effect-tsgo vp check --fix' },
   fmt: {

@@ -8,6 +8,7 @@ import {
   Effect,
   FileSystem,
   Layer,
+  Option,
   Schedule,
   Schema,
 } from 'effect'
@@ -20,7 +21,9 @@ import {
   HttpServerResponse,
 } from 'effect/http'
 import { Circle, type Did, SignInRequired } from '#domain/Circle'
+import * as garden from '#lexicons/garden/msg'
 import { Agents } from '#server/Agents'
+import { Atproto, spaceUri } from '#server/Atproto'
 import { ApiRoutes } from '#server/ApiHandlers'
 import * as Database from '#server/Database'
 import * as Services from '#server/Services'
@@ -122,6 +125,12 @@ export class TestApp extends Context.Service<
       body?: unknown,
       origin?: string,
     ): Effect.Effect<Answer>
+    /** Writes a record into a private circle the way another app could. */
+    writePrivateVote(
+      person: Person,
+      circlePath: string,
+      vote: { readonly subject: string; readonly rkeyOfPublicVoteOn: string },
+    ): Effect.Effect<void>
     /** Every record a person has in their public repo, as the network sees it. */
     publicRecords(person: Person): Effect.Effect<string>
   }
@@ -133,6 +142,7 @@ export class TestApp extends Context.Service<
       const clients = yield* Clients
       const sessions = yield* Sessions
       const identities = yield* Identities
+      const atproto = yield* Atproto
       const http = yield* HttpClient.HttpClient
       const context =
         yield* Effect.context<
@@ -216,6 +226,30 @@ export class TestApp extends Context.Service<
             Effect.orDie,
           ),
         ),
+        writePrivateVote: Effect.fn('TestApp.writePrivateVote')(function* (
+          person,
+          circlePath,
+          { rkeyOfPublicVoteOn, subject },
+        ) {
+          const [owner = '', key = ''] = circlePath.split('/').slice(-2)
+          const did = yield* identities.find(owner).pipe(Effect.map(Option.getOrThrow))
+          const { body } = yield* Effect.promise(() =>
+            person.client.listRecords(garden.recommend.$type),
+          )
+          const record = body.records.find(({ value }) => value['subject'] === rkeyOfPublicVoteOn)
+          yield* Effect.promise(() =>
+            atproto.openSpace(person.client, spaceUri(did, key)).createRecord(
+              {
+                $type: garden.recommend.$type,
+                subject,
+                direction: 'up',
+                createdAt: '2026-12-01T10:00:00.000Z',
+              },
+              record?.uri.split('/').at(-1),
+            ),
+          )
+          yield* request(person, 'GET', circlePath)
+        }, Effect.orDie),
         publicRecords: Effect.fn('TestApp.publicRecords')(function* (person) {
           const get = (method: string, urlParams: Record<string, string>) =>
             http

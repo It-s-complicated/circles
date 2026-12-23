@@ -121,8 +121,8 @@ export class PublicSync extends Context.Service<
           case 'update':
           case 'delete': {
             // A resync may already have gone past this commit.
-            const head = (yield* records.heads('')).get(event.did)
-            if (head !== undefined && head.rev > event.rev) break
+            const indexed = yield* records.rev(place)
+            if (Option.exists(indexed, (rev) => rev > event.rev)) break
             if (event.event === 'delete') {
               yield* records.remove(place, event.collection, event.rkey)
             } else {
@@ -132,7 +132,10 @@ export class PublicSync extends Context.Service<
             yield* records.setHead(place, { rev: event.rev })
           }
         }
-        yield* saveCursor(event.seq)
+        // A commit with several records arrives as several events with one
+        // number. Stopping between them must replay all of it, and replaying
+        // what's already there changes nothing.
+        yield* saveCursor(event.seq - 1)
       }, records.transaction)
 
       const services = yield* Effect.context<never>()

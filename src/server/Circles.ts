@@ -177,7 +177,7 @@ export class Circles extends Context.Service<
 
       const owned = Effect.fnUntraced(function* (viewer: MaybeViewer, ref: CircleRef) {
         const me = yield* signedIn(viewer)
-        const { circle } = yield* access.circle(me.viewer, ref)
+        const circle = yield* access.circle(me.viewer, ref, ({ circle }) => Effect.succeed(circle))
         if (circle.space === '' || circle.owner !== me.viewer.did) {
           return yield* new NotCircleOwner()
         }
@@ -188,6 +188,11 @@ export class Circles extends Context.Service<
         ).pipe(Effect.catch(unavailable))
         return { ...me, circle, manager }
       })
+
+      const findCircle = ({ circle, visibility }: CircleAccess) =>
+        index
+          .circle(visibility, circle.id)
+          .pipe(Effect.flatMap(Effect.fromOption(() => new CircleNotFound())))
 
       const findThread = Effect.fnUntraced(function* (
         { circle, visibility }: CircleAccess,
@@ -215,32 +220,29 @@ export class Circles extends Context.Service<
 
       return Circles.of({
         list: Effect.fn('Circles.list')((viewer) =>
-          access.all(viewer).pipe(Effect.flatMap((visibility) => index.circles(visibility))),
+          access.all(viewer, (visibility) => index.circles(visibility)),
         ),
         feed: Effect.fn('Circles.feed')((viewer, options) =>
-          access
-            .all(viewer)
-            .pipe(Effect.flatMap((visibility) => index.threads(visibility, options))),
+          access.all(viewer, (visibility) => index.threads(visibility, options)),
         ),
-        get: Effect.fn('Circles.get')(function* (viewer, ref) {
-          const { circle, visibility } = yield* access.circle(viewer, ref)
-          return yield* index
-            .circle(visibility, circle.id)
-            .pipe(Effect.flatMap(Effect.fromOption(() => new CircleNotFound())))
-        }),
-        threads: Effect.fn('Circles.threads')(function* (viewer, ref, options) {
-          const { circle, visibility } = yield* access.circle(viewer, ref)
-          return yield* index.threads(visibility, { ...options, circle, scope: 'all' })
-        }),
-        thread: Effect.fn('Circles.thread')(function* (viewer, ref) {
-          const found = yield* access.circle(viewer, ref)
-          const thread = yield* findThread(found, ref)
-          const circle = yield* index
-            .circle(found.visibility, found.circle.id)
-            .pipe(Effect.flatMap(Effect.fromOption(() => new CircleNotFound())))
-          const comments = yield* index.comments(found.visibility, thread.uri)
-          return { circle, thread, comments }
-        }),
+        get: Effect.fn('Circles.get')((viewer, ref) => access.circle(viewer, ref, findCircle)),
+        threads: Effect.fn('Circles.threads')((viewer, ref, options) =>
+          access.circle(viewer, ref, ({ circle, visibility }) =>
+            index.threads(visibility, { ...options, circle, scope: 'all' }),
+          ),
+        ),
+        thread: Effect.fn('Circles.thread')((viewer, ref) =>
+          access.circle(
+            viewer,
+            ref,
+            Effect.fnUntraced(function* (found) {
+              const thread = yield* findThread(found, ref)
+              const circle = yield* findCircle(found)
+              const comments = yield* index.comments(found.visibility, thread.uri)
+              return { circle, thread, comments }
+            }),
+          ),
+        ),
 
         create: Effect.fn('Circles.create')(function* (
           maybeViewer,
@@ -284,8 +286,9 @@ export class Circles extends Context.Service<
 
         setJoined: Effect.fn('Circles.setJoined')(function* (maybeViewer, ref, joined) {
           const { client, viewer } = yield* signedIn(maybeViewer)
-          const { circle, visibility } = yield* access.circle(viewer, ref)
-          const own = yield* index.ownSubscriptions(visibility, circle)
+          const { circle, own } = yield* access.circle(viewer, ref, ({ circle, visibility }) =>
+            index.ownSubscriptions(visibility, circle).pipe(Effect.map((own) => ({ circle, own }))),
+          )
           if (joined && own.length > 0) return
           yield* write(
             client,
@@ -308,7 +311,7 @@ export class Circles extends Context.Service<
 
         createThread: Effect.fn('Circles.createThread')(function* (maybeViewer, ref, input) {
           const { client, viewer } = yield* signedIn(maybeViewer)
-          const { circle } = yield* access.circle(viewer, ref)
+          const circle = yield* access.circle(viewer, ref, ({ circle }) => Effect.succeed(circle))
           const createdAt = yield* now
           const rkey = yield* nextKey
           const uri = (
@@ -337,14 +340,20 @@ export class Circles extends Context.Service<
 
         comment: Effect.fn('Circles.comment')(function* (maybeViewer, ref, { replyTo, text }) {
           const { client, viewer } = yield* signedIn(maybeViewer)
-          const found = yield* access.circle(viewer, ref)
-          const thread = yield* findThread(found, ref)
-          if (replyTo !== null) {
-            const comments = yield* index.comments(found.visibility, thread.uri)
-            if (!comments.some(({ uri }) => uri === replyTo)) return yield* new ThreadNotFound()
-          }
+          const { circle, thread } = yield* access.circle(
+            viewer,
+            ref,
+            Effect.fnUntraced(function* (found) {
+              const thread = yield* findThread(found, ref)
+              const comments = yield* index.comments(found.visibility, thread.uri)
+              if (replyTo !== null && !comments.some(({ uri }) => uri === replyTo)) {
+                return yield* new ThreadNotFound()
+              }
+              return { circle: found.circle, thread }
+            }),
+          )
           const rkey = yield* nextKey
-          yield* write(client, found.circle, viewer.did, [
+          yield* write(client, circle, viewer.did, [
             {
               rkey,
               record: {
@@ -357,19 +366,23 @@ export class Circles extends Context.Service<
             },
           ])
           return (
-            found.circle.space === ''
+            circle.space === ''
               ? AtUri.make(viewer.did, garden.post.$type, rkey)
-              : SpaceRef.parse(found.circle.space).recordUri(viewer.did, garden.post.$type, rkey)
+              : SpaceRef.parse(circle.space).recordUri(viewer.did, garden.post.$type, rkey)
           ).toString()
         }),
 
         vote: Effect.fn('Circles.vote')(function* (maybeViewer, ref, { direction, subject }) {
           const { client, viewer } = yield* signedIn(maybeViewer)
-          const { circle, visibility } = yield* access.circle(viewer, ref)
-          if (!(yield* index.canVoteOn(visibility, circle, subject))) {
-            return yield* new ThreadNotFound()
-          }
-          const own = yield* index.ownVotes(visibility, subject)
+          const { circle, own } = yield* access.circle(
+            viewer,
+            ref,
+            Effect.fnUntraced(function* ({ circle, visibility }) {
+              const isKnown = yield* index.canVoteOn(visibility, circle, subject)
+              if (!isKnown) return yield* new ThreadNotFound()
+              return { circle, own: yield* index.ownVotes(visibility, circle, subject) }
+            }),
+          )
           const vote = {
             rkey: yield* nextKey,
             record: {

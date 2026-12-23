@@ -1,5 +1,7 @@
 import { assert, layer } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
+import { Access, type Visibility } from '#server/Access'
+import { Index } from '#server/Index'
 import { type Answer, type Person, TestApp } from './support/TestApp.ts'
 
 /** Appears in every private record below and nowhere else. */
@@ -135,8 +137,9 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
       const key = circle.split('/').at(-1) ?? ''
       for (const person of [removed, outsider, null]) {
         for (const path of world.reads) {
-          const { body, status } = yield* app.request(person, 'GET', path)
+          const { body, headers, status } = yield* app.request(person, 'GET', path)
           const label = `${person?.name ?? 'signed out'} ${path}`
+          assert.strictEqual(headers['cache-control'], 'private, no-store', label)
           assert.strictEqual(status, path.includes(key) ? expectedStatus(path, person) : 200, label)
           assert.notInclude(body, secret, label)
           assert.notInclude(body, key, label)
@@ -205,6 +208,32 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
     }),
   )
 
+  it.effect('a vote only touches votes in its own circle', () =>
+    Effect.gen(function* () {
+      const { app, circle, detail, member, publicCircle, publicThread, thread } =
+        yield* makeWorld('votes')
+      const other = yield* thread(member, publicCircle, 'Beans')
+      const [tomatoes, beans] = yield* Effect.all(
+        [detail(member, publicThread), detail(member, other)],
+        { concurrency: 2 },
+      )
+      const vote = (subject: string) =>
+        app
+          .request(member, 'PUT', `${publicCircle}/vote`, { subject, direction: 'up' })
+          .pipe(Effect.flatMap(ok))
+      yield* vote(beans.thread.uri)
+      // Another app may write a private vote about something public. This one
+      // has the key of the public vote on something else.
+      yield* app.writePrivateVote(member, circle, {
+        subject: tomatoes.thread.uri,
+        rkeyOfPublicVoteOn: beans.thread.uri,
+      })
+      yield* vote(tomatoes.thread.uri)
+      const after = yield* detail(member, other)
+      assert.strictEqual(after.thread.vote, 'up')
+    }),
+  )
+
   it.effect("a removed member's records and votes leave the circle", () =>
     Effect.gen(function* () {
       const { app, circle, detail, member, owner, privateThread, removed, removedThread } =
@@ -237,6 +266,32 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
       const { comments, thread } = yield* detail(member, privateThread)
       assert.strictEqual(thread.score, 2)
       assert.isFalse(comments.some(({ text }) => text.includes(removed.name)))
+    }),
+  )
+
+  it.effect('a removal in the middle of a read wins', () =>
+    Effect.gen(function* () {
+      const { app, circle, member, owner, removed } = yield* makeWorld('late')
+      const access = yield* Access
+      const index = yield* Index
+      const later = 'written after the removal'
+      // Between the space host's yes and the read, the viewer is removed, and
+      // someone else's visit brings something new into the index.
+      const interfere = yield* Effect.cached(
+        Effect.gen(function* () {
+          yield* app.request(owner, 'DELETE', `${circle}/members/${removed.name}`)
+          const post = { title: later, text: later }
+          yield* app.request(member, 'POST', `${circle}/threads`, post).pipe(Effect.flatMap(ok))
+        }),
+      )
+      const threads = (visibility: Visibility) =>
+        interfere.pipe(
+          Effect.andThen(index.threads(visibility, { scope: 'all', sort: 'new', page: 1 })),
+          Effect.map((page) => page.threads.map(({ title }) => title)),
+        )
+      const feed = yield* access.all(removed, threads)
+      assert.notInclude(feed, later)
+      assert.isFalse(feed.some((title) => title.includes(secret)))
     }),
   )
 

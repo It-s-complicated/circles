@@ -45,8 +45,18 @@ export interface CircleAccess {
   readonly visibility: Visibility
 }
 
-/** How many private circles one page asks space hosts about, at most. */
-const maxCandidates = 50
+/**
+ * How often to start over when a circle changed while it was read. By then the
+ * viewer may have been removed, and what's new isn't for them.
+ */
+const maxAttempts = 5
+
+/**
+ * How many private circles one request asks space hosts about, at most. Anyone
+ * can add anyone to a circle, so without a limit they could make every page of
+ * someone else slow. Circles the viewer joined come before mere invitations.
+ */
+const maxCandidates = 100
 
 /**
  * The only way to read a private circle. The circle's space host decides, on
@@ -56,16 +66,20 @@ const maxCandidates = 50
 export class Access extends Context.Service<
   Access,
   {
-    /** Everything the viewer may read, for feeds and lists. */
-    all(viewer: Viewer | null): Effect.Effect<Visibility>
+    /** Reads from everything the viewer may see, for feeds and lists. */
+    all<A, E>(
+      viewer: Viewer | null,
+      read: (visibility: Visibility) => Effect.Effect<A, E>,
+    ): Effect.Effect<A, E>
     /**
-     * One circle. A circle that doesn't exist and one the viewer may not know
-     * about take the same path and fail the same way.
+     * Reads from one circle. A circle that doesn't exist and one the viewer may
+     * not know about take the same path and fail the same way.
      */
-    circle(
+    circle<A, E>(
       viewer: Viewer | null,
       ref: CircleRef,
-    ): Effect.Effect<CircleAccess, CircleNotFound | PdsUnavailable>
+      read: (access: CircleAccess) => Effect.Effect<A, E>,
+    ): Effect.Effect<A, E | CircleNotFound | PdsUnavailable>
     /** Remembers to ask about a private circle when `viewer` opens a feed. */
     suggest(viewer: Did, space: string): Effect.Effect<void>
   }
@@ -106,21 +120,26 @@ export class Access extends Context.Service<
       const dismiss = (viewer: Did, space: string) =>
         sql`DELETE FROM candidate WHERE viewer = ${viewer} AND space = ${space}`.pipe(Effect.orDie)
 
-      const all = Effect.fn('Access.all')(function* (viewer: Viewer | null) {
-        if (viewer === null) return new GrantedVisibility(null, [])
+      interface Granted {
+        readonly space: string
+        readonly version: number
+      }
+      const isCurrent = ({ space, version }: Granted) => spaceSync.version(space) === version
+
+      const grantAll = Effect.fn('Access.grantAll')(function* (viewer: Viewer) {
         const client = yield* agents.client(viewer.did).pipe(Effect.option)
-        if (Option.isNone(client)) return new GrantedVisibility(null, [])
+        if (Option.isNone(client)) return []
 
         const remembered = yield* findCandidates(viewer.did).pipe(Effect.orDie)
         const listed = yield* atproto
           .listSpaces(client.value)
           .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
-        const candidates = new Set([...remembered.map(({ space }) => space), ...listed])
+        const candidates = new Set([...listed, ...remembered.map(({ space }) => space)])
         const granted = yield* Effect.forEach(
           [...candidates].slice(0, maxCandidates),
           (space) =>
             spaceSync.sync(client.value, space).pipe(
-              Effect.as([space]),
+              Effect.map((version): ReadonlyArray<Granted> => [{ space, version }]),
               Effect.catch((error) =>
                 (error.code === 'SpaceNotFound' ? dismiss(viewer.did, space) : Effect.void).pipe(
                   Effect.as([]),
@@ -129,20 +148,36 @@ export class Access extends Context.Service<
             ),
           { concurrency: 8 },
         )
-        return new GrantedVisibility(viewer.did, granted.flat())
+        return granted.flat()
       })
 
-      const circle = Effect.fn('Access.circle')(function* (viewer: Viewer | null, ref: CircleRef) {
+      const all: Access['Service']['all'] = Effect.fn('Access.all')(function* (viewer, read) {
+        const did = viewer?.did ?? null
+        for (let attempt = 0; viewer !== null && attempt < maxAttempts; attempt++) {
+          const granted = yield* grantAll(viewer)
+          const result = yield* read(
+            new GrantedVisibility(
+              did,
+              granted.map(({ space }) => space),
+            ),
+          )
+          if (granted.every(isCurrent)) return result
+        }
+        return yield* read(new GrantedVisibility(did, []))
+      })
+
+      const grantCircle = Effect.fn('Access.grantCircle')(function* (
+        viewer: Viewer | null,
+        ref: CircleRef,
+      ) {
         const owner = yield* identities.find(ref.owner).pipe(
           Effect.mapError(() => new PdsUnavailable()),
           Effect.flatMap(Effect.fromOption(() => new CircleNotFound())),
         )
         const found = yield* findPublic({ owner, key: ref.key }).pipe(Effect.orDie)
         if (Option.isSome(found)) {
-          return {
-            circle: found.value,
-            visibility: new GrantedVisibility(viewer?.did ?? null, []),
-          }
+          const visibility = new GrantedVisibility(viewer?.did ?? null, [])
+          return { access: { circle: found.value, visibility }, granted: [] }
         }
         if (viewer === null) return yield* new CircleNotFound()
         const client = yield* agents
@@ -150,20 +185,32 @@ export class Access extends Context.Service<
           .pipe(Effect.mapError(() => new CircleNotFound()))
 
         const space = spaceUri(owner, ref.key)
-        yield* spaceSync.sync(client, space).pipe(
+        const version = yield* spaceSync.sync(client, space).pipe(
           // No answer at all is the same for any key of this owner, so saying so
           // gives nothing away. Any refusal is "not found".
           Effect.mapError((error) =>
             error.code === undefined ? new PdsUnavailable() : new CircleNotFound(),
           ),
         )
-        const granted = yield* findPrivate(space).pipe(
+        const circle = yield* findPrivate(space).pipe(
           Effect.orDie,
           Effect.flatMap(Effect.fromOption(() => new CircleNotFound())),
         )
         yield* suggest(viewer.did, space)
-        return { circle: granted, visibility: new GrantedVisibility(viewer.did, [space]) }
+        const visibility = new GrantedVisibility(viewer.did, [space])
+        return { access: { circle, visibility }, granted: [{ space, version }] }
       })
+
+      const circle: Access['Service']['circle'] = Effect.fn('Access.circle')(
+        function* (viewer, ref, read) {
+          for (let attempt = 0; attempt < maxAttempts; attempt++) {
+            const { access, granted } = yield* grantCircle(viewer, ref)
+            const result = yield* Effect.result(read(access))
+            if (granted.every(isCurrent)) return yield* Effect.fromResult(result)
+          }
+          return yield* new PdsUnavailable()
+        },
+      )
 
       return Access.of({ all, circle, suggest })
     }),

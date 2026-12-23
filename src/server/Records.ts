@@ -44,6 +44,7 @@ export class Records extends Context.Service<
   Records,
   {
     heads(space: string): Effect.Effect<ReadonlyMap<string, Head>>
+    rev(place: Place): Effect.Effect<Option.Option<string>>
     cid(place: Place, collection: string, rkey: string): Effect.Effect<Option.Option<string>>
     put(place: Place, record: FoundRecord): Effect.Effect<void>
     remove(place: Place, collection: string, rkey: string): Effect.Effect<void>
@@ -68,6 +69,12 @@ export class Records extends Context.Service<
           state: Schema.NullOr(Schema.Uint8Array),
         }),
         execute: (space) => sql`SELECT did, rev, state FROM repo WHERE space = ${space}`,
+      })
+      const findRev = SqlSchema.findOneOption({
+        Request: Schema.Struct({ space: Schema.String, repo: Did }),
+        Result: Schema.Struct({ rev: Schema.String }),
+        execute: ({ repo, space }) =>
+          sql`SELECT rev FROM repo WHERE space = ${space} AND did = ${repo}`,
       })
       const findCid = SqlSchema.findOneOption({
         Request: Schema.String,
@@ -134,6 +141,7 @@ export class Records extends Context.Service<
             ),
             Effect.orDie,
           ),
+        rev: (place) => findRev(place).pipe(Effect.map(Option.map(({ rev }) => rev)), Effect.orDie),
         cid: (place, collection, rkey) =>
           findCid(recordUri(place, collection, rkey)).pipe(
             Effect.map(Option.map(({ cid }) => cid)),
