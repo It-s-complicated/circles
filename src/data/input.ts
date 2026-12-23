@@ -10,7 +10,8 @@ const line = (max: number, empty: string) =>
     v.maxLength(max, `Keep it under ${max} characters`),
   )
 
-const segment = v.pipe(v.string(), v.nonEmpty(), v.maxLength(512))
+// Record keys have at most 512 characters, and a private circle's one more in front.
+const segment = v.pipe(v.string(), v.nonEmpty(), v.maxLength(513))
 
 export const Sort = v.fallback(v.picklist(['new', 'top']), 'new')
 export const Page = v.fallback(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(500)), 1)

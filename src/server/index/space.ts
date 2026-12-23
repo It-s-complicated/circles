@@ -7,6 +7,7 @@ import { and, eq } from 'drizzle-orm'
 
 import { db } from '../db/client.ts'
 import { spaceHints, spaceRepos, spaces } from '../db/schema.ts'
+import { logFailure } from '../log.ts'
 import { indexRecord, removeAllUnder } from './records.ts'
 
 /** What a PDS answers for a repo that is empty, or whose account is switched off. */
@@ -17,7 +18,10 @@ const NOTHING_TO_READ = new Set([
   'RepoDeactivated',
 ])
 
-const running = new Map<string, Promise<void>>()
+/** For one person's records. One slow PDS shouldn't use up the time for everyone else's. */
+const REPO_TIMEOUT = 2000
+
+const running = new Map<string, Promise<boolean>>()
 
 export function isIndexed(space: SpaceRefString, revision: string): boolean {
   const row = db.select().from(spaces).where(eq(spaces.uri, space)).get()
@@ -26,22 +30,24 @@ export function isIndexed(space: SpaceRefString, revision: string): boolean {
 
 /**
  * Copies whatever changed in a space into the index, reading with a credential
- * that the viewer was just granted. One at a time per space.
+ * that the viewer was just granted. One at a time per space. False if someone's
+ * records couldn't be fetched. Whoever left the space is gone from the index
+ * either way.
  */
 export async function syncSpace(
   reader: SpaceReader,
   revision: string,
   signal: AbortSignal,
-): Promise<void> {
+): Promise<boolean> {
   const previous = running.get(reader.uri)
   const current = (async () => {
     // Whoever started that one reports its failure.
     await previous?.catch(() => {})
-    if (!isIndexed(reader.uri, revision)) await copyChanges(reader, revision, signal)
+    return isIndexed(reader.uri, revision) || copyChanges(reader, revision, signal)
   })()
   running.set(reader.uri, current)
   try {
-    await current
+    return await current
   } finally {
     if (running.get(reader.uri) === current) running.delete(reader.uri)
   }
@@ -59,7 +65,7 @@ async function copyChanges(
   reader: SpaceReader,
   revision: string,
   signal: AbortSignal,
-): Promise<void> {
+): Promise<boolean> {
   const space = reader.uri
   const indexed = new Map(
     db
@@ -80,23 +86,24 @@ async function copyChanges(
   // Whoever is no longer listed has left the space, and their records with them.
   for (const did of indexed.keys()) if (!revs.has(did)) dropRepo(space, did)
 
-  let failure: unknown
+  let isComplete = true
   for (const [did, rev] of revs) {
     if (indexed.get(did) === rev) continue
     try {
-      await copyRepo(reader, did, signal)
+      await copyRepo(reader, did, AbortSignal.any([signal, AbortSignal.timeout(REPO_TIMEOUT)]))
     } catch (error) {
-      // One unreachable PDS shouldn't keep everyone else's posts out.
-      failure = error
+      logFailure('Records in a private circle could not be fetched', error)
+      isComplete = false
     }
   }
 
   // Without this row the next visit tries again.
-  if (failure) throw failure
+  if (!isComplete) return false
   db.insert(spaces)
     .values({ uri: space, revision })
     .onConflictDoUpdate({ target: spaces.uri, set: { revision } })
     .run()
+  return true
 }
 
 async function copyRepo(reader: SpaceReader, repo: DidString, signal: AbortSignal): Promise<void> {

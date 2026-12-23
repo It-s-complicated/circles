@@ -20,7 +20,7 @@ import { spaces } from './network.ts'
 
 const circleSpace = de.einzelmensch.circles.circle
 const CHECK_TIMEOUT = 8000
-/** A busy circle can change during every copy. The next request picks up the rest. */
+/** A circle that changes during every copy can't be shown: someone may just have left it. */
 const MAX_COPIES = 3
 
 const granted = Symbol('granted')
@@ -123,13 +123,15 @@ export class Access {
         delegationTokenProvider: delegationTokenProviderFor(await this.agent()),
       })
       let { spaceRev = '' } = await reader.authorize({ signal })
-      for (let round = 0; round < MAX_COPIES && !isIndexed(space, spaceRev); round++) {
-        await syncSpace(reader, spaceRev, signal).catch((error: unknown) => {
-          logFailure('A private circle could not be fully updated', error)
-        })
+      for (let copies = 0; !isIndexed(space, spaceRev); copies++) {
+        if (copies === MAX_COPIES) throw new Error('Still changing')
+        const isComplete = await syncSpace(reader, spaceRev, signal)
         // Copying takes a while. Meanwhile the viewer may have been removed, or
         // someone else, whose posts then have to go too.
+        const copied = spaceRev
         spaceRev = (await reader.authorize({ signal, renew: true })).spaceRev ?? ''
+        // Whoever left is gone from the index, and that's enough to show the rest.
+        if (!isComplete && spaceRev === copied) break
       }
       db.insert(spaceHints).values({ did: this.viewerDid!, space }).onConflictDoNothing().run()
       return true

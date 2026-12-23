@@ -55,7 +55,13 @@ export function endSession(token: string): (Session & { signedInElsewhere: boole
   const other = db
     .select({ did: sessions.did })
     .from(sessions)
-    .where(and(eq(sessions.did, session.did), eq(sessions.kind, session.kind)))
+    .where(
+      and(
+        eq(sessions.did, session.did),
+        eq(sessions.kind, session.kind),
+        gt(sessions.expiresAt, Date.now()),
+      ),
+    )
     .get()
   return { ...session, signedInElsewhere: other !== undefined }
 }
