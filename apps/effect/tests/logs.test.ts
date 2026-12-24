@@ -63,6 +63,43 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('logs
     }),
   )
 
+  it.effect('a PDS that does not answer is in the logs, the circle asked about is not', () =>
+    Effect.gen(function* () {
+      const { app, key, owner, path } = yield* makeCircle('log-offline')
+      const offline = vi
+        .spyOn(owner.client.agent, 'fetchHandler')
+        .mockRejectedValue(new Error(`No answer about ${path}`))
+      const printed = yield* printedBy(
+        app
+          .request(owner, 'GET', path)
+          .pipe(Effect.tap(({ status }) => Effect.sync(() => assert.strictEqual(status, 502)))),
+      )
+      offline.mockRestore()
+      assert.include(printed, 'A private circle could not be checked: AtprotoError < ')
+      assert.include(printed, 'A request was answered with 502')
+      assert.notInclude(printed, key)
+    }),
+  )
+
+  it.effect('a component that throws is named, but not what it shows', () =>
+    Effect.gen(function* () {
+      const { app, key, owner, path } = yield* makeCircle('log-component')
+      const circle = yield* app.uriOf(owner, path)
+      yield* app.request(owner, 'POST', `${path}/threads`, { title: 'Late', text: 'Late', circle })
+      // `TimeAgo` needs this, and its key on this page is the thread's address.
+      const broken = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function () {
+        throw new Error(`No time for ${circle}`)
+      })
+      const printed = yield* printedBy(
+        app.request(owner, 'GET', path.replace('/api/circles/', '/c/')),
+      )
+      broken.mockRestore()
+      assert.match(printed, /\/CirclePage\/TimeAgo failed in view: Error at [\w.]+\.ts:\d+:\d+/)
+      assert.notInclude(printed, 'No time for')
+      assert.notInclude(printed, key)
+    }),
+  )
+
   it.effect('a failure at the PDS says which one, but not in which circle', () =>
     Effect.gen(function* () {
       const { app, key, owner } = yield* makeCircle('log-refused')

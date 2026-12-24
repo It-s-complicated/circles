@@ -22,11 +22,15 @@ export const logBug = (what: string, cause: Cause.Cause<unknown>) =>
  * has no setting for it. This also covers requests that no route answers.
  *
  * The same line was the only trace of a request that failed unexpectedly, so
- * those are logged here.
+ * those are logged here. The API makes a response of the errors it declares, such
+ * as `PdsUnavailable`. For those this has the status, and who made one the reason.
  */
 export const RequestLogs = HttpRouter.middleware(
   (httpEffect) =>
     httpEffect.pipe(
+      Effect.tap(({ status }) =>
+        status < 500 ? Effect.void : Effect.logWarning(`A request was answered with ${status}`),
+      ),
       Effect.tapCause((cause) =>
         HttpServerError.causeResponse(cause).pipe(
           Effect.flatMap(([{ status }]) =>
