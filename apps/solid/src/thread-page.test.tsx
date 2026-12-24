@@ -286,7 +286,7 @@ it('says nothing about a page that was left before its refresh failed', async ()
   expect(screen.queryByText(/Couldn't refresh this page/)).toBeNull()
 })
 
-it('folds branches away, and keeps them that way in another order', async () => {
+it('folds branches away, and keeps them and a draft that way in another order', async () => {
   const [comment] = api.view!.comments
   const reply = (key: string, replies: ThreadView['comments'] = []) => ({
     ...comment!,
@@ -296,26 +296,48 @@ it('folds branches away, and keeps them that way in another order', async () => 
     replies,
   })
   api.view!.comments = [{ ...comment!, replies: [reply('one', [reply('two')]), reply('three')] }]
+  api.loadThread.mockImplementation(async () => structuredClone(api.view))
   const main = await openThread()
   const deepest = await main.findByText('Reply two')
   expect(deepest).toBeVisible()
+  const branch = within(deepest.closest('article')!)
+  fireEvent.click(branch.getByRole('button', { name: /^Reply/ }))
+  const draft = await branch.findByRole('textbox')
+  fireEvent.input(draft, { target: { value: 'Half an answer' } })
 
   fireEvent.click(main.getAllByRole('button', { name: /Hide replies/ })[0]!)
   const show = await main.findByRole('button', { name: /^Show 3 replies/ })
   expect(deepest).not.toBeVisible()
   expect(main.getByText('The one with the blue awning.')).toBeVisible()
 
-  api.view!.comments = structuredClone(api.view!.comments)
+  const [top] = api.view!.comments
+  api.view!.comments = [reply('four'), { ...top!, replies: top!.replies.toReversed() }]
   fireEvent.click(main.getByRole('link', { name: 'Old' }))
-  await vi.waitFor(() => expect(api.loadThread).toHaveBeenLastCalledWith(expect.anything(), 'old'))
+  await main.findByText('Reply four')
+  expect(api.loadThread).toHaveBeenLastCalledWith(expect.anything(), 'old')
+  expect(main.getAllByText(/^Reply (?:one|three)$/).map((text) => text.textContent)).toEqual([
+    'Reply three',
+    'Reply one',
+  ])
   expect(show).toBeInTheDocument()
-  expect(main.getByText('Reply two')).not.toBeVisible()
+  expect(deepest).toBeInTheDocument()
+  expect(deepest).not.toBeVisible()
+  expect(draft).toHaveValue('Half an answer')
 
+  // The page also loads itself again.
+  api.view!.comments[1]!.replies[1]!.replies = [reply('two'), reply('five')]
+  comeBack()
+  await main.findByText('Reply five')
+  expect(deepest).not.toBeVisible()
   fireEvent.click(main.getByRole('button', { name: 'Expand all' }))
-  await vi.waitFor(() => expect(main.getByText('Reply two')).toBeVisible())
+  await vi.waitFor(() => expect(deepest).toBeVisible())
+  expect(draft).toBeVisible()
+  expect(draft).toHaveValue('Half an answer')
+
   fireEvent.click(main.getByRole('button', { name: 'Collapse all' }))
   await vi.waitFor(() => expect(main.getByText('Reply three')).not.toBeVisible())
   // Answering opens the branch that the answer will be in.
-  fireEvent.click(main.getAllByRole('button', { name: /^Reply/ })[0]!)
+  const first = within(main.getByText('The one with the blue awning.').closest('article')!)
+  fireEvent.click(first.getAllByRole('button', { name: /^Reply/ })[0]!)
   await vi.waitFor(() => expect(main.getByText('Reply three')).toBeVisible())
 })

@@ -1,7 +1,8 @@
-import { assert, describe, it } from '@effect/vitest'
-import { DateTime, Effect } from 'effect'
-import { HtmlScene } from 'effect/ui/html/testing'
-import { Locator } from 'effect/ui/testing'
+import { assert, describe, it, layer } from '@effect/vitest'
+import { DateTime, Effect, Layer } from 'effect'
+import { FetchHttpClient } from 'effect/http'
+import { HtmlLocator, HtmlPlay, HtmlScene } from 'effect/ui/html/testing'
+import { Locator, TestHost } from 'effect/ui/testing'
 import { CommentTree } from '#components/CommentTree'
 import { type Comment, type CommentSort, RecordKey, type RecordUri } from '#domain/Circle'
 
@@ -26,7 +27,7 @@ const comments = [
   comment('first-b', 5, 2, 'first'),
   comment('deep', 6, 0, 'first-b'),
 ]
-const props = (sort: CommentSort) => ({
+const props = (sort: CommentSort, more: ReadonlyArray<Comment> = []) => ({
   thread: {
     owner: mara.name,
     key: RecordKey.make('3n4egb4x2222i'),
@@ -34,7 +35,7 @@ const props = (sort: CommentSort) => ({
     rkey: RecordKey.make('3n4gigbxs222i'),
   },
   uri: uriOf('thread'),
-  comments,
+  comments: [...comments, ...more],
   isSignedIn: true,
   sort,
 })
@@ -74,6 +75,28 @@ describe('the comments of a thread', () => {
       isHidden('deep', true)
       tree.click('Expand all')
       isHidden('deep', false)
+    }),
+  )
+})
+
+// A play also renders what is inside a component, here the form with the draft.
+const Browser = Layer.merge(TestHost.layer(), FetchHttpClient.layer)
+
+layer(Browser)('a draft among the comments', (it) => {
+  it.effect('stays while they fold, change their order and refresh', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommentTree, props('top'))
+      const field = HtmlLocator.label('Your reply to deep.test')
+      const hasDraft = play.expect(field).toHaveValue('Half an answer')
+      yield* play.click(HtmlLocator.role('button', { name: 'Reply to deep.test' }))
+      yield* play.type(field, 'Half an answer')
+      yield* play.click('Hide replies to first.test')
+      play.root.setProps(props('old'))
+      yield* hasDraft
+      play.root.setProps(props('old', [comment('first-c', 7, 0, 'first')]))
+      yield* hasDraft
+      yield* play.click('Show 4 replies to first.test')
+      yield* hasDraft
     }),
   )
 })
