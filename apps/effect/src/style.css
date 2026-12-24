@@ -140,6 +140,27 @@
     @apply flex items-start gap-4 rounded-2xl border border-line bg-raised p-4 hover:border-ink has-checked:border-ink has-checked:ring-3 has-checked:ring-accent has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink;
   }
 
+  /* The exact time stays in the page's own words until someone asks for it. */
+  .time {
+    @apply z-10 w-fit cursor-default rounded;
+    anchor-name: --time;
+    anchor-scope: --time;
+  }
+
+  .time-exact {
+    @apply hidden w-max max-w-[80vw] rounded-lg bg-ink px-2 py-1 text-xs font-medium text-ground;
+    position: absolute;
+    position-anchor: --time;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks:
+      block-end span-inline-start,
+      block-end;
+  }
+
+  .time:is(:hover, :focus) > .time-exact {
+    display: block;
+  }
+
   .comment-summary {
     @apply flex w-fit list-none flex-wrap items-center gap-x-2 text-sm text-muted;
   }
