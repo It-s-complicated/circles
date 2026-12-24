@@ -223,6 +223,27 @@ it('offers no way to answer in a locked thread', async () => {
   expect(main.queryByRole('textbox')).toBeNull()
 })
 
+it('lets the owner restore an opening post that is hidden by itself', async () => {
+  api.view!.circle.isOwner = true
+  api.view!.opening!.hidden = true
+  const main = await openThread()
+  expect(await main.findByText('I need to know.')).toBeVisible()
+  fireEvent.click(main.getByRole('button', { name: /^Restore ?the opening post/ }))
+  await vi.waitFor(() => expect(api.submitModeration).toHaveBeenCalled())
+  expect(api.submitModeration.mock.calls[0]!.slice(1, 3)).toEqual([
+    'at://did:plc:milo/garden.msg.post/opening',
+    'unhide',
+  ])
+})
+
+it('does not call a thread hidden because it has no title or text', async () => {
+  api.view!.thread.title = ''
+  api.view!.opening!.text = ''
+  const main = await openThread()
+  expect(await main.findByRole('heading', { name: 'Untitled thread' })).toBeVisible()
+  expect(main.queryByText(/Hidden/)).toBeNull()
+})
+
 it('shows the not-found page when the thread is not there for the viewer', async () => {
   api.view = null
   const main = await openThread()

@@ -92,7 +92,9 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('page
             if (shared.includes(path)) assert.notInclude(page.body, circle, label)
           }
         }),
-        { concurrency: 'unbounded', discard: true },
+        // All of them at once can take longer than a page waits for its data on a
+        // busy machine. It is sent without it then, and with status 200.
+        { concurrency: 15, discard: true },
       )
     }),
   )

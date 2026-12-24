@@ -411,6 +411,12 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
         )
       assert.deepStrictEqual(yield* seenBy(member), [null, null])
       assert.deepStrictEqual(yield* seenBy(owner), [tomatoes.text, opening])
+      const { body: page } = yield* app.request(
+        owner,
+        'GET',
+        publicThread.replace('/api/circles', '/c').replace('/threads/', '/t/'),
+      )
+      assert.include(page, '>Restore<span class="sr-only"> the opening post</span>')
       yield* decide('unhide', opening).pipe(Effect.flatMap(ok))
       assert.deepStrictEqual(yield* seenBy(member), [tomatoes.text, null])
     }),
