@@ -13,14 +13,12 @@ before(async () => {
 })
 after(() => apps?.stop())
 
-const hidden = new Set()
-const collectHidden = (posts = []) => {
-  for (const post of posts) {
-    if (post.hidden) hidden.add(post.text)
-    collectHidden(post.replies)
-  }
-}
-for (const circle of circles) for (const thread of circle.threads) collectHidden(thread.replies)
+/** What owners hid. Nobody signed in here owns the circle it's in. */
+const collectHidden = (posts = []) =>
+  posts.flatMap((post) => [...(post.hidden ? [post.text] : []), ...collectHidden(post.replies)])
+const hidden = circles.flatMap((circle) =>
+  circle.threads.flatMap((thread) => collectHidden(thread.replies)),
+)
 
 const canRead = (name, { owner, members }) => !members || owner === name || members.includes(name)
 /** The texts of comments from the top of a page to the bottom. */
@@ -65,12 +63,16 @@ for (const name of [undefined, 'juno']) {
       for (const { author, rkey, title } of threads) {
         const detail = (await effect.api(`${at.effect}/threads/${author.name}/${rkey}`)).body
         const { html } = await solid.page(`${at.solid}/t/${author.name}/${rkey}`)
-        // Effect doesn't know overrides yet, so it still shows what an owner hid.
-        const comments = detail.comments.filter(({ text }) => !hidden.has(text))
+        const comments = detail.comments.filter(({ isHidden }) => !isHidden)
         const expected = Object.fromEntries(comments.map(({ uri, score }) => [keyOf(uri), score]))
         assert.deepEqual(scoresIn(html), expected, title)
         for (const { text } of comments) assert.ok(decode(html).includes(text), text)
-        for (const text of hidden) assert.ok(!decode(html).includes(text), text)
+        const { html: other } = await effect.page(
+          `/c/${circle.owner}/${circle.key}/t/${author.name}/${rkey}`,
+        )
+        for (const shown of [html, other]) {
+          for (const text of hidden) assert.ok(!decode(shown).includes(text), text)
+        }
         for (const sort of ['top', 'new', 'old']) {
           const pages = await Promise.all([
             solid.page(`${at.solid}/t/${author.name}/${rkey}?sort=${sort}`),

@@ -18,6 +18,7 @@ const comment = (name: string, minute: number, score: number, parent?: string): 
   createdAt: DateTime.makeUnsafe(`2026-12-01T10:0${minute}:00.000Z`),
   score,
   vote: null,
+  isHidden: false,
 })
 const comments = [
   comment('first', 1, 1),
@@ -37,6 +38,8 @@ const props = (sort: CommentSort, more: ReadonlyArray<Comment> = []) => ({
   uri: uriOf('thread'),
   comments: [...comments, ...more],
   isSignedIn: true,
+  isClosed: false,
+  isOwner: false,
   sort,
 })
 
@@ -97,6 +100,17 @@ layer(Browser)('a draft among the comments', (it) => {
       yield* hasDraft
       yield* play.click('Show 4 replies to first.test')
       yield* hasDraft
+    }),
+  )
+
+  it.effect('has nowhere to go once the owner locks the thread', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommentTree, props('top'))
+      const field = HtmlLocator.label('Your reply to deep.test')
+      yield* play.click(HtmlLocator.role('button', { name: 'Reply to deep.test' }))
+      yield* play.expect(field).toExist()
+      play.root.setProps({ ...props('top'), isClosed: true })
+      yield* play.expect(field).toBeAbsent()
     }),
   )
 })

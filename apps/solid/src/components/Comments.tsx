@@ -8,15 +8,19 @@ import { LIMITS } from '@/data/limits.ts'
 import type { Comment } from '@/server/thread.ts'
 
 import { clearSent, Field, FormMessage, issuesFrom } from './Form.tsx'
+import { ModerationButtons } from './Moderation.tsx'
 import { displayName, PersonName } from './Person.tsx'
+import { HiddenTag } from './Threads.tsx'
 import { TimeAgo } from './TimeAgo.tsx'
 import { Votes } from './Votes.tsx'
 
 type CommentsProps = {
   comments: Comment[]
   thread: ThreadAddress
-  /** Signed in, and the thread isn't locked. */
+  /** Signed in, and the thread isn't closed to them. */
   canReply: boolean
+  /** Owns the circle. */
+  canModerate: boolean
 }
 
 /** Which comments don't show their replies. */
@@ -52,6 +56,7 @@ export function Conversation(props: CommentsProps) {
         comments={props.comments}
         thread={props.thread}
         canReply={props.canReply}
+        canModerate={props.canModerate}
         folds={folds}
       />
     </>
@@ -96,6 +101,7 @@ function Comments(props: CommentsProps & { folds: Folds }) {
               comment={comment()}
               thread={props.thread}
               canReply={props.canReply}
+              canModerate={props.canModerate}
               folds={props.folds}
             />
           </li>
@@ -109,6 +115,9 @@ type CommentItemProps = Omit<CommentsProps, 'comments'> & { comment: Comment; fo
 
 function CommentItem(props: CommentItemProps) {
   const [isReplying, setReplying] = createSignal(false)
+  /** Only the owner still gets the content of a hidden one. */
+  const isHidden = () => props.comment.status === 'hidden'
+  const canReply = () => props.canReply && !isHidden()
   return (
     <article id={props.comment.key || undefined}>
       <Show
@@ -117,7 +126,7 @@ function CommentItem(props: CommentItemProps) {
           <div class="flex flex-wrap items-center gap-3 text-sm text-soft">
             <p class="italic">
               {props.comment.status === 'hidden'
-                ? "Removed by the circle's owner"
+                ? "Hidden by the circle's owner"
                 : 'Comment unavailable'}
             </p>
             <FoldButton comment={props.comment} folds={props.folds} />
@@ -132,18 +141,24 @@ function CommentItem(props: CommentItemProps) {
                 {(person) => <> to {displayName(person())}</>}
               </Show>{' '}
               · <TimeAgo date={content().createdAt} />
+              <Show when={isHidden()}>
+                {' '}
+                <HiddenTag />
+              </Show>
             </p>
             <p class="mt-1 leading-relaxed text-pretty wrap-anywhere whitespace-pre-line">
               {content().text}
             </p>
             <div class="-ml-2 flex flex-wrap items-center gap-3">
-              <Votes
-                thread={props.thread}
-                comment={props.comment.uri}
-                score={content().score}
-                vote={content().vote}
-              />
-              <Show when={props.canReply}>
+              <Show when={!isHidden()}>
+                <Votes
+                  thread={props.thread}
+                  comment={props.comment.uri}
+                  score={content().score}
+                  vote={content().vote}
+                />
+              </Show>
+              <Show when={canReply()}>
                 <button
                   type="button"
                   class="min-h-9 quiet-link px-1 text-sm"
@@ -160,8 +175,16 @@ function CommentItem(props: CommentItemProps) {
                 </button>
               </Show>
               <FoldButton comment={props.comment} folds={props.folds} />
+              <Show when={props.canModerate}>
+                <ModerationButtons
+                  thread={props.thread}
+                  post={props.comment.uri}
+                  about={`the comment by ${displayName(content().author)}`}
+                  actions={[isHidden() ? 'unhide' : 'hide']}
+                />
+              </Show>
             </div>
-            <Show when={props.canReply && isReplying()}>
+            <Show when={canReply() && isReplying()}>
               <div class="mt-2">
                 <CommentForm
                   thread={props.thread}
@@ -186,6 +209,7 @@ function CommentItem(props: CommentItemProps) {
             comments={props.comment.replies}
             thread={props.thread}
             canReply={props.canReply}
+            canModerate={props.canModerate}
           />
         </div>
       </Show>

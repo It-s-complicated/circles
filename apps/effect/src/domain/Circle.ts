@@ -74,11 +74,18 @@ export const Thread = Schema.Struct({
   }),
   author: Actor,
   rkey: RecordKey,
+  /** Empty when the thread is hidden from the viewer. */
   title: Schema.String,
-  /** The opening post, cut short in lists. */
-  text: Schema.String,
+  /** The opening post, cut short in lists. Null when it's hidden from the viewer. */
+  text: Schema.NullOr(Schema.String),
+  /** The opening post, if it's hidden itself and the viewer can restore it. */
+  hiddenOpening: Schema.NullOr(RecordUri),
   createdAt: Schema.DateTimeUtcFromMillis,
   comments: Schema.Int,
+  /** Decisions of the circle's owner. Only the owner still sees what is hidden. */
+  isHidden: Schema.Boolean,
+  isLocked: Schema.Boolean,
+  isPinned: Schema.Boolean,
 })
 export type Thread = typeof Thread.Type
 
@@ -86,11 +93,21 @@ export const Comment = Schema.Struct({
   ...votable,
   /** The comment this one answers, or null when it answers the thread. */
   parent: Schema.NullOr(RecordUri),
-  author: Actor,
+  /** Null when the comment is hidden from the viewer. Its text is empty then. */
+  author: Schema.NullOr(Actor),
   text: Schema.String,
   createdAt: Schema.DateTimeUtcFromMillis,
+  /** If it's hidden from the viewer, `uri` only tells it from the other comments. */
+  isHidden: Schema.Boolean,
 })
 export type Comment = typeof Comment.Type
+
+/**
+ * What a circle's owner can do about a thread, and the first two about a
+ * comment. Nobody but the owner can post in a locked thread.
+ */
+export const Moderation = Schema.Literals(['hide', 'unhide', 'lock', 'unlock', 'pin', 'unpin'])
+export type Moderation = typeof Moderation.Type
 
 export const Sort = Schema.Literals(['new', 'top'])
 export type Sort = typeof Sort.Type
@@ -163,6 +180,12 @@ export class SignInRequired extends Schema.TaggedError<
   SignInRequired,
   { readonly brand: unique symbol }
 >()('SignInRequired', {}, { httpApiStatus: 401 }) {}
+
+/** The circle's owner has locked the thread. */
+export class ThreadLocked extends Schema.TaggedError<
+  ThreadLocked,
+  { readonly brand: unique symbol }
+>()('ThreadLocked', {}, { httpApiStatus: 403 }) {}
 
 /** The viewer can read the circle but doesn't own it. */
 export class NotCircleOwner extends Schema.TaggedError<

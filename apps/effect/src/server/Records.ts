@@ -9,9 +9,14 @@ import * as garden from '#lexicons/garden/msg'
 
 /** The collections the app reads, each with its lexicon. */
 const lexicons = new Map(
-  [garden.group, garden.thread, garden.post, garden.recommend, garden.subscription].map(
-    (lexicon) => [lexicon.$type as string, lexicon.main],
-  ),
+  [
+    garden.group,
+    garden.thread,
+    garden.post,
+    garden.recommend,
+    garden.subscription,
+    garden.override,
+  ].map((lexicon) => [lexicon.$type as string, lexicon.main]),
 )
 
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))
@@ -86,9 +91,12 @@ export class Records extends Context.Service<
         const lexicon = lexicons.get(found.collection)
         const valid = lexicon !== undefined && lexicon.$matches(found.record)
         const now = yield* Clock.currentTimeMillis
-        // A claimed date in the future would keep a thread on top of "new".
-        const date = found.record['publishedAt'] ?? found.record['createdAt']
+        const date =
+          found.record[found.collection === garden.thread.$type ? 'publishedAt' : 'createdAt']
         const claimed = typeof date === 'string' ? Date.parse(date) : Number.NaN
+        // A claimed date in the future would keep a thread on top of "new". Of the
+        // owner's decisions the last one counts, so those keep their order.
+        const latest = found.collection === garden.override.$type ? Infinity : now
         const row = {
           uri: recordUri(place, found.collection, found.rkey),
           space: place.space,
@@ -97,7 +105,7 @@ export class Records extends Context.Service<
           rkey: found.rkey,
           cid: found.cid.toString(),
           value: valid ? yield* encodeJson(lexToJson(found.record)) : null,
-          created_at: Number.isNaN(claimed) ? now : Math.min(claimed, now),
+          created_at: Number.isNaN(claimed) ? now : Math.min(claimed, latest),
         }
         yield* sql`INSERT INTO record ${sql.insert(row)}
           ON CONFLICT (uri) DO UPDATE

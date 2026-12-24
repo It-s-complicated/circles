@@ -1,5 +1,6 @@
 import { For, Show } from 'solid-js'
 import { useLocation } from '@solidjs/router'
+import EyeOff from '@lucide/solid/icons/eye-off'
 import Lock from '@lucide/solid/icons/lock'
 import MessageCircle from '@lucide/solid/icons/message-circle'
 import Pin from '@lucide/solid/icons/pin'
@@ -82,7 +83,7 @@ function ThreadCard(props: { thread: ThreadSummary; inCircle: boolean | undefine
       </Show>
       <h2 class="text-lg leading-snug wrap-anywhere sm:text-xl">
         <a class="hover:text-accent" href={threadPath(props.thread)}>
-          {props.thread.title}
+          {titleOf(props.thread)}
         </a>
       </h2>
       <p class="mt-1 text-sm text-soft">
@@ -92,12 +93,14 @@ function ThreadCard(props: { thread: ThreadSummary; inCircle: boolean | undefine
         <p class="mt-2 line-clamp-3 text-pretty wrap-anywhere text-soft">{props.thread.excerpt}</p>
       </Show>
       <div class="mt-3 -mb-1 -ml-2 flex flex-wrap items-center gap-x-4 gap-y-1">
-        <Votes
-          thread={address()}
-          comment={null}
-          score={props.thread.score}
-          vote={props.thread.vote}
-        />
+        <Show when={!props.thread.hidden}>
+          <Votes
+            thread={address()}
+            comment={null}
+            score={props.thread.score}
+            vote={props.thread.vote}
+          />
+        </Show>
         <a
           class="inline-flex min-h-9 items-center gap-1.5 quiet-link text-sm"
           href={`${threadPath(props.thread)}#comments`}
@@ -110,6 +113,10 @@ function ThreadCard(props: { thread: ThreadSummary; inCircle: boolean | undefine
     </article>
   )
 }
+
+/** Other apps can write threads without a title. */
+export const titleOf = ({ hidden, title }: ThreadSummary) =>
+  title || (hidden ? 'Hidden thread' : 'Untitled thread')
 
 export function ThreadFlags(props: { thread: ThreadSummary }) {
   return (
@@ -124,7 +131,20 @@ export function ThreadFlags(props: { thread: ThreadSummary }) {
           <Lock class="size-4" aria-hidden="true" /> Locked
         </span>
       </Show>
+      {/* Without a title the page already says so. */}
+      <Show when={props.thread.hidden && props.thread.title}>
+        <HiddenTag />
+      </Show>
     </>
+  )
+}
+
+/** On what the circle's owner hid. Nobody else gets to see more than that. */
+export function HiddenTag() {
+  return (
+    <span class="inline-flex items-center gap-1.5 align-bottom text-sm font-medium text-soft">
+      <EyeOff class="size-4" aria-hidden="true" /> Hidden
+    </span>
   )
 }
 

@@ -14,6 +14,7 @@ import {
   CircleNotFound,
   CircleRef,
   FeedScope,
+  Moderation,
   NewCircle,
   NewComment,
   NewThread,
@@ -23,6 +24,7 @@ import {
   SignInRequired,
   Sort,
   ThreadDetail,
+  ThreadLocked,
   ThreadNotFound,
   ThreadPage,
   ThreadRef,
@@ -123,7 +125,14 @@ export class CirclesApi extends HttpApiGroup.make('circles')
       params: ThreadRef.fields,
       payload: NewComment,
       success: Schema.Struct({ uri: RecordUri }),
-      error: [CircleNotFound, ThreadNotFound, SignInRequired, PdsUnavailable],
+      error: [CircleNotFound, ThreadNotFound, ThreadLocked, SignInRequired, PdsUnavailable],
+    }),
+    HttpApiEndpoint.put('moderate', `${threadPath}/moderation`, {
+      params: ThreadRef.fields,
+      /** `subject` is the thread or one of its comments. */
+      payload: Schema.Struct({ subject: RecordUri, action: Moderation }),
+      success: HttpApiSchema.NoContent,
+      error: [CircleNotFound, ThreadNotFound, NotCircleOwner, SignInRequired, PdsUnavailable],
     }),
     HttpApiEndpoint.get('members', `${circlePath}/members`, {
       params: CircleRef.fields,

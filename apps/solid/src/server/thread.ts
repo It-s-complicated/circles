@@ -3,6 +3,8 @@ import 'server-only'
 import type { AtUriString, DidString } from '@atproto/lex'
 import { asc, eq, sql } from 'drizzle-orm'
 
+import * as garden from '@/lexicons/garden.ts'
+
 import type { Access, ReadableCircle } from './access.ts'
 import { db } from './db/client.ts'
 import { posts, threads, votes } from './db/schema.ts'
@@ -16,9 +18,10 @@ import { people } from './people.ts'
 const MAX_DEPTH = 7
 
 export type Comment = {
+  /** Only tells it from the other comments when it's hidden and the viewer isn't the owner. */
   uri: AtUriString
   key: string
-  /** Null when there is nothing to show: removed by the owner, or no longer available. */
+  /** Null when there is nothing to show: no longer available, or hidden and the viewer isn't the owner. */
   content: { author: Person; text: string; createdAt: string; score: number; vote: number } | null
   status: 'shown' | 'hidden' | 'unavailable'
   /** Set on replies below the deepest level, which are listed next to the comment they answer. */
@@ -28,12 +31,15 @@ export type Comment = {
 
 export type ThreadDetail = {
   thread: ThreadSummary
-  /** The opening post, without its text if the owner hid it. Other apps may write none. */
-  opening: { uri: AtUriString; text: string | null } | null
+  /** The opening post, without its text if it's hidden from the viewer. Other apps may write none. */
+  opening: { uri: AtUriString; text: string | null; hidden: boolean } | null
   comments: Comment[]
 }
 
-/** A thread with its comments, or null if it isn't in this circle or was hidden. */
+/**
+ * A thread with its comments, or null if it isn't in this circle. Of what the
+ * circle's owner hid, anyone else only learns that it was hidden.
+ */
 export async function readThread(
   access: Access,
   circle: ReadableCircle,
@@ -43,6 +49,8 @@ export async function readThread(
   const page = await listThreads(access, [circle], { sort: 'new', page: 1, threadUri })
   const [thread] = page.threads
   if (!thread) return null
+  const isOwner = circle.ownerDid === access.viewerDid
+  if (thread.hidden && !isOwner) return { thread, opening: null, comments: [] }
 
   const rows = db
     .select({
@@ -108,11 +116,15 @@ export async function readThread(
   }
   for (let item = todo.pop(); item; item = todo.pop()) {
     const { post, score, vote, hidden } = item.row
+    const isRedacted = hidden && !isOwner
     const comment: Comment = {
-      uri: post.uri,
-      key: post.uri.slice(post.uri.lastIndexOf('/') + 1),
+      // The real one names the author.
+      uri: isRedacted
+        ? `at://hidden.invalid/${garden.msg.post.$type}/${rows.indexOf(item.row)}`
+        : post.uri,
+      key: isRedacted ? '' : post.uri.slice(post.uri.lastIndexOf('/') + 1),
       status: hidden ? 'hidden' : 'shown',
-      content: hidden
+      content: isRedacted
         ? null
         : {
             author: person(post.authorDid),
@@ -131,7 +143,7 @@ export async function readThread(
         row,
         siblings: isDeepest ? item.siblings : comment.replies,
         depth: isDeepest ? item.depth : item.depth + 1,
-        to: isDeepest && !hidden ? post.authorDid : null,
+        to: isDeepest && comment.content ? post.authorDid : null,
       })
     }
   }
@@ -139,7 +151,11 @@ export async function readThread(
   return {
     thread,
     opening: opening
-      ? { uri: opening.post.uri, text: opening.hidden ? null : opening.post.text }
+      ? {
+          uri: opening.post.uri,
+          text: opening.hidden && !isOwner ? null : opening.post.text,
+          hidden: opening.hidden,
+        }
       : null,
     comments: sortComments(top, sort),
   }

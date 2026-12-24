@@ -133,8 +133,36 @@ const schema = Effect.gen(function* () {
     )`
 })
 
+const moderation = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient
+
+  // What is in effect: of each kind of action on a subject the newest one, unless
+  // it takes the action back or has lapsed. Anyone can write such a record. The
+  // reader has to compare `author` with the owner of the circle.
+  yield* sql`CREATE VIEW override AS
+    SELECT o.space, o.subject, o.repo AS author, o.value ->> '$.action' AS action FROM record o
+    WHERE o.collection = 'garden.msg.override' AND o.subject IS NOT NULL
+      AND o.value ->> '$.action' IN ('hide', 'lock', 'pin')
+      AND coalesce(julianday(o.value ->> '$.until') > julianday('now'), true)
+      AND NOT EXISTS (
+        SELECT 1 FROM record n
+        WHERE n.subject = o.subject AND n.space = o.space AND n.repo = o.repo
+          AND n.collection = o.collection
+          AND n.value ->> '$.action' IN (o.value ->> '$.action', 'un' || (o.value ->> '$.action'))
+          AND (n.created_at, n.rkey) > (o.created_at, o.rkey)
+      )`
+
+  // An index from before this left overrides out. Everything is read again.
+  yield* sql`DELETE FROM record`
+  yield* sql`DELETE FROM repo`
+  yield* sql`UPDATE space SET rev = NULL`
+  // Nobody who signed in before has allowed the app to write overrides.
+  yield* sql`DELETE FROM session`
+  yield* sql`DELETE FROM oauth_session`
+})
+
 const migrations = SqliteMigrator.layer({
-  loader: SqliteMigrator.fromRecord({ '0001_index': schema }),
+  loader: SqliteMigrator.fromRecord({ '0001_index': schema, '0002_moderation': moderation }),
 })
 
 export const layerMemory = migrations.pipe(

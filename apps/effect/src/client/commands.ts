@@ -47,6 +47,12 @@ export class AddComment extends UiHttpApi.CommandService<AddComment>()('circles/
   invalidates: () => [GetThread],
 }) {}
 
+export class Moderate extends UiHttpApi.CommandService<Moderate>()('circles/Moderate', {
+  ...options,
+  endpoint: 'moderate',
+  invalidates: () => [GetThread, GetCircleThreads, GetFeed, GetCircle, ListCircles],
+}) {}
+
 /** Lists aren't refetched, so a vote never reorders what someone is reading. */
 export class Vote extends UiHttpApi.CommandService<Vote>()('circles/Vote', {
   ...options,
@@ -76,7 +82,9 @@ export const failureText = (error: { readonly _tag: string }): string => {
     case 'ThreadNotFound':
       return "This isn't available any more."
     case 'NotCircleOwner':
-      return 'Only the owner of a private circle can change its members.'
+      return "Only the circle's owner can do that."
+    case 'ThreadLocked':
+      return 'This thread is locked.'
     case 'AccountNotFound':
       return 'No account has that name on this server.'
     case 'PdsUnavailable':

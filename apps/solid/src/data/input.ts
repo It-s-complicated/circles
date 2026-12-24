@@ -45,6 +45,10 @@ export const NewComment = v.object({ text: text(LIMITS.comment, 'Write something
 
 export const Direction = v.picklist([1, 0, -1])
 
+/** What a circle's owner can do about a thread, and the first two about a comment. */
+export const Moderation = v.picklist(['hide', 'unhide', 'lock', 'unlock', 'pin', 'unpin'])
+export type Moderation = v.InferOutput<typeof Moderation>
+
 export const Member = v.object({
   handle: v.pipe(v.string(), v.trim(), v.nonEmpty('Enter a handle'), v.maxLength(253)),
 })

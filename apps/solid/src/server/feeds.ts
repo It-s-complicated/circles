@@ -1,14 +1,14 @@
 import 'server-only'
 
 import type { AtUriString, DidString } from '@atproto/lex'
-import { and, desc, eq, inArray, not, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, not, or, sql } from 'drizzle-orm'
 
 import { MAX_PAGES } from '@/data/limits.ts'
 
 import type { Access, ReadableCircle } from './access.ts'
 import { db } from './db/client.ts'
 import { circles, memberships, posts, threads, votes } from './db/schema.ts'
-import { activeOverrides, threadHas, threadTitle } from './moderation.ts'
+import { activeOverrides, threadHas } from './moderation.ts'
 import type { Person } from './people.ts'
 import { people } from './people.ts'
 
@@ -49,6 +49,8 @@ export type ThreadSummary = {
   commentCount: number
   pinned: boolean
   locked: boolean
+  /** Hidden by the circle's owner. Anyone else gets no title, text or numbers. */
+  hidden: boolean
 }
 
 export type ThreadPage = { threads: ThreadSummary[]; number: number; hasMore: boolean }
@@ -84,7 +86,10 @@ function viewerVote(viewerDid: string | null) {
   ), 0)`.mapWith(Number)
 }
 
-/** Threads of the given circles. Hidden ones are left out. */
+/**
+ * Threads of the given circles. Hidden ones are left out, except on the page of
+ * their circle, where the owner finds them to restore them, and by their URI.
+ */
 export async function listThreads(
   access: Access,
   readable: ReadableCircle[],
@@ -94,7 +99,6 @@ export async function listThreads(
     .select({
       thread: threads,
       circle: circles,
-      title: threadTitle,
       text: sql<string | null>`(
         select p.text from ${posts} as p where p.uri = ${openingPost} and not ${isHiddenPost}
       )`,
@@ -106,6 +110,7 @@ export async function listThreads(
       )`.mapWith(Number),
       pinned: threadHas('pin').as('pinned'),
       locked: threadHas('lock'),
+      hidden: threadHas('hide').as('hidden'),
     })
     .from(threads)
     .innerJoin(circles, eq(circles.uri, threads.circleUri))
@@ -116,7 +121,14 @@ export async function listThreads(
           readable.map(({ uri }) => uri),
         ),
         options.threadUri ? eq(threads.uri, options.threadUri) : undefined,
-        not(threadHas('hide')),
+        options.threadUri
+          ? undefined
+          : or(
+              not(threadHas('hide')),
+              options.pinnedFirst && access.viewerDid
+                ? eq(circles.ownerDid, access.viewerDid)
+                : undefined,
+            ),
       ),
     )
     .orderBy(
@@ -136,20 +148,24 @@ export async function listThreads(
   return {
     number: options.page,
     hasMore: rows.length > PAGE_SIZE && options.page < MAX_PAGES,
-    threads: shown.map(({ thread, circle, ...row }) => ({
-      uri: thread.uri,
-      key: thread.uri.slice(thread.uri.lastIndexOf('/') + 1),
-      title: row.title,
-      excerpt: excerpt(row.text ?? ''),
-      author: person(thread.authorDid),
-      circle: summarize(circle, person),
-      publishedAt: thread.publishedAt,
-      score: row.score,
-      vote: row.vote,
-      commentCount: row.commentCount,
-      pinned: row.pinned,
-      locked: row.locked,
-    })),
+    threads: shown.map(({ thread, circle, ...row }) => {
+      const isRedacted = row.hidden && circle.ownerDid !== access.viewerDid
+      return {
+        uri: thread.uri,
+        key: thread.uri.slice(thread.uri.lastIndexOf('/') + 1),
+        title: isRedacted ? '' : thread.title,
+        excerpt: isRedacted ? '' : excerpt(row.text ?? ''),
+        author: person(thread.authorDid),
+        circle: summarize(circle, person),
+        publishedAt: thread.publishedAt,
+        score: isRedacted ? 0 : row.score,
+        vote: isRedacted ? 0 : row.vote,
+        commentCount: isRedacted ? 0 : row.commentCount,
+        pinned: row.pinned,
+        locked: row.locked,
+        hidden: row.hidden,
+      }
+    }),
   }
 }
 

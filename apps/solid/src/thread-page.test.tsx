@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   view: null as ThreadView | null,
   submitVote: vi.fn<typeof Api.submitVote>(),
   submitComment: vi.fn<typeof Api.submitComment>(),
+  submitModeration: vi.fn<typeof Api.submitModeration>(),
   loadViewer: vi.fn<typeof Api.loadViewer>(),
   loadThread: vi.fn<typeof Api.loadThread>(),
 }))
@@ -19,6 +20,7 @@ vi.mock('./data/api.ts', async (load) => ({
   loadThread: api.loadThread,
   submitVote: api.submitVote,
   submitComment: api.submitComment,
+  submitModeration: api.submitModeration,
 }))
 
 const milo = { did: 'did:plc:milo', handle: 'milo.test' } as const
@@ -41,8 +43,13 @@ function makeView(): ThreadView {
       commentCount: 1,
       pinned: false,
       locked: false,
+      hidden: false,
     },
-    opening: { uri: 'at://did:plc:milo/garden.msg.post/opening', text: 'I need to know.' },
+    opening: {
+      uri: 'at://did:plc:milo/garden.msg.post/opening',
+      text: 'I need to know.',
+      hidden: false,
+    },
     comments: [
       {
         uri: 'at://did:plc:wren/garden.msg.post/comment',
@@ -84,6 +91,7 @@ beforeEach(() => {
   api.loadThread.mockReset().mockImplementation(async () => api.view)
   api.submitVote.mockReset().mockResolvedValue()
   api.submitComment.mockReset().mockResolvedValue()
+  api.submitModeration.mockReset().mockResolvedValue()
 })
 afterEach(() => dispose?.())
 
@@ -213,6 +221,27 @@ it('offers no way to answer in a locked thread', async () => {
   expect(await main.findByText(/This thread is locked/)).toBeVisible()
   expect(main.queryByRole('button', { name: /Reply/ })).toBeNull()
   expect(main.queryByRole('textbox')).toBeNull()
+})
+
+it('lets the owner restore an opening post that is hidden by itself', async () => {
+  api.view!.circle.isOwner = true
+  api.view!.opening!.hidden = true
+  const main = await openThread()
+  expect(await main.findByText('I need to know.')).toBeVisible()
+  fireEvent.click(main.getByRole('button', { name: /^Restore ?the opening post/ }))
+  await vi.waitFor(() => expect(api.submitModeration).toHaveBeenCalled())
+  expect(api.submitModeration.mock.calls[0]!.slice(1, 3)).toEqual([
+    'at://did:plc:milo/garden.msg.post/opening',
+    'unhide',
+  ])
+})
+
+it('does not call a thread hidden because it has no title or text', async () => {
+  api.view!.thread.title = ''
+  api.view!.opening!.text = ''
+  const main = await openThread()
+  expect(await main.findByRole('heading', { name: 'Untitled thread' })).toBeVisible()
+  expect(main.queryByText(/Hidden/)).toBeNull()
 })
 
 it('shows the not-found page when the thread is not there for the viewer', async () => {
@@ -385,4 +414,44 @@ it('looks for news every minute, but not in a background tab', async () => {
     visibility.mockRestore()
     vi.useRealTimers()
   }
+})
+
+it('lets only the owner of the circle hide something, and restore it', async () => {
+  const readers = await openThread()
+  await readers.findByText('I need to know.')
+  expect(readers.queryByRole('button', { name: /^(?:Hide|Lock|Pin)/ })).toBeNull()
+  dispose?.()
+
+  api.view!.circle.isOwner = true
+  const [comment] = api.view!.comments
+  api.loadThread.mockImplementation(async () => structuredClone(api.view))
+  api.submitModeration.mockImplementation(async () => {
+    comment!.status = 'hidden'
+  })
+  const main = await openThread()
+  fireEvent.click(await main.findByRole('button', { name: /^Hide ?the comment by/ }))
+  const restore = await main.findByRole('button', { name: /^Restore ?the comment by/ })
+  expect(api.submitModeration.mock.lastCall?.slice(1, 3)).toEqual([comment!.uri, 'hide'])
+  expect(main.getByText('The one with the blue awning.')).toBeVisible()
+  expect(main.getByText('Hidden')).toBeVisible()
+  expect(main.queryByRole('button', { name: /^Reply/ })).toBeNull()
+
+  api.submitModeration.mockRejectedValue(new Error('offline'))
+  fireEvent.click(restore)
+  expect(await main.findByRole('alert')).toBeVisible()
+})
+
+it('says that something was hidden, and that a thread is locked', async () => {
+  api.view!.thread.locked = true
+  api.view!.comments[0]!.status = 'hidden'
+  api.view!.comments[0]!.content = null
+  const main = await openThread()
+  expect(await main.findByText("Hidden by the circle's owner")).toBeVisible()
+  expect(main.getByText('This thread is locked. You can read it, but not reply.')).toBeVisible()
+  expect(main.queryByRole('textbox')).toBeNull()
+  dispose?.()
+
+  api.view!.circle.isOwner = true
+  const owners = await openThread()
+  expect(await owners.findByLabelText('Your comment')).toBeVisible()
 })

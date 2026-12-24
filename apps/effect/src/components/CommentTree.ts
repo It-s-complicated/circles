@@ -4,6 +4,7 @@ import { UiSchema, type View } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import { Comment, CommentSort, RecordUri, ThreadRef } from '#domain/Circle'
 import { AppRoute } from '#routes'
+import { ModerationButtons } from './ModerationButtons.ts'
 import { ReplyForm } from './ReplyForm.ts'
 import { count, Prose } from './text.ts'
 import { TimeAgo } from './TimeAgo.ts'
@@ -43,6 +44,10 @@ export const CommentTree = Html.component({
     uri: RecordUri,
     comments: Schema.Array(Comment),
     isSignedIn: Schema.Boolean,
+    /** Nobody can answer here, or only the owner and this isn't them. */
+    isClosed: Schema.Boolean,
+    /** Whether the viewer owns the circle. */
+    isOwner: Schema.Boolean,
     sort: CommentSort,
   }),
   model: Schema.Struct({
@@ -71,7 +76,7 @@ export const CommentTree = Html.component({
     ClickedExpandAll: ($) => $.evolve({ folded: [] }),
   },
   view: (h, { folded, replyingTo }) => {
-    const { comments, isSignedIn, sort, thread, uri } = h.props
+    const { comments, isClosed, isOwner, isSignedIn, sort, thread, uri } = h.props
     const answers = Map.groupBy(comments, ({ parent }) => parent)
     const countBelow = (parent: RecordUri): number =>
       (answers.get(parent) ?? []).reduce((sum, { uri }) => sum + 1 + countBelow(uri), 0)
@@ -79,8 +84,9 @@ export const CommentTree = Html.component({
 
     const commentView = (
       comment: Comment,
-    ): View.Content<typeof CommentTreeMessage.Type, HttpClient.HttpClient> =>
-      h.li
+    ): View.Content<typeof CommentTreeMessage.Type, HttpClient.HttpClient> => {
+      const name = comment.author?.name ?? 'a hidden comment'
+      return h.li
         .key(comment.uri)
         .class('pt-5')
         .children(
@@ -88,37 +94,48 @@ export const CommentTree = Html.component({
             h.p
               .class('flex flex-wrap items-center gap-x-2 text-sm text-muted')
               .children(
-                h.span.class('font-semibold text-ink').children(comment.author.name),
+                comment.author === null
+                  ? h.span.class('italic').children('Hidden by the circle’s owner')
+                  : h.span.class('font-semibold text-ink').children(comment.author.name),
                 TimeAgo(h, { key: comment.uri, props: { date: comment.createdAt } }),
+                comment.isHidden &&
+                  comment.author !== null &&
+                  h.span.class('tag').children('Hidden'),
               ),
             h.div.class('grid gap-2 pt-1').children(
-              h.div.class('max-w-prose').children(Prose(h, comment.text)),
+              comment.author !== null &&
+                h.div
+                  .class('max-w-prose', comment.isHidden && 'text-muted')
+                  .children(Prose(h, comment.text)),
               h.div.class('flex flex-wrap items-center gap-3').children(
-                VoteControl(h, {
-                  key: comment.uri,
-                  props: {
-                    circle: { owner: thread.owner, key: thread.key },
-                    subject: comment.uri,
-                    label: `comment by ${comment.author.name}`,
-                    score: comment.score,
-                    vote: comment.vote,
-                    isSignedIn,
-                  },
-                }),
-                isSignedIn
-                  ? h.button
-                      .attrs({
-                        type: 'button',
-                        'aria-expanded': replyingTo === comment.uri ? 'true' : 'false',
-                        'aria-label': `Reply to ${comment.author.name}`,
-                      })
-                      .class('text-sm font-semibold text-muted hover:underline')
-                      .on('click', CommentTreeMessage.ClickedReply({ uri: comment.uri }))
-                      .children('Reply')
-                  : h.a
-                      .attr('href', AppRoute.SignIn.href())
-                      .class('text-sm font-semibold text-muted hover:underline')
-                      .children('Sign in to reply'),
+                !comment.isHidden &&
+                  VoteControl(h, {
+                    key: comment.uri,
+                    props: {
+                      circle: { owner: thread.owner, key: thread.key },
+                      subject: comment.uri,
+                      label: `comment by ${name}`,
+                      score: comment.score,
+                      vote: comment.vote,
+                      isSignedIn,
+                    },
+                  }),
+                !comment.isHidden &&
+                  !isClosed &&
+                  (isSignedIn
+                    ? h.button
+                        .attrs({
+                          type: 'button',
+                          'aria-expanded': replyingTo === comment.uri ? 'true' : 'false',
+                          'aria-label': `Reply to ${name}`,
+                        })
+                        .class('text-sm font-semibold text-muted hover:underline')
+                        .on('click', CommentTreeMessage.ClickedReply({ uri: comment.uri }))
+                        .children('Reply')
+                    : h.a
+                        .attr('href', AppRoute.SignIn.href())
+                        .class('text-sm font-semibold text-muted hover:underline')
+                        .children('Sign in to reply')),
                 answers.has(comment.uri) &&
                   h.button
                     .attrs({
@@ -131,17 +148,29 @@ export const CommentTree = Html.component({
                       folded.includes(comment.uri)
                         ? `Show ${count(countBelow(comment.uri), 'reply', 'replies')}`
                         : 'Hide replies',
-                      h.span.class('sr-only').children(` to ${comment.author.name}`),
+                      h.span.class('sr-only').children(` to ${name}`),
                     ),
+                isOwner &&
+                  ModerationButtons(h, {
+                    key: `moderate ${comment.uri}`,
+                    props: {
+                      thread,
+                      subject: comment.uri,
+                      label: `the comment by ${name}`,
+                      actions: [comment.isHidden ? 'unhide' : 'hide'],
+                    },
+                  }),
               ),
               replyingTo === comment.uri &&
+                !comment.isHidden &&
+                !isClosed &&
                 ReplyForm(h, {
                   key: comment.uri,
                   props: {
                     thread,
                     uri,
                     replyTo: comment.uri,
-                    label: `Your reply to ${comment.author.name}`,
+                    label: `Your reply to ${name}`,
                   },
                   onEmit: { Closed: () => CommentTreeMessage.ClosedReplyForm() },
                 }),
@@ -149,6 +178,7 @@ export const CommentTree = Html.component({
             commentList(comment.uri),
           ),
         )
+    }
     const commentList = (parent: RecordUri | null) => {
       const replies = answers.get(parent)?.toSorted(orders[sort])
       return (

@@ -113,14 +113,13 @@ export function indexRecord(uri: AtUriString, record: LexMap): void {
   } else if (collection === override.$type) {
     const parsed = override.$safeParse(record)
     if (!parsed.success || !staysHere(parsed.value.subject)) return
-    const { subject, action, title, until, createdAt } = parsed.value
+    const { subject, action, until, createdAt } = parsed.value
     db.insert(overrides)
       .values({
         uri,
         subject,
         authorDid,
         action,
-        title,
         until: until && timestamp(until),
         createdAt: timestamp(createdAt),
       })
