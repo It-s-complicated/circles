@@ -7,6 +7,7 @@ import { SqlClient, SqlSchema } from 'effect/sql'
 import type { Did } from '#domain/Circle'
 import { attempt, Atproto, type AtprotoError, type CircleSpace } from './Atproto.ts'
 import { Identities } from './Identities.ts'
+import { logFailure } from './Logs.ts'
 import { Records } from './Records.ts'
 
 /**
@@ -136,10 +137,9 @@ export class SpaceSync extends Context.Service<
               // One member's PDS being down must not take the circle down for
               // everyone else. Their last known records stay until it's back.
               Effect.catch((error) =>
-                Effect.logWarning(
-                  'A repo in a private circle could not be pulled',
-                  error.code,
-                ).pipe(Effect.as(false)),
+                logFailure('A repo in a private circle could not be pulled', error).pipe(
+                  Effect.as(false),
+                ),
               ),
             )
           },
@@ -184,7 +184,7 @@ export class SpaceSync extends Context.Service<
             { concurrency: 1, discard: true },
           )
         },
-        Effect.catch((error) => Effect.logWarning('Could not list the members of a circle', error)),
+        Effect.catch((error) => logFailure('Could not list the members of a circle', error)),
       )
 
       const syncLocked = Effect.fnUntraced(function* (client: Client, uri: string) {

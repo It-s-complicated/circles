@@ -7,7 +7,7 @@ Everything here starts a temporary network and both apps, uses them from the out
 | `pnpm test:parity`     | The same person finds the same things in both                                                                                                                                                   |
 | `pnpm test:interop`    | One circle through both apps, told as a story                                                                                                                                                   |
 | `pnpm test:rules`      | One circle through both apps, in any order: people post, answer, vote, get let in and removed, the owner hides, locks and pins, and [a model of the rules](rules.ts) says what everyone may see |
-| `pnpm test:browser`    | The production builds in Chromium: signing in through the PDS, writing, voting, losing access, and every page on a small phone                                                                  |
+| `pnpm test:browser`    | The production builds in Chromium: signing in through the PDS, writing, voting, losing access, every page on a small phone, and logs that name no private circle                                |
 
 `pnpm test` runs the first two. CI runs them all. For the browser tests run `pnpm --filter @circles/tests exec playwright install chromium-headless-shell` once.
 

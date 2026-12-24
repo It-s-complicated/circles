@@ -5,6 +5,7 @@ import type { Viewer } from '#domain/Viewer'
 import { Agents } from './Agents.ts'
 import { Atproto, spaceUri } from './Atproto.ts'
 import { Identities } from './Identities.ts'
+import { logFailure } from './Logs.ts'
 import { SpaceSync } from './SpaceSync.ts'
 
 /**
@@ -168,6 +169,7 @@ export class Access extends Context.Service<
         ref: CircleRef,
       ) {
         const owner = yield* identities.find(ref.owner).pipe(
+          Effect.tapError((error) => logFailure('An account could not be looked up', error)),
           Effect.mapError(() => new PdsUnavailable()),
           Effect.flatMap(Effect.fromOption(() => new CircleNotFound())),
         )
@@ -183,6 +185,11 @@ export class Access extends Context.Service<
 
         const space = spaceUri(owner, ref.key)
         const version = yield* spaceSync.sync(client, space).pipe(
+          Effect.tapError((error) =>
+            error.code === undefined
+              ? logFailure('A private circle could not be checked', error)
+              : Effect.void,
+          ),
           // No answer at all is the same for any key of this owner, so saying so
           // gives nothing away. Any refusal is "not found".
           Effect.mapError((error) =>

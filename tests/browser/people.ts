@@ -14,6 +14,9 @@ export const signedIn = ['tobias', 'hal'] as const
 export type Name = (typeof signedIn)[number]
 export const sessionOf = (app: App, name: Name) => `.playwright/${app}-${name}.json`
 
+/** What each app has printed so far is in here, such as `effect.log`. */
+export const logsDir = '.playwright/logs'
+
 /** Things both apps have, by what each of them calls it. */
 const words = {
   solid: {
