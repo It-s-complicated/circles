@@ -1,6 +1,7 @@
 import type { Accessor, ParentProps } from 'solid-js'
 import { createContext, createMemo, createSignal, onCleanup, Show, useContext } from 'solid-js'
 import { revalidate } from '@solidjs/router'
+import { isServer } from '@solidjs/web'
 
 type Load<Args extends unknown[], T> = ((...args: Args) => Promise<T>) & {
   keyFor: (...args: Args) => string
@@ -16,11 +17,14 @@ export function OutdatedNote(props: ParentProps) {
   const [outdated, setOutdated] = createSignal<ReadonlySet<symbol>>(new Set(), {
     ownedWrite: true,
   })
-  const mark: MarkOutdated = (id, isOutdated) =>
+  const mark: MarkOutdated = (id, isOutdated) => {
+    // On the server everything is loaded for the first time.
+    if (isServer) return
     setOutdated((ids) => {
       if (ids.has(id) === isOutdated) return ids
       return new Set(isOutdated ? [...ids, id] : [...ids].filter((other) => other !== id))
     })
+  }
   return (
     <OutdatedContext value={mark}>
       {props.children}
