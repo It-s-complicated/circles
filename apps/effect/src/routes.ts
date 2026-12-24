@@ -1,6 +1,6 @@
 import { Effect, Schema } from 'effect'
 import { Route } from 'effect/ui'
-import { ActorName, CircleRef, RecordKey, Sort } from './domain/Circle.ts'
+import { ActorName, CircleRef, CommentSort, RecordKey, Sort } from './domain/Circle.ts'
 
 /** The order and page of a list of threads. Defaults stay out of the URL. */
 const list = {
@@ -27,6 +27,9 @@ export const AppRoute = Route.union({
   Members: Route.make('/c/:owner/:key/members', { params: circle }),
   Thread: Route.make('/c/:owner/:key/t/:author/:rkey', {
     params: { ...circle, author: ActorName, rkey: RecordKey },
+    search: {
+      sort: CommentSort.pipe(Schema.withDecodingDefaultKey(Effect.succeed('top' as const))),
+    },
   }),
   NotFound: Route.make('/*'),
 })

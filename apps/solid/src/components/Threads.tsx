@@ -158,9 +158,38 @@ export function SortLinks() {
   )
 }
 
+/** The order of a thread's comments. It leaves the page where it is, next to the comments. */
+export function CommentSortLinks() {
+  const location = useLocation()
+  const current = () => location.query['sort']
+  return (
+    <TabLinks
+      label="Sort comments by"
+      noscroll
+      tabs={[
+        {
+          name: 'Top',
+          href: withQuery(location.search, { sort: '' }),
+          current: current() !== 'new' && current() !== 'old',
+        },
+        {
+          name: 'New',
+          href: withQuery(location.search, { sort: 'new' }),
+          current: current() === 'new',
+        },
+        {
+          name: 'Old',
+          href: withQuery(location.search, { sort: 'old' }),
+          current: current() === 'old',
+        },
+      ]}
+    />
+  )
+}
+
 export type Tab = { name: string; href: string; current: boolean }
 
-export function TabLinks(props: { label: string; tabs: Tab[] }) {
+export function TabLinks(props: { label: string; tabs: Tab[]; noscroll?: boolean }) {
   return (
     <nav aria-label={props.label} class="inline-flex rounded-full border border-line bg-card p-1">
       <For each={props.tabs} keyed={(tab) => tab.name}>
@@ -171,6 +200,7 @@ export function TabLinks(props: { label: string; tabs: Tab[] }) {
               tab().current ? 'bg-tint text-accent' : 'text-soft hover:text-ink',
             ]}
             href={tab().href}
+            noscroll={props.noscroll}
             aria-current={tab().current ? 'true' : undefined}
           >
             {tab().name}

@@ -4,13 +4,13 @@ import { useLocation } from '@solidjs/router'
 import { defineFileRoute } from '@solidjs/router/fs'
 
 import { BackToCircle } from '@/components/CirclePage.tsx'
-import { CommentForm, Comments } from '@/components/Comments.tsx'
+import { CommentForm, Conversation } from '@/components/Comments.tsx'
 import { PerAddress } from '@/components/Form.tsx'
 import { createLoaded } from '@/components/Loaded.tsx'
 import { NotFound } from '@/components/Notice.tsx'
 import { PageName } from '@/components/PageName.tsx'
 import { PersonName } from '@/components/Person.tsx'
-import { countOf, SortLinks, ThreadFlags } from '@/components/Threads.tsx'
+import { CommentSortLinks, countOf, ThreadFlags } from '@/components/Threads.tsx'
 import { TimeAgo } from '@/components/TimeAgo.tsx'
 import { Votes } from '@/components/Votes.tsx'
 import { signInPath } from '@/data/address.ts'
@@ -87,7 +87,7 @@ function Discussion(props: { view: ThreadView; address: ThreadAddress }) {
     <section id="comments" class="space-y-5">
       <div class="flex items-center justify-between gap-3">
         <h2 class="text-xl">{countOf(props.view.thread.commentCount, 'comment')}</h2>
-        <SortLinks />
+        <CommentSortLinks />
       </div>
       <Show
         when={!props.view.thread.locked}
@@ -108,11 +108,13 @@ function Discussion(props: { view: ThreadView; address: ThreadAddress }) {
           </PerAddress>
         </Show>
       </Show>
-      <Comments
-        comments={props.view.comments}
-        thread={props.address}
-        canReply={viewer() !== null && !props.view.thread.locked}
-      />
+      <PerAddress address={props.address}>
+        <Conversation
+          comments={props.view.comments}
+          thread={props.address}
+          canReply={viewer() !== null && !props.view.thread.locked}
+        />
+      </PerAddress>
     </section>
   )
 }

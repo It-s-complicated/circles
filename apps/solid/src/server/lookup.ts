@@ -6,7 +6,7 @@ import type { CircleAddress, ThreadAddress } from '@/data/address.ts'
 import * as garden from '@/lexicons/garden.ts'
 
 import type { Access, ReadableCircle } from './access.ts'
-import type { Sort } from './feeds.ts'
+import type { CommentSort } from './feeds.ts'
 import { isSpaceUri } from './index/records.ts'
 import { didFromUrl } from './people.ts'
 import type { ThreadDetail } from './thread.ts'
@@ -27,7 +27,7 @@ export type FoundThread = { circle: ReadableCircle; detail: ThreadDetail }
 export async function findThread(
   access: Access,
   address: ThreadAddress,
-  sort: Sort,
+  sort: CommentSort,
 ): Promise<FoundThread | null> {
   const circle = await findCircle(access, address)
   const author = circle && (await didFromUrl(address.author))

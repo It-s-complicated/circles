@@ -52,7 +52,11 @@ const FeedPageNoDeps = Html.component({
             .class('text-muted')
             .children(isHome ? 'From the circles you follow' : 'From every public circle'),
         ),
-        SortLinks(h, route.search.sort, (sort) => href({ sort, page: 1 })),
+        SortLinks(h, {
+          orders: ['new', 'top'],
+          current: route.search.sort,
+          href: (sort) => href({ sort, page: 1 }),
+        }),
       ),
       Threads(h, {
         result: h.queries.feed,

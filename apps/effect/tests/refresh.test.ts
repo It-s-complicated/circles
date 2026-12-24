@@ -54,7 +54,10 @@ const noServer = new HttpApiClientError.HttpApiClientError({ kind: 'StatusCodeEr
 describe('a page that is refreshed', () => {
   it.effect('stays while the server is out of reach, and says so', () =>
     Effect.gen(function* () {
-      const route = AppRoute.Thread({ params: { ...params, author: mara.name, rkey } })
+      const route = AppRoute.Thread({
+        params: { ...params, author: mara.name, rkey },
+        search: { sort: 'top' },
+      })
       const page = yield* HtmlScene.make(ThreadPage, { route, isSignedIn: true })
       page.loaded('detail', detail).expect(content).toExist().expect(note).toBeAbsent()
       for (const error of [noServer, new PdsUnavailable()]) {
@@ -66,7 +69,10 @@ describe('a page that is refreshed', () => {
 
   it.effect('never brings back what was refused', () =>
     Effect.gen(function* () {
-      const route = AppRoute.Thread({ params: { ...params, author: mara.name, rkey } })
+      const route = AppRoute.Thread({
+        params: { ...params, author: mara.name, rkey },
+        search: { sort: 'top' },
+      })
       const page = yield* HtmlScene.make(ThreadPage, { route, isSignedIn: true })
       page
         .loaded('detail', detail)

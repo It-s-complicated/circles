@@ -16,6 +16,7 @@ export const PAGE_SIZE = 20
 const EXCERPT_LENGTH = 280
 
 export type Sort = 'new' | 'top'
+export type CommentSort = 'top' | 'new' | 'old'
 
 export type CircleSummary = {
   /** Handle or DID of the owner, as used in the circle's URL. */

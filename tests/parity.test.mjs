@@ -23,6 +23,14 @@ const collectHidden = (posts = []) => {
 for (const circle of circles) for (const thread of circle.threads) collectHidden(thread.replies)
 
 const canRead = (name, { owner, members }) => !members || owner === name || members.includes(name)
+/** The texts of comments from the top of a page to the bottom. */
+const inOrder = (html, comments) => {
+  // The scripts have all texts too, in the order of the data.
+  const page = decode(html.replaceAll(/<script.*?<\/script>/gs, ''))
+  const place = ({ text }) => page.indexOf(text)
+  for (const comment of comments) assert.notEqual(place(comment), -1, comment.text)
+  return comments.toSorted((a, b) => place(a) - place(b)).map(({ text }) => text)
+}
 const sorted = (names) => names.toSorted((a, b) => a.localeCompare(b))
 
 for (const name of [undefined, 'petra', 'rngesus', 'juno', 'tobias']) {
@@ -63,6 +71,14 @@ for (const name of [undefined, 'juno']) {
         assert.deepEqual(scoresIn(html), expected, title)
         for (const { text } of comments) assert.ok(decode(html).includes(text), text)
         for (const text of hidden) assert.ok(!decode(html).includes(text), text)
+        for (const sort of ['top', 'new', 'old']) {
+          const pages = await Promise.all([
+            solid.page(`${at.solid}/t/${author.name}/${rkey}?sort=${sort}`),
+            effect.page(`/c/${circle.owner}/${circle.key}/t/${author.name}/${rkey}?sort=${sort}`),
+          ])
+          const [inSolid, inEffect] = pages.map((shown) => inOrder(shown.html, comments))
+          assert.deepEqual(inSolid, inEffect, `${title}, ${sort} first`)
+        }
       }
     }
   })

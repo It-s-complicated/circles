@@ -351,3 +351,33 @@ it('stores and shows texts as long as people may write them', async () => {
   expect(detail!.opening!.text).toBe(text)
   expect(detail!.comments[0]!.content!.text).toBe(comment)
 })
+
+it('orders the comments of a thread the same way at every level', async () => {
+  const world = await as('juno', () => data.loadFeed('public', 'top', 1))
+  const busiest = world.threads.toSorted((a, b) => b.commentCount - a.commentCount)[0]!
+  const { author, circle: place, key } = busiest
+  const address = { owner: place.owner.did, key: place.key, author: author.did, thread: key }
+  type Level = NonNullable<Awaited<ReturnType<typeof data.loadThread>>>['comments']
+  const levels = (comments: Level): Level[] => [
+    comments.filter(({ content }) => content),
+    ...comments.flatMap(({ replies }) => levels(replies)),
+  ]
+  const time = ({ content }: Level[number]) => Date.parse(content!.createdAt)
+  const score = ({ content }: Level[number]) => content!.score
+  const expected = {
+    old: (a: Level[number], b: Level[number]) => time(a) - time(b),
+    new: (a: Level[number], b: Level[number]) => time(b) - time(a),
+    top: (a: Level[number], b: Level[number]) => score(b) - score(a) || time(a) - time(b),
+  }
+  for (const [sort, compare] of Object.entries(expected)) {
+    const detail = await as('juno', () => data.loadThread(address, sort))
+    const all = levels(detail!.comments)
+    expect(all.some((level) => level.length > 1)).toBe(true)
+    for (const level of all) expect(level).toEqual(level.toSorted(compare))
+  }
+  // Whatever else an address says means the best first.
+  const [nonsense, best] = await Promise.all(
+    ['nonsense', 'top'].map((sort) => as('juno', () => data.loadThread(address, sort))),
+  )
+  expect(nonsense).toEqual(best)
+})
