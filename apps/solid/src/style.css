@@ -68,3 +68,29 @@
 @utility quiet-link {
   @apply rounded font-medium text-soft underline-offset-4 hover:text-ink hover:underline;
 }
+
+@layer components {
+  /* The exact time shows when someone asks for it. */
+  .time {
+    @apply inline-block cursor-default rounded;
+    anchor-name: --time;
+    anchor-scope: --time;
+  }
+
+  .time-exact {
+    @apply z-10 hidden w-max max-w-[80vw] rounded-lg bg-ink px-2 py-1 text-xs font-medium text-page;
+    position: absolute;
+    position-anchor: --time;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks:
+      block-end span-inline-start,
+      block-end,
+      block-start span-inline-end,
+      block-start span-inline-start,
+      block-start;
+  }
+
+  .time:is(:hover, :focus) > .time-exact {
+    display: block;
+  }
+}
