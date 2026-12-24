@@ -2,7 +2,7 @@
 
 # circles-effect
 
-A place for communities on [atproto](https://atproto.com). A circle is public, and anyone can read and join it, or private, and nobody but its members can find out that it exists. What people write lives in their own repos: public ones on their PDS, private ones in an atproto [Space](https://atproto.com/blog/spaces) the owner controls.
+A place for communities on [atproto](https://atproto.com). A circle is public, and anyone can read and follow it, or private, and nobody but its members can find out that it exists. What people write lives in their own repos: public ones on their PDS, private ones in an atproto [Space](https://atproto.com/blog/spaces) the owner controls.
 
 Built with [Effect 4](https://effect.website) and Effect UI. Everything runs on your machine, including the PDS.
 

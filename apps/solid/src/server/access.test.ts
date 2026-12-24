@@ -46,10 +46,10 @@ async function everythingFor(user: PersonName | null): Promise<string> {
   const loads: (() => Promise<unknown>)[] = [
     () => data.loadViewer(),
     () => data.loadCircles(),
-    () => data.loadFeed('mine', 'new', 1),
-    () => data.loadFeed('all', 'new', 1),
-    () => data.loadFeed('all', 'top', 1),
-    () => data.loadFeed('all', 'new', 2),
+    () => data.loadFeed('followed', 'new', 1),
+    () => data.loadFeed('public', 'new', 1),
+    () => data.loadFeed('public', 'top', 1),
+    () => data.loadFeed('public', 'new', 2),
     () => data.loadCircle(circle),
     () => data.loadCirclePage(circle, 'new', 1),
     () => data.loadThread(thread, 'new'),
@@ -130,13 +130,13 @@ describe('a private circle', () => {
 
   it('answers the same for a forbidden and an unknown address', async () => {
     const unknown = { ...circle, key: '!3zzzzzzzzzzz2' }
-    expect(await answer('petra', () => data.submitJoin(unknown, true))).toEqual(REFUSED)
+    expect(await answer('petra', () => data.submitFollow(unknown, true))).toEqual(REFUSED)
     expect(await as('petra', () => data.loadCircle(unknown))).toBeNull()
   })
 
   it.each(['petra', null] as const)('takes nothing from %s', async (user) => {
     const attempts = [
-      () => data.submitJoin(circle, true),
+      () => data.submitFollow(circle, true),
       () => data.submitThread(circle, form({ title: 'Hello', text: 'Let me in' })),
       () => data.submitComment(thread, null, form({ text: 'Let me in' })),
       () => data.submitVote(thread, null, 1),
@@ -184,15 +184,15 @@ describe('a private circle', () => {
     const voted = await as('milo', () => data.loadThread(address, 'new'))
     expect(voted!.comments[0]!.content).toMatchObject({ score: 2, vote: 1 })
 
-    // Creating a circle, joining one and leaving it.
+    // Creating a circle, unfollowing one and following it again.
     const name = 'A circle nobody else may hear about'
     const created = form({ name, description: '', visibility: 'private' })
     expect(await answer('milo', () => data.submitCircle(created))).toMatchObject({ status: 302 })
     const mine = await as('milo', () => data.loadCircles())
     const own = mine.find((found) => found.circle.name === name)!.circle
-    await as('milo', () => data.submitJoin(circle, false))
-    await as('milo', () => data.submitJoin(circle, true))
-    expect(await as('milo', () => data.loadCircle(circle))).toMatchObject({ hasJoined: true })
+    await as('milo', () => data.submitFollow(circle, false))
+    await as('milo', () => data.submitFollow(circle, true))
+    expect(await as('milo', () => data.loadCircle(circle))).toMatchObject({ isFollowing: true })
 
     for (const user of ['odessa', 'juno', 'milo'] as const) {
       const repo = await publicRepo(dids.get(user)!)
@@ -202,6 +202,26 @@ describe('a private circle', () => {
         expect(repo).not.toContain(secret)
       }
     }
+  })
+
+  it('stays open to a member who unfollows it', async () => {
+    const feed = async (scope: 'followed' | 'public') => {
+      const { threads } = await as('milo', () => data.loadFeed(scope, 'new', 1))
+      return threads.map(({ circle: { name } }) => name)
+    }
+    expect(await feed('followed')).toContain(CIRCLE)
+    expect(await feed('public')).not.toContain(CIRCLE)
+
+    await as('milo', () => data.submitFollow(circle, false))
+    expect(await feed('followed')).not.toContain(CIRCLE)
+    const directory = await as('milo', () => data.loadCircles())
+    expect(directory.find(({ circle: { name } }) => name === CIRCLE)).toMatchObject({
+      isFollowing: false,
+    })
+    expect(await as('milo', () => data.loadThread(thread, 'new'))).not.toBeNull()
+
+    await as('milo', () => data.submitFollow(circle, true))
+    expect(await feed('followed')).toContain(CIRCLE)
   })
 
   it('is never mistaken for a public circle with the same key', async () => {
@@ -231,7 +251,7 @@ describe('a private circle', () => {
   })
 
   it('refuses targets from another circle', async () => {
-    const elsewhere = await as('odessa', () => data.loadFeed('all', 'top', 1))
+    const elsewhere = await as('odessa', () => data.loadFeed('public', 'top', 1))
     const other = elsewhere.threads.find(({ commentCount }) => commentCount > 0)!
     const mixed = { ...circle, author: other.author.did, thread: other.key }
     expect(await as('odessa', () => data.loadThread(mixed, 'new'))).toBeNull()
@@ -333,7 +353,7 @@ it('stores and shows texts as long as people may write them', async () => {
 })
 
 it('orders the comments of a thread the same way at every level', async () => {
-  const world = await as('juno', () => data.loadFeed('all', 'top', 1))
+  const world = await as('juno', () => data.loadFeed('public', 'top', 1))
   const busiest = world.threads.toSorted((a, b) => b.commentCount - a.commentCount)[0]!
   const { author, circle: place, key } = busiest
   const address = { owner: place.owner.did, key: place.key, author: author.did, thread: key }

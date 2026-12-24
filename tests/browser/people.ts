@@ -23,7 +23,7 @@ const words = {
     outdated: "Couldn't refresh this page",
     voteUp: () => 'Vote up',
     score: /^-?\d+$/,
-    pages: { feed: '/', directory: '/circles', newCircle: '/circles/new' },
+    pages: { feed: '/?feed=public', directory: '/circles', newCircle: '/circles/new' },
   },
   effect: {
     comment: 'Add a comment',
@@ -32,7 +32,7 @@ const words = {
     outdated: 'refresh',
     voteUp: (label: string) => `Vote up: ${label}`,
     score: /^-?\d+ points?$/,
-    pages: { feed: '/all', directory: '/circles', newCircle: '/new' },
+    pages: { feed: '/public', directory: '/circles', newCircle: '/new' },
   },
 }
 

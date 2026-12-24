@@ -29,10 +29,10 @@ export type CircleSummary = {
 
 export type CircleDetail = {
   circle: CircleSummary
-  /** People who joined. */
-  members: number
+  /** People who follow it. A private circle can have members who don't. */
+  followers: number
   isOwner: boolean
-  hasJoined: boolean
+  isFollowing: boolean
 }
 
 export type ThreadSummary = {
@@ -173,7 +173,7 @@ export async function describeCircles(
   const counts = db
     .select({
       uri: memberships.circleUri,
-      members: sql<number>`count(distinct ${memberships.did})`.mapWith(Number),
+      followers: sql<number>`count(distinct ${memberships.did})`.mapWith(Number),
     })
     .from(memberships)
     .where(
@@ -184,19 +184,19 @@ export async function describeCircles(
     )
     .groupBy(memberships.circleUri)
     .all()
-  const members = new Map(counts.map((row) => [row.uri, row.members]))
-  const mine = new Set(joined(access, readable))
+  const followers = new Map(counts.map((row) => [row.uri, row.followers]))
+  const mine = new Set(followed(access, readable))
   const person = await people(readable.map(({ ownerDid }) => ownerDid))
   return readable.map((circle) => ({
     circle: summarize(circle, person),
-    members: members.get(circle.uri) ?? 0,
+    followers: followers.get(circle.uri) ?? 0,
     isOwner: circle.ownerDid === access.viewerDid,
-    hasJoined: mine.has(circle),
+    isFollowing: mine.has(circle),
   }))
 }
 
-/** The given circles that the viewer has joined. */
-export function joined(access: Access, readable: ReadableCircle[]): ReadableCircle[] {
+/** The given circles that the viewer follows. */
+export function followed(access: Access, readable: ReadableCircle[]): ReadableCircle[] {
   if (!access.viewerDid) return []
   const rows = db
     .select({ uri: memberships.circleUri })

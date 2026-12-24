@@ -3,7 +3,7 @@ import { AsyncResult } from 'effect/reactivity'
 import { Command, Component, Head, Router, UiSchema } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import { ApiClient } from '#client/ApiClient'
-import { failureText, JoinCircle, LeaveCircle } from '#client/commands'
+import { failureText, FollowCircle, UnfollowCircle } from '#client/commands'
 import { GetCircle, GetCircleThreads } from '#client/queries'
 import { CircleMark } from '#components/marks'
 import { preview } from '#components/preview'
@@ -16,10 +16,10 @@ import { PageEvents } from './events.ts'
 const CirclePageMessage = UiSchema.TaggedEnum({
   Answered: { isRefused: Schema.Boolean },
   AnsweredThreads: { isRefused: Schema.Boolean },
-  ClickedJoin: { circle: Schema.String },
-  ClickedLeave: { circle: Schema.String },
-  ChangedMembership: {},
-  FailedMembership: { reason: Schema.String },
+  ClickedFollow: { circle: Schema.String },
+  ClickedUnfollow: { circle: Schema.String },
+  ChangedFollowing: {},
+  FailedFollowing: { reason: Schema.String },
 })
 
 const CirclePageDef = Html.component({
@@ -48,10 +48,10 @@ const CirclePageDef = Html.component({
   },
 })
 
-const onMembership = Command.match({
-  onSuccess: () => CirclePageMessage.ChangedMembership(),
+const onFollowing = Command.match({
+  onSuccess: () => CirclePageMessage.ChangedFollowing(),
   onFailure: (error: { readonly _tag: string }) =>
-    CirclePageMessage.FailedMembership({ reason: failureText(error) }),
+    CirclePageMessage.FailedFollowing({ reason: failureText(error) }),
 })
 
 const CirclePageNoDeps = CirclePageDef.make({
@@ -62,16 +62,16 @@ const CirclePageNoDeps = CirclePageDef.make({
         ? $.evolve({ isRefused }).emit(PageEvents.Missed())
         : $.evolve({ isRefused }),
     AnsweredThreads: ($, { isRefused }) => $.evolve({ areThreadsRefused: isRefused }),
-    ClickedJoin: ($, query) =>
+    ClickedFollow: ($, query) =>
       $.evolve({ error: null }).run(
-        JoinCircle.make({ params: $.props.route.params, query }).pipe(onMembership),
+        FollowCircle.make({ params: $.props.route.params, query }).pipe(onFollowing),
       ),
-    ClickedLeave: ($, query) =>
+    ClickedUnfollow: ($, query) =>
       $.evolve({ error: null }).run(
-        LeaveCircle.make({ params: $.props.route.params, query }).pipe(onMembership),
+        UnfollowCircle.make({ params: $.props.route.params, query }).pipe(onFollowing),
       ),
-    ChangedMembership: ($) => $.model,
-    FailedMembership: ($, { reason }) => $.evolve({ error: reason }),
+    ChangedFollowing: ($) => $.model,
+    FailedFollowing: ($, { reason }) => $.evolve({ error: reason }),
   },
   // Titles stay in the browser's history after signing out. A private circle
   // has the one of a page that doesn't exist.
@@ -96,7 +96,7 @@ const CirclePageNoDeps = CirclePageDef.make({
     const href = (search: Partial<typeof route.search>) =>
       AppRoute.Circle.href({ params: route.params, search: { ...route.search, ...search } })
     const newThread = AppRoute.NewThread.href({ params: route.params })
-    const isBusy = h.isRunning(JoinCircle) || h.isRunning(LeaveCircle)
+    const isBusy = h.isRunning(FollowCircle) || h.isRunning(UnfollowCircle)
 
     return Answer(h, {
       result: h.queries.circle,
@@ -117,7 +117,7 @@ const CirclePageNoDeps = CirclePageDef.make({
                       .class('flex flex-wrap items-center gap-2 text-sm text-muted')
                       .children(
                         h.span.class('tag').children(circle.isPrivate ? 'Private' : 'Public'),
-                        `${count(circle.members, 'person', 'people')} joined, run by ${circle.owner}`,
+                        `${count(circle.followers, 'follower', 'followers')}, run by ${circle.owner}`,
                       ),
                   ),
               ),
@@ -129,7 +129,7 @@ const CirclePageNoDeps = CirclePageDef.make({
                 .children(
                   circle.isOwner
                     ? 'Only people you add can see this circle or find out that it exists.'
-                    : 'Only its members can see this circle. Leaving takes it off your home page, and only its owner can end your access.',
+                    : 'Only its members can see this circle. Follow it to have its threads on your home page. Unfollowing keeps your access, and only its owner can remove you.',
                 ),
             isSignedIn &&
               h.div.class('flex flex-wrap items-center gap-2').children(
@@ -140,11 +140,11 @@ const CirclePageNoDeps = CirclePageDef.make({
                   .class('button')
                   .on(
                     'click',
-                    circle.isJoined
-                      ? CirclePageMessage.ClickedLeave({ circle: circle.uri })
-                      : CirclePageMessage.ClickedJoin({ circle: circle.uri }),
+                    circle.isFollowing
+                      ? CirclePageMessage.ClickedUnfollow({ circle: circle.uri })
+                      : CirclePageMessage.ClickedFollow({ circle: circle.uri }),
                   )
-                  .children(circle.isJoined ? 'Leave' : 'Join'),
+                  .children(circle.isFollowing ? 'Unfollow' : 'Follow'),
                 circle.isPrivate &&
                   circle.isOwner &&
                   h.a
@@ -157,7 +157,7 @@ const CirclePageNoDeps = CirclePageDef.make({
             !isSignedIn &&
               h.p(
                 h.a.attr('href', AppRoute.SignIn.href()).class('link').children('Sign in'),
-                ' to join, vote and write.',
+                ' to follow, vote and write.',
               ),
           ),
           h.div.class('flex items-center justify-between pb-4').children(
@@ -193,8 +193,8 @@ export const CirclePage = CirclePageNoDeps.pipe(
     Layer.mergeAll(
       GetCircle.layer,
       GetCircleThreads.layer,
-      JoinCircle.layer,
-      LeaveCircle.layer,
+      FollowCircle.layer,
+      UnfollowCircle.layer,
     ).pipe(Layer.provide(ApiClient.layer)),
   ),
 )

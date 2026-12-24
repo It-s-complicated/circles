@@ -5,7 +5,7 @@ import { Emblem } from '@/components/Emblem.tsx'
 import { PageTitle } from '@/components/Form.tsx'
 import { createLoaded } from '@/components/Loaded.tsx'
 import { Notice } from '@/components/Notice.tsx'
-import { PrivateTag } from '@/components/Threads.tsx'
+import { countOf, PrivateTag } from '@/components/Threads.tsx'
 import { circlePath } from '@/data/address.ts'
 import { getCircles } from '@/data/circles.ts'
 
@@ -43,8 +43,8 @@ export default function AllCircles() {
                   <Show when={detail().circle.private}>
                     <PrivateTag />
                   </Show>
-                  {detail().members} joined
-                  {detail().hasJoined ? ' · including you' : ''}
+                  {countOf(detail().followers, 'follower')}
+                  {detail().isFollowing ? ' · you follow it' : ''}
                 </p>
               </div>
             </li>

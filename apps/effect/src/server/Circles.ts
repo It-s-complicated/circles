@@ -63,10 +63,10 @@ export class Circles extends Context.Service<
       viewer: MaybeViewer,
       circle: NewCircle,
     ): Effect.Effect<CircleRef, SignInRequired | PdsUnavailable>
-    setJoined(
+    setFollowing(
       viewer: MaybeViewer,
       ref: CircleRef,
-      membership: { readonly circle: string; readonly joined: boolean },
+      change: { readonly circle: string; readonly follow: boolean },
     ): Effect.Effect<void, CircleNotFound | SignInRequired | PdsUnavailable>
     createThread(
       viewer: MaybeViewer,
@@ -229,7 +229,7 @@ export class Circles extends Context.Service<
         get: Effect.fn('Circles.get')((viewer, ref) => access.circle(viewer, ref, findCircle)),
         threads: Effect.fn('Circles.threads')((viewer, ref, options) =>
           access.circle(viewer, ref, ({ circle, visibility }) =>
-            index.threads(visibility, { ...options, circle, scope: 'all' }),
+            index.threads(visibility, { ...options, circle }),
           ),
         ),
         thread: Effect.fn('Circles.thread')((viewer, ref) =>
@@ -285,19 +285,19 @@ export class Circles extends Context.Service<
           return { owner: viewer.name, key: RecordKey.make(space.ref.skey) }
         }),
 
-        setJoined: Effect.fn('Circles.setJoined')(function* (maybeViewer, ref, membership) {
-          const { joined } = membership
+        setFollowing: Effect.fn('Circles.setFollowing')(function* (maybeViewer, ref, change) {
+          const { follow } = change
           const { client, viewer } = yield* signedIn(maybeViewer)
           const { circle, own } = yield* access.circle(viewer, ref, ({ circle, visibility }) =>
             index.ownSubscriptions(visibility, circle).pipe(Effect.map((own) => ({ circle, own }))),
           )
-          if (circle.id !== membership.circle) return yield* new CircleNotFound()
-          if (joined && own.length > 0) return
+          if (circle.id !== change.circle) return yield* new CircleNotFound()
+          if (follow && own.length > 0) return
           yield* write(
             client,
             circle,
             viewer.did,
-            joined
+            follow
               ? [
                   {
                     rkey: yield* nextKey,

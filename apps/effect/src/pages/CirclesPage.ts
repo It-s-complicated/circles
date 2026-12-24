@@ -27,13 +27,13 @@ const CircleRow = <M>(h: Html.H<M>, circle: Circle) =>
                 .class('wrap-anywhere after:absolute after:inset-0 hover:underline')
                 .children(circle.name),
               circle.isPrivate && h.span.class('tag').children('Private'),
-              circle.isJoined && h.span.class('tag').children('Joined'),
+              circle.isFollowing && h.span.class('tag').children('Following'),
             ),
           h.p.class('max-w-prose text-muted wrap-anywhere').children(circle.description),
           h.p
             .class('text-sm text-muted')
             .children(
-              `${count(circle.members, 'person', 'people')} joined, ${count(circle.threads, 'thread', 'threads')}`,
+              `${count(circle.followers, 'follower', 'followers')}, ${count(circle.threads, 'thread', 'threads')}`,
             ),
         ),
     )

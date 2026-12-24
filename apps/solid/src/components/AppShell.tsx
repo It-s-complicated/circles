@@ -220,7 +220,7 @@ function MenuLinks(props: { viewer: Viewer | null }) {
               <For
                 each={viewer().circles}
                 keyed={(circle) => circlePath(circle)}
-                fallback={<li class="px-3 text-sm text-soft">You haven't joined any yet.</li>}
+                fallback={<li class="px-3 text-sm text-soft">You don't follow any yet.</li>}
               >
                 {(circle) => (
                   <li>
