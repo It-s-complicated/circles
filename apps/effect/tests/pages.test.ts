@@ -113,7 +113,7 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('page
         ],
         [`${circle}/members`, ['Add someone', 'Remove page-member.test']],
         [`${circle}/new`, ['Title', 'Post the thread']],
-        [circle, ['1 follower,', 'Unfollow', 'Only people you add can see this circle']],
+        [circle, [' followers, run by ', 'Unfollow', 'Only people you add can see this circle']],
         ['/public', ['From every public circle']],
         ['/circles', ['Following']],
         ['/new', ['What is it about?', 'Only people you add', 'You can’t change this later']],
