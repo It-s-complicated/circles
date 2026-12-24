@@ -53,7 +53,11 @@ export function createLoaded<Args extends [] | unknown[], T>(
   const id = Symbol('loaded')
   let last: { key: string; value: T } | undefined
   let latest: Promise<T> | undefined
-  onCleanup(() => markOutdated(id, false))
+  onCleanup(() => {
+    // What is still loading has nobody to tell any more.
+    latest = undefined
+    markOutdated(id, false)
+  })
 
   return createMemo(() => {
     const key = load.keyFor(...args())

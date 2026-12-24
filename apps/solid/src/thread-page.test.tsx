@@ -269,3 +269,19 @@ it('never shows one order of comments as another', async () => {
   expect(await main.findByRole('heading', { name: "That didn't work" })).toBeVisible()
   expect(main.queryByText('I need to know.')).toBeNull()
 })
+
+it('says nothing about a page that was left before its refresh failed', async () => {
+  const main = await openThread()
+  await main.findByText('I need to know.')
+  let fail!: (reason: Error) => void
+  api.loadThread.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)))
+  api.loadThread.mockClear()
+  comeBack()
+  await vi.waitFor(() => expect(api.loadThread).toHaveBeenCalled())
+  fireEvent.click(screen.getByRole('link', { name: 'New circle', hidden: true }))
+  await main.findByRole('heading', { name: 'New circle' })
+
+  fail(new Error('offline'))
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(screen.queryByText(/Couldn't refresh this page/)).toBeNull()
+})
