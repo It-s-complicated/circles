@@ -6,6 +6,8 @@ Public visitors can browse circles and threads. Signed-in users can create publi
 
 Both apps run on one [local network](../packages/network/README.md) with one seed. The [parity test](../tests/parity.test.mjs) checks that the same person finds the same circles, comments and scores in both. The [interop test](../tests/interop.test.mjs) uses one circle through both. The [rules test](../tests/rules.ts) lets several people use one circle in any order, or at the same moment, and checks what each of them sees. None of them needs `pnpm dev`.
 
+[What decentralized PDSes change](decentralized-pds.md) explains the surprises behind many of these decisions.
+
 ## Agreed behavior
 
 These are decisions for both apps. [What to build next](https://github.com/It-s-complicated/circles/issues/8) says which of them are still to do.
