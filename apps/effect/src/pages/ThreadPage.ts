@@ -9,7 +9,8 @@ import { CircleMark } from '#components/marks'
 import { preview } from '#components/preview'
 import { ReplyForm } from '#components/ReplyForm'
 import { Answer, isNotFound, lastAnswer, onAnswer, OutdatedNote } from '#components/states'
-import { count, Prose, Time } from '#components/text'
+import { count, Prose } from '#components/text'
+import { TimeAgo } from '#components/TimeAgo'
 import { circleHref } from '#components/threads'
 import { VoteControl } from '#components/VoteControl'
 import { AppRoute } from '#routes'
@@ -75,7 +76,7 @@ const ThreadPageNoDeps = Html.component({
                   .children(circle.name),
                 circle.isPrivate && h.span.class('tag').children('Private'),
                 h.span(thread.author.name),
-                Time(h, thread.createdAt),
+                TimeAgo(h, { key: 'time', props: { date: thread.createdAt } }),
               ),
             h.h1.class('page-title').children(thread.title),
             h.div.class('max-w-prose text-lg').children(Prose(h, thread.text)),

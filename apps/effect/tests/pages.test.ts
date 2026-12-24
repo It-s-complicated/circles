@@ -111,6 +111,9 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('page
           thread,
           ['Add a comment', 'is what page-owner.test wants', 'is what page-member.test wants'],
         ],
+        ...[circle, thread].map(
+          (path) => [path, ['Just now<', '<span class="time-exact">']] as const,
+        ),
         [`${circle}/members`, ['Add someone', 'Remove page-member.test']],
         [`${circle}/new`, ['Title', 'Post the thread']],
         ['/new', ['What is it about?', 'Only people you add']],
