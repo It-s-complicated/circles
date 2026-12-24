@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -39,6 +39,8 @@ export type Launch = {
   isBuilt?: boolean
   /** Keeps Vite's caches here, so that this can run next to `pnpm dev`. */
   cacheDir?: string
+  /** Also keeps what each app prints here, in a file like `effect.log`. */
+  logsDir?: string
 }
 
 export type Running = {
@@ -166,12 +168,18 @@ function startApp(app: AppOptions, options: Launch, network: Network, shortcuts:
       ...(options.cacheDir && { VITE_CACHE_DIR: join(options.cacheDir, name) }),
     },
   })
+  if (options.logsDir) mkdirSync(options.logsDir, { recursive: true })
+  const log = options.logsDir && createWriteStream(join(options.logsDir, `${name}.log`))
   for (const [from, to] of [
     [child.stdout, process.stdout],
     [child.stderr, process.stderr],
   ] as const) {
-    createInterface(from).on('line', (line) => to.write(`${name.padEnd(6)} │ ${line}\n`))
+    createInterface(from).on('line', (line) => {
+      to.write(`${name.padEnd(6)} │ ${line}\n`)
+      if (log) log.write(`${line}\n`)
+    })
   }
+  if (log) child.once('close', () => log.end())
   return child
 }
 

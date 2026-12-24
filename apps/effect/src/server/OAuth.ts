@@ -16,6 +16,7 @@ import { Did, SignInRequired } from '#domain/Circle'
 import { circle } from '#lexicons/de/einzelmensch/circles'
 import { Agents } from './Agents.ts'
 import { makeFetch } from './Atproto.ts'
+import { logFailure } from './Logs.ts'
 import { collections } from './Records.ts'
 import { Sessions } from './Sessions.ts'
 import { Settings } from './Settings.ts'
@@ -24,7 +25,13 @@ import { Settings } from './Settings.ts'
 export class SignInFailed extends Schema.TaggedError<
   SignInFailed,
   { readonly brand: unique symbol }
->()('SignInFailed', { cause: Schema.Defect() }) {}
+>()('SignInFailed', {
+  /** Why this app refused. Without it, the PDS or the connection to it is in `cause`. */
+  code: Schema.optionalKey(
+    Schema.Literals(['OtherBrowser', 'OtherPds', 'OtherSite', 'NoSuchName']),
+  ),
+  cause: Schema.optionalKey(Schema.Defect()),
+}) {}
 
 /**
  * What the app asks for: the garden.msg collections in the public repo, private
@@ -166,14 +173,14 @@ export class OAuth extends Context.Service<
             finish: Effect.fn('OAuth.finish')(function* (params, browser) {
               const { session, state } = yield* attempt(() => client.callback(params))
               if (state === null || state !== browser) {
-                return yield* new SignInFailed({ cause: 'This sign-in started in another browser' })
+                return yield* new SignInFailed({ code: 'OtherBrowser' })
               }
               // Only this PDS is indexed, so an account from elsewhere would
               // write things that never show up.
               const { aud } = yield* attempt(() => session.getTokenInfo())
               if (new URL(aud).origin !== pdsUrl) {
                 yield* attempt(() => client.revoke(session.did)).pipe(Effect.ignore)
-                return yield* new SignInFailed({ cause: 'The account is on another PDS' })
+                return yield* new SignInFailed({ code: 'OtherPds' })
               }
               return session.did
             }),
@@ -192,7 +199,7 @@ export class OAuth extends Context.Service<
                   // The PDS said the session is over, as opposed to not answering.
                   (isExpectedSessionError(error.cause)
                     ? sessions.endAll(did)
-                    : Effect.logWarning('Could not restore a session', error)
+                    : logFailure('Could not restore a session', error)
                   ).pipe(Effect.andThen(new SignInRequired())),
                 ),
               ),

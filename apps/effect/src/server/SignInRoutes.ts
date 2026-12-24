@@ -3,6 +3,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { AppRoute } from '#routes'
 import type { Did } from '#domain/Circle'
 import { Identities } from './Identities.ts'
+import { logFailure } from './Logs.ts'
 import { OAuth, SignInFailed } from './OAuth.ts'
 import { Sessions } from './Sessions.ts'
 import { Settings } from './Settings.ts'
@@ -15,7 +16,7 @@ export const formIsFrom = (origin: string) =>
     Effect.flatMap(({ headers }) =>
       headers['origin'] === origin
         ? Effect.void
-        : Effect.fail(new SignInFailed({ cause: 'The form was on another site' })),
+        : Effect.fail(new SignInFailed({ code: 'OtherSite' })),
     ),
   )
 
@@ -38,7 +39,7 @@ export const SignInRoutes = HttpRouter.use(
       status: 303,
     })
     const orFailed = Effect.catch((error: unknown) =>
-      Effect.logInfo('A sign-in failed', error).pipe(Effect.as(failed)),
+      logFailure('A sign-in failed', error).pipe(Effect.as(failed)),
     )
     const fromHere = formIsFrom(publicUrl)
 
@@ -70,7 +71,7 @@ export const SignInRoutes = HttpRouter.use(
           const { handle } = yield* HttpServerRequest.schemaBodyUrlParams(HandleForm)
           const did = yield* identities.findNow(handle.replace(/^@/, ''))
           if (Option.isNone(did)) {
-            return yield* new SignInFailed({ cause: 'No account here has that name' })
+            return yield* new SignInFailed({ code: 'NoSuchName' })
           }
           return yield* start(did.value)
         }).pipe(orFailed),
