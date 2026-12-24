@@ -74,7 +74,7 @@ Spaces give access control, not encryption: PDS operators and this server can re
    points outside its own space, so neither side can affect the other's threads or counts.
 9. **No caching.** Every response is `Cache-Control: private, no-store`. Hovering a link loads code, never
    data. Following a link, going back and coming back to a tab load everything on the page again, the menu
-   included, and so does a change that was refused. When the account changes, every open tab starts
+   included. So do a change that was refused, and every minute while the tab is visible. When the account changes, every open tab starts
    over, which drops all it had loaded. If loading a page again fails, it keeps what it shows and says so,
    because that is no answer about access. A refusal is one, and removes it for good (`createLoaded`).
 10. **Access is given to accounts, not names.** Adding a member looks up who has the handle at that
