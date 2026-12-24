@@ -45,18 +45,12 @@ function NewThreadForm(props: { address: CircleAddress }) {
   return (
     <form class="space-y-5 card p-5 sm:p-6" method="post" action={createThread.with(props.address)}>
       <FormMessage message={issues()['form']} />
-      <Field
-        name="title"
-        label="Title"
-        maxlength={LIMITS.title}
-        required
-        issue={issues()['title']}
-      />
+      <Field name="title" label="Title" limit={LIMITS.title} required issue={issues()['title']} />
       <Field
         name="text"
         label="What's on your mind?"
         rows={6}
-        maxlength={LIMITS.text}
+        limit={LIMITS.post}
         required
         issue={issues()['text']}
       />

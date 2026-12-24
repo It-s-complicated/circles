@@ -3,9 +3,10 @@ import { Command, Component, Head, Router, UiSchema, Validation } from 'effect/u
 import { Html } from 'effect/ui/html'
 import { ApiClient } from '#client/ApiClient'
 import { CreateCircle, failureText } from '#client/commands'
-import { TextArea, TextField } from '#components/fields'
+import { atMost, TextArea, TextField } from '#components/fields'
 import { CircleMark } from '#components/marks'
-import { CircleRef, limits } from '#domain/Circle'
+import { CircleRef } from '#domain/Circle'
+import { limits } from '#domain/limits'
 import { AppRoute } from '#routes'
 
 const Navigation = Router.navigable(AppRoute)
@@ -13,12 +14,10 @@ const Navigation = Router.navigable(AppRoute)
 const CircleValidation = Validation.make({
   name: {
     required: 'Give the circle a name',
-    rules: [Validation.Rule.maxLength(limits.name, `At most ${limits.name} characters`)],
+    rules: [atMost(limits.name)],
   },
   description: {
-    rules: [
-      Validation.Rule.maxLength(limits.description, `At most ${limits.description} characters`),
-    ],
+    rules: [atMost(limits.description)],
   },
 })
 
@@ -102,6 +101,7 @@ const NewCirclePageNoDeps = Html.component({
           TextField(h, {
             key: 'name',
             label: 'Name',
+            limit: limits.name,
             value: name.value,
             error: name._tag === 'Invalid' ? name.errors[0] : null,
             attributes: { autocomplete: 'off' },
@@ -110,6 +110,7 @@ const NewCirclePageNoDeps = Html.component({
           TextArea(h, {
             key: 'description',
             label: 'What is it about?',
+            limit: limits.description,
             hint: 'Optional',
             rows: 3,
             value: description.value,
