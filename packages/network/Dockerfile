@@ -1,5 +1,5 @@
-# A pull request preview: both production builds on one PLC directory and PDS,
-# seeded on start. See docs/previews.md.
+# A pull request preview: both production builds on one seeded PLC directory and
+# PDS. See docs/previews.md.
 FROM node:26-bookworm-slim AS workspace
 # Coolify declares these two as build arguments after every FROM. They hold the
 # preview's own addresses, so unless every stage empties them, no pull request
@@ -21,7 +21,7 @@ COPY apps apps
 RUN pnpm build
 
 # Only what runs. Most of a build's time goes into storing this image.
-FROM workspace
+FROM workspace AS runtime
 ENV COOLIFY_URL= COOLIFY_FQDN=
 RUN --mount=type=cache,id=pnpm,target=/pnpm pnpm install --prod --frozen-lockfile --store-dir=/pnpm
 RUN mkdir .data && chown node:node .data
@@ -29,9 +29,16 @@ RUN mkdir .data && chown node:node .data
 COPY --from=build /app/packages/network packages/network
 COPY apps/solid/drizzle apps/solid/drizzle
 COPY apps/effect/server.ts apps/effect/
+
+# From here on it belongs to one pull request. Coolify's ARG comes after the
+# empty ENV from above, so COOLIFY_URL has its value again.
+FROM runtime
+USER node
+# While this runs, the preview before it still answers. Without an address, the
+# container seeds when it starts.
+RUN --network=none [ -z "$COOLIFY_URL" ] || node packages/network/src/preview.ts --seed-only
 COPY --from=build /app/apps/solid/dist apps/solid/dist
 COPY --from=build /app/apps/effect/dist apps/effect/dist
-USER node
 # Effect's server listens on loopback without it.
 ENV HOST=0.0.0.0
 EXPOSE 3100 3200 3301

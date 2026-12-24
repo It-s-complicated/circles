@@ -18,6 +18,10 @@ Sign in as `rngesus.test` with the password `circles-dev`, as [anyone else](../p
 
 The [Dockerfile](../packages/network/Dockerfile) installs everything to build the apps, then makes the image from the production dependencies and what was built. Pull requests with the same lockfile share the installed layers. The first build after 00:00 UTC takes longest, because Coolify's nightly cleanup deletes the build cache.
 
+The seed is written during the build too. Later pushes reuse it until the network's code changes or the build cache is gone, and then the seeded accounts get new DIDs.
+
+The preview from the last push answers until the build is done. Coolify removes it before it starts the new one, so the addresses answer 503 for about 20 seconds.
+
 ## Data
 
 There is no volume. **Every deployment starts from the seed again**, so accounts and posts made in a preview last until the next push to its pull request. Restarting the container keeps them. Previews share nothing with each other.
