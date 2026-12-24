@@ -10,8 +10,8 @@ import { launch } from '../packages/network/src/launch.ts'
 /**
  * Both apps on one temporary, seeded network, next to a running `pnpm dev`.
  * Test files run at the same time, so each picks its own `slot` of ports:
- * parity 0, interop 1, rules 2 and browser 3. `isBuilt` runs what `pnpm build`
- * made, which has no development sign-in. `logsDir` keeps what they print.
+ * parity 0, interop 1, rules 2, browser 3 and at once 4. `isBuilt` runs what
+ * `pnpm build` made, which has no development sign-in. `logsDir` keeps what they print.
  *
  * @param {number} slot
  * @param {{ isBuilt?: boolean, logsDir?: string }} [options]

@@ -4,7 +4,7 @@
 
 Public visitors can browse circles and threads. Signed-in users can create public or private circles, follow and unfollow them, start threads, reply and vote. Home has the threads of the circles they follow, and Public those of every public one. Both apps sort thread lists by New or Top. Owners hide and restore threads and comments, and lock and pin threads. Private circle owners control who has access. Unfollowing a circle and losing access are separate operations.
 
-Both apps run on one [local network](../packages/network/README.md) with one seed. The [parity test](../tests/parity.test.mjs) checks that the same person finds the same circles, comments and scores in both. The [interop test](../tests/interop.test.mjs) uses one circle through both. The [rules test](../tests/rules.ts) lets several people use one circle in any order and checks what each of them sees. None of them needs `pnpm dev`.
+Both apps run on one [local network](../packages/network/README.md) with one seed. The [parity test](../tests/parity.test.mjs) checks that the same person finds the same circles, comments and scores in both. The [interop test](../tests/interop.test.mjs) uses one circle through both. The [rules test](../tests/rules.ts) lets several people use one circle in any order, or at the same moment, and checks what each of them sees. None of them needs `pnpm dev`.
 
 ## Agreed behavior
 
@@ -35,6 +35,8 @@ On a temporary local network with `@atproto/pds` 0.7.3, a member calling `com.at
 Someone the owner adds again can open the circle at once, but what they wrote before stays gone from both apps until they write something new. Then all of it comes back. Their records were in their own repo the whole time, and the Space host only lists a repo again when it changes. So leaving isn't deleting, and the confirmation message has to say so.
 
 Revisit self-removal when the local PDS supports it. Test with a member who has posted, replied, voted and unfollowed. Verify access from a fresh session, what other members see, and whether the same records reappear when the owner adds the member again. Use the results to write the confirmation message.
+
+Removing someone while they are writing can go wrong. `@atproto/pds` 0.7.3 checks that they are a member and lists them as a writer in two steps. When the removal comes in between, they are no longer a member but still a writer, so what they wrote stays in the circle, and removing them again changes nothing. On the PDS alone this happened in 19 of 400 tries. Both apps therefore also call `com.atproto.space.removeWriter` after a removal, and then it didn't happen in 400. The [test](../tests/at-once.test.ts) that found this still watches for it.
 
 ## Experiment — one network for both apps
 
