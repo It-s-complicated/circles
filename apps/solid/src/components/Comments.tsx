@@ -141,7 +141,7 @@ export function CommentForm(props: CommentFormProps) {
         name="text"
         label={props.label}
         rows={3}
-        maxlength={LIMITS.text}
+        limit={LIMITS.comment}
         required
         autofocus={props.autofocus}
         issue={issues()['text']}
