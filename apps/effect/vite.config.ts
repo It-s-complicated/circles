@@ -1,6 +1,7 @@
 import { strict } from '@effect/tsgo/oxlint-presets'
 import tailwindcss from '@tailwindcss/vite'
 import { plugin as effectUi } from 'effect/ui/html/HtmlServerVite'
+import { markdown } from 'effect/ui/html/MarkdownVite'
 import { defineConfig } from 'vite-plus'
 
 // The build test has its own, so it never replaces what `pnpm build` made.
@@ -23,6 +24,7 @@ export default defineConfig({
         'src',
         'assets',
         'node_modules',
+        '../../docs',
         '../../node_modules',
         '../../packages/network/src/world.ts',
       ],
@@ -39,6 +41,7 @@ export default defineConfig({
       }),
     },
     effectUi({ entry: '/src/entry.server.ts', serverOutDir: `${outDir}/server` }),
+    markdown(),
     tailwindcss(),
   ],
   test: {

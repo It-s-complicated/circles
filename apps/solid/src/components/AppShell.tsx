@@ -211,6 +211,11 @@ function MenuLinks(props: { viewer: Viewer | null }) {
             All circles
           </a>
         </li>
+        <li>
+          <a class={menuLink} href="/solid-and-effect">
+            Solid and Effect
+          </a>
+        </li>
       </ul>
       <Show when={props.viewer}>
         {(viewer) => (

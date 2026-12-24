@@ -13,6 +13,7 @@ const kinds = [
   'members',
   'new thread',
   'new circle',
+  'comparison',
 ] as const
 
 /** Complaints from the page itself, such as a script that failed or a style that wasn't allowed. */
@@ -39,6 +40,7 @@ for (const kind of kinds) {
       members: `${thread.circle}/members`,
       'new thread': `${thread.circle}/new`,
       'new circle': words.pages.newCircle,
+      comparison: '/solid-and-effect',
     }[kind]
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })

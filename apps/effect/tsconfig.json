@@ -4,7 +4,12 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
-    "types": ["node", "vite-plus/client", "effect/ui/html/HtmlServerViteDocument"],
+    "types": [
+      "node",
+      "vite-plus/client",
+      "effect/ui/html/HtmlServerViteDocument",
+      "effect/ui/html/MarkdownContent"
+    ],
     "noEmit": true,
     "strict": true,
     "exactOptionalPropertyTypes": true,

@@ -21,6 +21,7 @@ export const AppRoute = Route.union({
   Public: Route.make('/public', { search: list }),
   Circles: Route.make('/circles'),
   NewCircle: Route.make('/new'),
+  SolidAndEffect: Route.make('/solid-and-effect'),
   SignIn: Route.make('/sign-in', { search: { failed: Schema.optional(Schema.Literal('1')) } }),
   Circle: Route.make('/c/:owner/:key', { params: circle, search: list }),
   NewThread: Route.make('/c/:owner/:key/new', { params: circle }),

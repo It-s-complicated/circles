@@ -3,6 +3,7 @@ import solid from '@solidjs/vite-plugin'
 import tailwindcss from '@tailwindcss/vite'
 import solidStrict from 'eslint-plugin-solid/configs/v2-strict'
 import { fileRoutes } from 'filesystem-routing/vite'
+import { marked } from 'marked'
 import { defineConfig } from 'vite-plus'
 
 const generated = ['src/lexicons/**', 'drizzle/**', '*.d.ts', '.claude/**', 'lexicons/**']
@@ -67,6 +68,14 @@ export default defineConfig({
       // Also compile the `?pick=` route modules emitted by fileRoutes.
       extensions: ['.jsx', '.tsx'],
     }),
+    {
+      // Only for our own files in `docs`: nothing in them gets escaped.
+      name: 'markdown',
+      transform: (source, id) =>
+        id.endsWith('.md')
+          ? { code: `export default ${JSON.stringify(marked.parse(source))}`, map: null }
+          : undefined,
+    },
     fileRoutes({ httpMethods: true, types: 'file-routes.d.ts' }),
     tailwindcss(),
   ],
@@ -79,7 +88,7 @@ export default defineConfig({
     // Vite's defaults, and that data.
     fs: {
       // Restrict Vite to this app and workspace dependencies, excluding the local network's keys.
-      allow: ['.', '../../node_modules', '../../packages/network/src/world.ts'],
+      allow: ['.', '../../docs', '../../node_modules', '../../packages/network/src/world.ts'],
       deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', `${dataDir}/**`],
     },
     // Set by `dev-https`, which shares the dev server with other devices.

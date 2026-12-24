@@ -137,6 +137,7 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('page
         [circle, [' followers, run by ', 'Unfollow', 'Only people you add can see this circle']],
         ['/public', ['From every public circle']],
         ['/circles', ['Following']],
+        ['/solid-and-effect', ['Solid and Effect</h1>', '181 kB</td>', 'Which one, then?</h2>']],
         ['/new', ['What is it about?', 'Only people you add', 'You can’t change this later']],
       ] as const) {
         const { body } = yield* app.request(owner, 'GET', path)

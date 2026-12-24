@@ -18,6 +18,8 @@ ENV COOLIFY_URL= COOLIFY_FQDN=
 RUN --mount=type=cache,id=pnpm,target=/pnpm pnpm install --frozen-lockfile --store-dir=/pnpm
 COPY packages/network packages/network
 COPY apps apps
+# Both apps show it.
+COPY docs/solid-and-effect.md docs/
 RUN pnpm build
 
 # Only what runs. Most of a build's time goes into storing this image.
