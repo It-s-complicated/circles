@@ -1,7 +1,9 @@
 import { Option } from 'effect'
 import { AsyncResult } from 'effect/reactivity'
+import type { Query } from 'effect/ui'
 import type { Html } from 'effect/ui/html'
 import { failureText } from '#client/commands'
+import type { GetThread } from '#client/queries'
 import { AppRoute } from '#routes'
 
 export const Loading = <M>(h: Html.H<M>, label: string) =>
@@ -48,6 +50,74 @@ const isMissing = (error: { readonly _tag: string }) =>
 export const isNotFound = <A, E extends { readonly _tag: string }>(
   result: AsyncResult.AsyncResult<A, E>,
 ) => AsyncResult.isFailure(result) && Option.exists(AsyncResult.error(result), isMissing)
+
+/** Failures without an answer. They say nothing about what the viewer may read. */
+const unanswered = {
+  HttpApiClientError: true,
+  PdsUnavailable: true,
+} satisfies { readonly [Tag in Query.Error<typeof GetThread>['_tag']]?: true }
+const isUnanswered = (error: { readonly _tag: string }) => error._tag in unanswered
+
+type Failable<A, E extends { readonly _tag: string }> = AsyncResult.AsyncResult<A, E>
+
+/** Tells a page about each answer to its query, and whether that was a refusal. */
+export const onAnswer = <A, E extends { readonly _tag: string }, M>(
+  result: Failable<A, E>,
+  message: (answer: { readonly isRefused: boolean }) => M,
+): M | undefined => {
+  if (AsyncResult.isSuccess(result)) return message({ isRefused: false })
+  return AsyncResult.isFailure(result) && !Option.exists(AsyncResult.error(result), isUnanswered)
+    ? message({ isRefused: true })
+    : undefined
+}
+
+/**
+ * What a query lets a page show: its last answer, also while the server can't
+ * be reached. A result remembers its last success through every failure after
+ * it, a refusal included. So a page whose query can be refused has to pass
+ * whether the last answer was, or what was taken away would come back as soon
+ * as the connection drops.
+ */
+export const lastAnswer = <A, E extends { readonly _tag: string }>(
+  result: Failable<A, E>,
+  isRefused = false,
+): Option.Option<A> =>
+  AsyncResult.isSuccess(result) ||
+  (!isRefused && Option.exists(AsyncResult.error(result), isUnanswered))
+    ? AsyncResult.value(result)
+    : Option.none()
+
+/** A query's last answer, or why there is none. */
+export const Answer = <M, A, E extends { readonly _tag: string }, V>(
+  h: Html.H<M>,
+  options: {
+    readonly result: Failable<A, E>
+    readonly isRefused?: boolean
+    readonly loading: string
+    readonly show: (value: A) => V
+  },
+) =>
+  Option.match(lastAnswer(options.result, options.isRefused), {
+    onSome: (value) => options.show(value),
+    onNone: () =>
+      AsyncResult.isFailure(options.result)
+        ? Failure(h, options.result)
+        : Loading(h, options.loading),
+  })
+
+/** Goes last on a page, so that nothing on it moves or starts over. */
+export const OutdatedNote = <M>(
+  h: Html.H<M>,
+  ...results: ReadonlyArray<Failable<unknown, { readonly _tag: string }>>
+) =>
+  results.some((result) => AsyncResult.isFailure(result) && Option.isSome(lastAnswer(result))) &&
+  h.p
+    .key('outdated')
+    .attr('role', 'status')
+    .class(
+      'fixed inset-x-4 bottom-4 z-30 mx-auto w-fit rounded-2xl border border-line bg-raised px-4 py-2 text-sm font-semibold shadow-xl',
+    )
+    .children("Couldn't refresh this page. It shows what was here before.")
 
 /**
  * The same words whether something doesn't exist or is private. Saying which

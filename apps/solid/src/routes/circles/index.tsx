@@ -1,15 +1,16 @@
-import { createMemo, For, Show } from 'solid-js'
+import { For, Show } from 'solid-js'
 import { Title } from '@solidjs/meta'
 
 import { Emblem } from '@/components/Emblem.tsx'
 import { PageTitle } from '@/components/Form.tsx'
+import { createLoaded } from '@/components/Loaded.tsx'
 import { Notice } from '@/components/Notice.tsx'
 import { PrivateTag } from '@/components/Threads.tsx'
 import { circlePath } from '@/data/address.ts'
 import { getCircles } from '@/data/circles.ts'
 
 export default function AllCircles() {
-  const circles = createMemo(() => getCircles())
+  const circles = createLoaded(getCircles, () => [])
   return (
     <>
       <Title>All circles · Circles</Title>

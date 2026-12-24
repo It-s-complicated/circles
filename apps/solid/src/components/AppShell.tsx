@@ -1,5 +1,5 @@
 import type { ParentProps } from 'solid-js'
-import { createEffect, createMemo, For, lazy, onSettled, Show } from 'solid-js'
+import { createEffect, For, lazy, onSettled, Show } from 'solid-js'
 import { revalidate, useBeforeLeave, useIsRouting, useLocation } from '@solidjs/router'
 import Menu from '@lucide/solid/icons/menu'
 import Plus from '@lucide/solid/icons/plus'
@@ -8,6 +8,7 @@ import { circlePath, signInPath } from '@/data/address.ts'
 import { actions, getViewer } from '@/data/circles.ts'
 import type { Viewer } from '@/data/circles.ts'
 
+import { createLoaded } from './Loaded.tsx'
 import { Emblem } from './Emblem.tsx'
 import { displayName } from './Person.tsx'
 
@@ -15,7 +16,7 @@ import { displayName } from './Person.tsx'
 const AccountSwitcher = import.meta.env.DEV ? lazy(() => import('./AccountSwitcher.tsx')) : null
 
 export function AppShell(props: ParentProps) {
-  const viewer = createMemo(() => getViewer())
+  const viewer = createLoaded(getViewer, () => [])
   const isRouting = useIsRouting()
   keepFresh()
   refreshAfterRefusal()
@@ -108,7 +109,7 @@ function refreshAfterRefusal() {
 
 /** Starts over when the account changes, in every tab. Drafts and loaded pages belong to one person. */
 function followAccount() {
-  const viewer = createMemo(() => getViewer())
+  const viewer = createLoaded(getViewer, () => [])
   createEffect(
     () => viewer()?.person.did ?? null,
     (did, previous) => {

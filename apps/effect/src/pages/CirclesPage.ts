@@ -1,11 +1,10 @@
 import { Layer, Schema } from 'effect'
-import { AsyncResult } from 'effect/reactivity'
 import { Component, Head } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import { ApiClient } from '#client/ApiClient'
 import { ListCircles } from '#client/queries'
 import { CircleMark } from '#components/marks'
-import { Empty, Failure, Loading } from '#components/states'
+import { Answer, Empty, OutdatedNote } from '#components/states'
 import { count } from '#components/text'
 import { circleHref } from '#components/threads'
 import type { Circle } from '#domain/Circle'
@@ -61,14 +60,15 @@ const CirclesPageNoDeps = Html.component({
           h.props.isSignedIn &&
             h.a.attr('href', AppRoute.NewCircle.href()).class('button').children('Start a circle'),
         ),
-      AsyncResult.match(h.queries.circles, {
-        onInitial: () => Loading(h, 'Loading circles'),
-        onFailure: (failure) => Failure(h, failure),
-        onSuccess: ({ value }) =>
+      Answer(h, {
+        result: h.queries.circles,
+        loading: 'Loading circles',
+        show: (value) =>
           value.length === 0
             ? Empty(h, { title: 'No circles yet', text: 'The first one could be yours.' })
             : h.ul(value.map((circle) => CircleRow(h, circle))),
       }),
+      OutdatedNote(h, h.queries.circles),
     ),
 })
 

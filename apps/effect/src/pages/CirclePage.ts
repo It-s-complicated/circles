@@ -1,4 +1,4 @@
-import { Layer, Schema } from 'effect'
+import { Layer, Option, Schema } from 'effect'
 import { AsyncResult } from 'effect/reactivity'
 import { Command, Component, Head, Router, UiSchema } from 'effect/ui'
 import { Html } from 'effect/ui/html'
@@ -6,14 +6,15 @@ import { ApiClient } from '#client/ApiClient'
 import { failureText, JoinCircle, LeaveCircle } from '#client/commands'
 import { GetCircle, GetCircleThreads } from '#client/queries'
 import { CircleMark } from '#components/marks'
-import { Empty, Failure, isNotFound, Loading } from '#components/states'
+import { Answer, Empty, isNotFound, lastAnswer, onAnswer, OutdatedNote } from '#components/states'
 import { count } from '#components/text'
 import { SortLinks, Threads } from '#components/threads'
 import { AppRoute } from '#routes'
 import { PageEvents } from './events.ts'
 
 const CirclePageMessage = UiSchema.TaggedEnum({
-  FailedLoad: {},
+  Answered: { isRefused: Schema.Boolean },
+  AnsweredThreads: { isRefused: Schema.Boolean },
   ClickedJoin: { circle: Schema.String },
   ClickedLeave: { circle: Schema.String },
   ChangedMembership: {},
@@ -23,7 +24,11 @@ const CirclePageMessage = UiSchema.TaggedEnum({
 const CirclePageDef = Html.component({
   name: 'CirclePage',
   props: Schema.Struct({ route: AppRoute.subset(['Circle']), isSignedIn: Schema.Boolean }),
-  model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
+  model: Schema.Struct({
+    error: Schema.NullOr(Schema.String),
+    isRefused: Schema.Boolean,
+    areThreadsRefused: Schema.Boolean,
+  }),
   message: CirclePageMessage,
   events: PageEvents,
   queries: {
@@ -31,12 +36,13 @@ const CirclePageDef = Html.component({
       query: GetCircle,
       dropPrevious: true,
       args: ({ props }) => ({ params: props.route.params }),
-      onChange: (result) => (isNotFound(result) ? CirclePageMessage.FailedLoad() : undefined),
+      onChange: (result) => onAnswer(result, CirclePageMessage.Answered),
     },
     threads: {
       query: GetCircleThreads,
       dropPrevious: true,
       args: ({ props }) => ({ params: props.route.params, query: props.route.search }),
+      onChange: (result) => onAnswer(result, CirclePageMessage.AnsweredThreads),
     },
   },
 })
@@ -48,9 +54,13 @@ const onMembership = Command.match({
 })
 
 const CirclePageNoDeps = CirclePageDef.make({
-  init: () => ({ error: null }),
+  init: () => ({ error: null, isRefused: false, areThreadsRefused: false }),
   update: {
-    FailedLoad: ($) => $.emit(PageEvents.Missed()),
+    Answered: ($, { isRefused }) =>
+      isNotFound($.queries.circle)
+        ? $.evolve({ isRefused }).emit(PageEvents.Missed())
+        : $.evolve({ isRefused }),
+    AnsweredThreads: ($, { isRefused }) => $.evolve({ areThreadsRefused: isRefused }),
     ClickedJoin: ($, query) =>
       $.evolve({ error: null }).run(
         JoinCircle.make({ params: $.props.route.params, query }).pipe(onMembership),
@@ -62,13 +72,14 @@ const CirclePageNoDeps = CirclePageDef.make({
     ChangedMembership: ($) => $.model,
     FailedMembership: ($, { reason }) => $.evolve({ error: reason }),
   },
-  head: ({ queries }) => [
+  head: ({ model, queries }) => [
     // Titles stay in the browser's history after signing out. A private circle
     // has the one of a page that doesn't exist.
     Head.title(
-      AsyncResult.isSuccess(queries.circle) && !queries.circle.value.isPrivate
-        ? queries.circle.value.name
-        : 'Circle',
+      lastAnswer(queries.circle, model.isRefused).pipe(
+        Option.filter(({ isPrivate }) => !isPrivate),
+        Option.match({ onNone: () => 'Circle', onSome: ({ name }) => name }),
+      ),
     ),
   ],
   subscriptions: ({ queries }) => [
@@ -76,17 +87,18 @@ const CirclePageNoDeps = CirclePageDef.make({
     (AsyncResult.isInitial(queries.circle) || AsyncResult.isInitial(queries.threads)) &&
       Router.unsettled,
   ],
-  view: (h, { error }) => {
+  view: (h, { areThreadsRefused, error, isRefused }) => {
     const { isSignedIn, route } = h.props
     const href = (search: Partial<typeof route.search>) =>
       AppRoute.Circle.href({ params: route.params, search: { ...route.search, ...search } })
     const newThread = AppRoute.NewThread.href({ params: route.params })
     const isBusy = h.isRunning(JoinCircle) || h.isRunning(LeaveCircle)
 
-    return AsyncResult.match(h.queries.circle, {
-      onInitial: () => Loading(h, 'Loading the circle'),
-      onFailure: (failure) => Failure(h, failure),
-      onSuccess: ({ value: circle }) =>
+    return Answer(h, {
+      result: h.queries.circle,
+      isRefused,
+      loading: 'Loading the circle',
+      show: (circle) =>
         h.div(
           h.header.class('grid gap-4 py-6').children(
             h.div
@@ -150,6 +162,7 @@ const CirclePageNoDeps = CirclePageDef.make({
           ),
           Threads(h, {
             result: h.queries.threads,
+            isRefused: areThreadsRefused,
             isSignedIn,
             showCircle: false,
             page: route.search.page,
@@ -161,6 +174,7 @@ const CirclePageNoDeps = CirclePageDef.make({
                 ...(isSignedIn && { action: { label: 'Start the first thread', href: newThread } }),
               }),
           }),
+          OutdatedNote(h, h.queries.circle, h.queries.threads),
         ),
     })
   },

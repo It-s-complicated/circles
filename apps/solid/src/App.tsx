@@ -1,6 +1,7 @@
 import { Errored, Loading } from 'solid-js'
 
 import { AppShell } from './components/AppShell.tsx'
+import { OutdatedNote } from './components/Loaded.tsx'
 import { Trouble } from './components/Notice.tsx'
 import { Router } from './router.ts'
 import './style.css'
@@ -11,11 +12,13 @@ export default function App() {
       {(props) => (
         <Errored fallback={(error, reset) => <Trouble error={error()} retry={reset} />}>
           <Loading>
-            <AppShell>
-              <Errored fallback={(error, reset) => <Trouble error={error()} retry={reset} />}>
-                <Loading fallback={<PageLoading />}>{props.children}</Loading>
-              </Errored>
-            </AppShell>
+            <OutdatedNote>
+              <AppShell>
+                <Errored fallback={(error, reset) => <Trouble error={error()} retry={reset} />}>
+                  <Loading fallback={<PageLoading />}>{props.children}</Loading>
+                </Errored>
+              </AppShell>
+            </OutdatedNote>
           </Loading>
         </Errored>
       )}

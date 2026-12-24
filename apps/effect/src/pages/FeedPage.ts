@@ -4,7 +4,7 @@ import { Component, Head, Router } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import { ApiClient } from '#client/ApiClient'
 import { GetFeed } from '#client/queries'
-import { Empty } from '#components/states'
+import { Empty, OutdatedNote } from '#components/states'
 import { SortLinks, Threads } from '#components/threads'
 import { AppRoute } from '#routes'
 
@@ -72,6 +72,7 @@ const FeedPageNoDeps = Html.component({
                 text: 'Nobody has written anything so far.',
               }),
       }),
+      OutdatedNote(h, h.queries.feed),
     )
   },
 })
