@@ -40,6 +40,9 @@ const read =
   }
 const ok = ({ body, status }: Answer) => Effect.sync(() => assert.isBelow(status, 300, body))
 
+const followedFeed = ['new', 'top'].map((sort) => `/api/feed?scope=followed&sort=${sort}`)
+const publicFeed = ['new', 'top'].map((sort) => `/api/feed?scope=public&sort=${sort}`)
+
 /** A private circle with something in every table, and a public one beside it. */
 const makeWorld = Effect.fn('makeWorld')(function* (prefix: string) {
   const app = yield* TestApp
@@ -115,9 +118,7 @@ const makeWorld = Effect.fn('makeWorld')(function* (prefix: string) {
     reads: [
       '/api/session',
       '/api/circles',
-      ...['joined', 'all'].flatMap((scope) =>
-        ['new', 'top'].map((sort) => `/api/feed?scope=${scope}&sort=${sort}`),
-      ),
+      ...followedFeed,
       circle,
       `${circle}/threads`,
       `${circle}/threads?sort=top`,
@@ -152,6 +153,13 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
         .request(owner, 'DELETE', `${circle}/members/${removed.name}`)
         .pipe(Effect.flatMap(ok))
       const key = circle.split('/').at(-1) ?? ''
+      for (const person of [owner, member, removed, outsider, null]) {
+        for (const path of publicFeed) {
+          const { body } = yield* app.request(person, 'GET', path)
+          assert.include(body, 'Tomatoes')
+          assert.notInclude(body, secret, `${person?.name ?? 'signed out'} ${path}`)
+        }
+      }
       for (const person of [removed, outsider, null]) {
         for (const path of world.reads) {
           const { body, headers, status } = yield* app.request(person, 'GET', path)
@@ -162,6 +170,23 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
           assert.notInclude(body, key, label)
         }
       }
+    }),
+  )
+
+  it.effect('unfollowing a private circle takes it off the home page and keeps the access', () =>
+    Effect.gen(function* () {
+      const world = yield* makeWorld('unfollow')
+      const { app, circle, member, privateThread, subscription } = world
+      const get = (path: string) => app.request(member, 'GET', path)
+
+      yield* app.request(member, 'DELETE', subscription).pipe(Effect.flatMap(ok))
+      for (const path of followedFeed) assert.notInclude((yield* get(path)).body, secret)
+      for (const path of [circle, privateThread, '/api/circles', '/api/session']) {
+        assert.include((yield* get(path)).body, secret, path)
+      }
+
+      yield* app.request(member, 'PUT', subscription).pipe(Effect.flatMap(ok))
+      for (const path of followedFeed) assert.include((yield* get(path)).body, secret)
     }),
   )
 
@@ -304,7 +329,7 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
       )
       const threads = (visibility: Visibility) =>
         interfere.pipe(
-          Effect.andThen(index.threads(visibility, { scope: 'all', sort: 'new', page: 1 })),
+          Effect.andThen(index.threads(visibility, { sort: 'new', page: 1 })),
           Effect.map((page) => page.threads.map(({ title }) => title)),
         )
       const feed = yield* access.all(removed, threads)

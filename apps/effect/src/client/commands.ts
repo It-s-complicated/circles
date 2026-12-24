@@ -12,7 +12,7 @@ import {
 } from './queries.ts'
 
 const options = { api: Api, client: ApiClient, group: 'circles' } as const
-const membership = () => [GetSession, GetCircle, ListCircles, GetFeed]
+const follows = () => [GetSession, GetCircle, ListCircles, GetFeed]
 
 export class CreateCircle extends UiHttpApi.CommandService<CreateCircle>()('circles/CreateCircle', {
   ...options,
@@ -20,17 +20,20 @@ export class CreateCircle extends UiHttpApi.CommandService<CreateCircle>()('circ
   invalidates: () => [GetSession, ListCircles],
 }) {}
 
-export class JoinCircle extends UiHttpApi.CommandService<JoinCircle>()('circles/JoinCircle', {
+export class FollowCircle extends UiHttpApi.CommandService<FollowCircle>()('circles/FollowCircle', {
   ...options,
-  endpoint: 'join',
-  invalidates: membership,
+  endpoint: 'follow',
+  invalidates: follows,
 }) {}
 
-export class LeaveCircle extends UiHttpApi.CommandService<LeaveCircle>()('circles/LeaveCircle', {
-  ...options,
-  endpoint: 'leave',
-  invalidates: membership,
-}) {}
+export class UnfollowCircle extends UiHttpApi.CommandService<UnfollowCircle>()(
+  'circles/UnfollowCircle',
+  {
+    ...options,
+    endpoint: 'unfollow',
+    invalidates: follows,
+  },
+) {}
 
 export class CreateThread extends UiHttpApi.CommandService<CreateThread>()('circles/CreateThread', {
   ...options,

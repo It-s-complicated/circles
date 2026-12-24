@@ -47,7 +47,7 @@ export class ViewerSession extends HttpApiMiddleware.Service<
 
 export const Session = Schema.Struct({
   viewer: Schema.NullOr(Actor),
-  /** The circles the viewer owns, joined or was added to. */
+  /** The circles the viewer owns, follows or was added to. */
   circles: Schema.Array(Circle),
 })
 export type Session = typeof Session.Type
@@ -59,7 +59,7 @@ const page = Schema.Int.pipe(
 const sort = Sort.pipe(Schema.withDecodingDefaultKey(Effect.succeed('new' as const)))
 const circlePath = '/circles/:owner/:key'
 /** The `uri` of the circle the viewer is looking at, see `NewThread`. */
-const membership = { circle: Schema.String }
+const follow = { circle: Schema.String }
 const threadPath = `${circlePath}/threads/:author/:rkey`
 
 export class CirclesApi extends HttpApiGroup.make('circles')
@@ -90,15 +90,15 @@ export class CirclesApi extends HttpApiGroup.make('circles')
       success: ThreadPage,
       error: [CircleNotFound, PdsUnavailable],
     }),
-    HttpApiEndpoint.put('join', `${circlePath}/subscription`, {
+    HttpApiEndpoint.put('follow', `${circlePath}/subscription`, {
       params: CircleRef.fields,
-      query: membership,
+      query: follow,
       success: HttpApiSchema.NoContent,
       error: [CircleNotFound, SignInRequired, PdsUnavailable],
     }),
-    HttpApiEndpoint.delete('leave', `${circlePath}/subscription`, {
+    HttpApiEndpoint.delete('unfollow', `${circlePath}/subscription`, {
       params: CircleRef.fields,
-      query: membership,
+      query: follow,
       success: HttpApiSchema.NoContent,
       error: [CircleNotFound, SignInRequired, PdsUnavailable],
     }),

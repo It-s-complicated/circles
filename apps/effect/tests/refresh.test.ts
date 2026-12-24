@@ -25,10 +25,10 @@ const circle: Circle = {
   name: 'Allotment 14',
   description: '',
   isPrivate: true,
-  members: 2,
+  followers: 2,
   threads: 1,
   isOwner: false,
-  isJoined: true,
+  isFollowing: true,
 }
 const rkey = RecordKey.make('3n4gigbxs222i')
 const thread: Thread = {

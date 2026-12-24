@@ -40,12 +40,12 @@ function NewCircleForm() {
         <VisibilityOption
           value="public"
           title="Public"
-          text="Anyone can read it. Anyone who is signed in can post. Everything in it is stored in the open on atproto, where other apps can read it too."
+          text="Anyone can read it, and anyone signed in can follow it and write. All of it is public on atproto, where other apps can index and copy it."
         />
         <VisibilityOption
           value="private"
           title="Private"
-          text="Only people you add can see it, or that it exists. This controls access, it is not encryption: whoever runs a member's server could still read it."
+          text="Only people you add can see it, or that it exists. That controls access, it isn't encryption: whoever runs this app or a member's server could still read it."
         />
       </fieldset>
       <p class="text-sm text-soft">You can't switch between public and private later.</p>

@@ -18,7 +18,7 @@ const circle = { owner: CircleRef.fields.owner, key: CircleRef.fields.key }
 
 export const AppRoute = Route.union({
   Home: Route.make('/', { search: list }),
-  Everything: Route.make('/all', { search: list }),
+  Public: Route.make('/public', { search: list }),
   Circles: Route.make('/circles'),
   NewCircle: Route.make('/new'),
   SignIn: Route.make('/sign-in', { search: { failed: Schema.optional(Schema.Literal('1')) } }),
