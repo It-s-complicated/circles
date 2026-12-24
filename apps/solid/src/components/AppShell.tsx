@@ -15,6 +15,8 @@ import { displayName } from './Person.tsx'
 // A build-time constant: production builds don't contain the switcher.
 const AccountSwitcher = import.meta.env.DEV ? lazy(() => import('./AccountSwitcher.tsx')) : null
 
+const REFRESH_INTERVAL = 60_000
+
 export function AppShell(props: ParentProps) {
   const viewer = createLoaded(getViewer, () => [])
   const isRouting = useIsRouting()
@@ -83,10 +85,15 @@ function keepFresh() {
     const abort = new AbortController()
     document.addEventListener('visibilitychange', reloadData, abort)
     window.addEventListener('pageshow', reloadRestored, abort)
-    return () => abort.abort()
+    const timer = setInterval(reloadData, REFRESH_INTERVAL)
+    return () => {
+      abort.abort()
+      clearInterval(timer)
+    }
   })
 }
 
+/** Nothing is loaded for a tab in the background. It catches up when someone returns to it. */
 function reloadData() {
   if (document.visibilityState === 'visible') revalidate()
 }

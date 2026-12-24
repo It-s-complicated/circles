@@ -2,13 +2,13 @@ import { createMemo, Show } from 'solid-js'
 import type { RouteProps } from '@solidjs/router'
 import { useLocation } from '@solidjs/router'
 import { defineFileRoute } from '@solidjs/router/fs'
-import { Title } from '@solidjs/meta'
 
 import { BackToCircle } from '@/components/CirclePage.tsx'
 import { CommentForm, Conversation } from '@/components/Comments.tsx'
 import { PerAddress } from '@/components/Form.tsx'
 import { createLoaded } from '@/components/Loaded.tsx'
 import { NotFound } from '@/components/Notice.tsx'
+import { PageName } from '@/components/PageName.tsx'
 import { PersonName } from '@/components/Person.tsx'
 import { CommentSortLinks, countOf, ThreadFlags } from '@/components/Threads.tsx'
 import { TimeAgo } from '@/components/TimeAgo.tsx'
@@ -33,9 +33,12 @@ export default function ThreadPage(props: RouteProps<typeof route>) {
     <Show when={view()} fallback={<NotFound />}>
       {(found) => (
         <>
-          <Title>
-            {found().thread.title} · {found().circle.circle.name}
-          </Title>
+          <PageName
+            kind="Thread"
+            circle={found().circle.circle}
+            title={`${found().thread.title} · ${found().circle.circle.name}`}
+            about={found().thread.excerpt}
+          />
           <BackToCircle circle={found().circle.circle} />
           <OpeningPost view={found()} address={address()} />
           <Discussion view={found()} address={address()} />
