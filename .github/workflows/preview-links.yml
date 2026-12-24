@@ -1,0 +1,35 @@
+# Coolify's own comment links to one address of each service. Both apps are one
+# service, so it only links to Solid. See docs/previews.md.
+name: Preview links
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, closed]
+
+permissions:
+  pull-requests: write
+
+concurrency:
+  group: preview-links-${{ github.event.number }}
+
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      NUMBER: ${{ github.event.number }}
+    steps:
+      - name: Link to both apps
+        if: github.event.action != 'closed'
+        run: |
+          address() { echo "https://pr-$NUMBER-circles-$1.homelab.einzelmensch.de"; }
+          gh pr comment "$NUMBER" --edit-last --create-if-none --body "Preview: [Solid]($(address solid-app)) | [Effect]($(address effect-app))
+
+          Both open once Coolify says that the deployment is ready, on the home network or the tailnet."
+      # Closing the pull request also removes the preview.
+      - name: Remove the links
+        if: github.event.action == 'closed'
+        run: gh pr comment "$NUMBER" --delete-last --yes
