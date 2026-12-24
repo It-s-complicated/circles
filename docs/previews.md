@@ -8,6 +8,8 @@ Every pull request against `main` gets one container with both production builds
 | Effect | `https://pr-<number>-circles-effect-app.homelab.einzelmensch.de` |
 | Their PDS | `https://pr-<number>-circles-pds.homelab.einzelmensch.de` |
 
+A comment on the pull request links to both apps while it's open ([preview-links.yml](../.github/workflows/preview-links.yml)). Coolify's own comment says when they are ready, but only links to Solid.
+
 A deployment is successful once both apps answer, about half a minute after the container starts. If they don't within two minutes, it fails, and the container's log says why. [compose.preview.yaml](../compose.preview.yaml) makes Coolify wait for that.
 
 Sign in as `rngesus.test` with the password `circles-dev`, as [anyone else](../packages/network/README.md#people), or create an account. One account works in both apps, but each has its own sign-in. The one-click switch isn't there, because it isn't in any build.
