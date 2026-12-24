@@ -2,6 +2,8 @@
 
 Every pull request against `main` gets one container with both production builds on one [local network](../packages/network/README.md). What you post in one app shows up in the other.
 
+A push that only changes documentation, workflows or the shared tests doesn't start a deployment. An earlier preview keeps running with its data. A pull request with nothing else in it gets no preview, though the comment with the links still appears.
+
 | What | Address |
 | --- | --- |
 | Solid | `https://pr-<number>-circles-solid-app.homelab.einzelmensch.de` |
@@ -49,4 +51,5 @@ In the `circles` project, `circles-pr` uses the GitHub app for `It-s-complicated
 | Domains of `circles`, in this order | `https://circles-solid-app.homelab.einzelmensch.de:3100`, `https://circles-effect-app.homelab.einzelmensch.de:3200`, `https://circles-pds.homelab.einzelmensch.de:3301` |
 | Preview URL template | `pr-{{pr_id}}-{{domain}}`: one label, which is all the wildcard certificate covers |
 | Preview deployments | On, for pull requests against `main` |
+| Watch paths | `!docs/**`, `!**/*.md`, `!.github/**`, `!tests/**`, one per line |
 | Automatic deployment | Off: `main` itself isn't deployed |
