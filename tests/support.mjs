@@ -10,10 +10,13 @@ import { launch } from '../packages/network/src/launch.ts'
 /**
  * Both apps on one temporary, seeded network, next to a running `pnpm dev`.
  * Test files run at the same time, so each picks its own `slot` of ports:
- * parity 0, interop 1, rules 2 and browser 3. `isBuilt` runs what `pnpm build`
- * made, which has no development sign-in.
+ * parity 0, interop 1, rules 2, browser 3 and at once 4. `isBuilt` runs what
+ * `pnpm build` made, which has no development sign-in. `logsDir` keeps what they print.
+ *
+ * @param {number} slot
+ * @param {{ isBuilt?: boolean, logsDir?: string }} [options]
  */
-export async function startApps(slot, { isBuilt = false } = {}) {
+export async function startApps(slot, { isBuilt = false, logsDir } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'circles-shared-'))
   const running = await launch({
     dataDir: directory,
@@ -21,6 +24,7 @@ export async function startApps(slot, { isBuilt = false } = {}) {
     pdsPort: 3340 + slot * 2,
     plcPort: 3341 + slot * 2,
     isBuilt,
+    logsDir,
     apps: [
       { name: 'solid', port: 3140 + slot },
       { name: 'effect', port: 3240 + slot },

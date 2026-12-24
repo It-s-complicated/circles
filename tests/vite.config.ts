@@ -5,6 +5,9 @@ export default defineConfig({
   lint: {
     plugins: ['unicorn', 'typescript', 'oxc', 'vitest', 'import', 'promise', 'node'],
     categories: { correctness: 'error', suspicious: 'error' },
+    rules: {
+      'vitest/expect-expect': ['error', { assertFunctionNames: ['expect', 'fc.assert'] }],
+    },
     options: { typeAware: true, typeCheck: true },
     overrides: [
       // `node:test` waits for its tests by itself.
@@ -13,5 +16,5 @@ export default defineConfig({
       { files: ['*.oracle.test.ts'], rules: { 'typescript/no-unsafe-type-assertion': 'off' } },
     ],
   },
-  test: { include: ['*.oracle.test.ts'], hookTimeout: 60_000 },
+  test: { include: ['*.test.ts'], hookTimeout: 60_000, testTimeout: 180_000 },
 })
