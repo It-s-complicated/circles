@@ -22,8 +22,10 @@ const countCharacters = (text: string): number => {
   return count
 }
 
-export const fits = (text: string, { bytes, characters }: Limit): boolean =>
-  (text.length <= characters || countCharacters(text) <= characters) &&
+export const isShort = (text: string, { characters }: Limit): boolean =>
+  text.length <= characters || countCharacters(text) <= characters
+
+export const isSmall = (text: string, { bytes }: Limit): boolean =>
   encoder.encode(text).length <= bytes
 
 /** How many characters are left, once there are few. Below zero, there are too many. */

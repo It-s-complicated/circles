@@ -4,12 +4,11 @@ import type { Limit } from './limits.ts'
 import { LIMITS, MAX_PAGES } from './limits.ts'
 
 const upTo = ({ bytes, characters }: Limit) => {
-  const message = `Use at most ${characters.toLocaleString('en')} characters`
   return v.pipe(
     v.string(),
     v.trim(),
-    v.maxBytes(bytes, message),
-    v.maxGraphemes(characters, message),
+    v.maxGraphemes(characters, `Use at most ${characters.toLocaleString('en')} characters`),
+    v.maxBytes(bytes, 'This takes up too much space. Use fewer combined accents or emoji'),
   )
 }
 const text = (limit: Limit, empty: string) => v.pipe(upTo(limit), v.nonEmpty(empty))

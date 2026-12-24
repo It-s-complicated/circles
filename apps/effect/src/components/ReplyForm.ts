@@ -10,7 +10,7 @@ import { atMost, TextArea } from './fields.ts'
 const CommentValidation = Validation.make({
   text: {
     required: 'Write something first',
-    rules: [atMost(limits.comment)],
+    rules: atMost(limits.comment),
   },
 })
 

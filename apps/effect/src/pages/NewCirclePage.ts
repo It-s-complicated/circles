@@ -14,10 +14,10 @@ const Navigation = Router.navigable(AppRoute)
 const CircleValidation = Validation.make({
   name: {
     required: 'Give the circle a name',
-    rules: [atMost(limits.name)],
+    rules: atMost(limits.name),
   },
   description: {
-    rules: [atMost(limits.description)],
+    rules: atMost(limits.description),
   },
 })
 

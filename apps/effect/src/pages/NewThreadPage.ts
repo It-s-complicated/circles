@@ -18,11 +18,11 @@ const Navigation = Router.navigable(AppRoute)
 const ThreadValidation = Validation.make({
   title: {
     required: 'Give the thread a title',
-    rules: [atMost(limits.title)],
+    rules: atMost(limits.title),
   },
   text: {
     required: 'Write something to start with',
-    rules: [atMost(limits.post)],
+    rules: atMost(limits.post),
   },
 })
 

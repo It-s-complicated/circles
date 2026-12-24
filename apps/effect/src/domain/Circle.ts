@@ -6,7 +6,7 @@ import {
   isValidRecordKey,
 } from '@atproto/syntax'
 import { Schema } from 'effect'
-import { fits, type Limit, limits } from './limits.ts'
+import { isShort, isSmall, type Limit, limits } from './limits.ts'
 
 const isDid = (value: unknown): value is DidString => isValidDid(value)
 const isRecordUri = (value: unknown): value is AtUriString => isValidAtUri(value)
@@ -112,7 +112,9 @@ export const ThreadDetail = Schema.Struct({
 export type ThreadDetail = typeof ThreadDetail.Type
 
 const upTo = (limit: Limit) =>
-  Schema.Trimmed.pipe(Schema.check(Schema.makeFilter((text) => fits(text, limit))))
+  Schema.Trimmed.pipe(
+    Schema.check(Schema.makeFilter((text) => isShort(text, limit) && isSmall(text, limit))),
+  )
 const trimmed = (limit: Limit) => upTo(limit).pipe(Schema.check(Schema.isNonEmpty()))
 
 export const NewCircle = Schema.Struct({

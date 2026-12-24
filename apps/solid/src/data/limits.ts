@@ -23,6 +23,7 @@ export function charactersLeft(text: string, { characters }: Limit): number | nu
   const few = Math.max(20, characters / 10)
   // No text has more characters than units. Counting a long one takes a while.
   if (text.length < characters - few) return null
-  const left = characters - [...segmenter.segment(text.trim())].length
+  let left: number = characters
+  for (const _ of segmenter.segment(text.trim())) left--
   return left <= few ? left : null
 }

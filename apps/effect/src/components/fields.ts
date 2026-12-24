@@ -1,12 +1,20 @@
 import type { Html } from 'effect/ui/html'
 import { Field, Input } from 'effect/ui/kit'
-import { charactersLeft, fits, type Limit } from '#domain/limits'
+import { charactersLeft, isShort, isSmall, type Limit } from '#domain/limits'
 import { count } from './text.ts'
 
-/** A validation rule for text that people write. */
-export const atMost = (limit: Limit): readonly [(value: string) => boolean, string] => [
-  (text) => fits(text.trim(), limit),
-  `Use at most ${limit.characters.toLocaleString('en')} characters`,
+type Rule = readonly [(value: string) => boolean, string]
+
+/** The validation rules for text that people write. */
+export const atMost = (limit: Limit): readonly [Rule, Rule] => [
+  [
+    (text) => isShort(text.trim(), limit),
+    `Use at most ${limit.characters.toLocaleString('en')} characters`,
+  ],
+  [
+    (text) => isSmall(text.trim(), limit),
+    'This takes up too much space. Use fewer combined accents or emoji',
+  ],
 ]
 
 interface FieldOptions<M> {
@@ -31,15 +39,15 @@ const description = <M>({ hint, limit, value }: FieldOptions<M>): string | null 
     : `${count(left, 'character', 'characters')} left`
 }
 
-export const TextField = <M>(h: Html.H<M>, options: FieldOptions<M>) =>
-  Field(h, {
+export const TextField = <M>(h: Html.H<M>, options: FieldOptions<M>) => {
+  const about = description(options)
+  return Field(h, {
     key: options.key,
-    props: { invalid: options.error !== null, described: description(options) !== null },
+    props: { invalid: options.error !== null, described: about !== null },
     view: (field) =>
       field.root(h.div.class('field')).children(
         field.label(h.label.class('font-semibold')).children(options.label),
-        description(options) !== null &&
-          field.description(h.p.class('text-sm text-muted')).children(description(options)),
+        about !== null && field.description(h.p.class('text-sm text-muted')).children(about),
         Input(h, {
           element: field.control(h.input.class('input').attrs(options.attributes ?? {})),
           props: { value: options.value },
@@ -48,16 +56,17 @@ export const TextField = <M>(h: Html.H<M>, options: FieldOptions<M>) =>
         field.error(h.p.class('text-sm text-down'))?.children(options.error),
       ),
   })
+}
 
-export const TextArea = <M>(h: Html.H<M>, options: FieldOptions<M> & { readonly rows: number }) =>
-  Field(h, {
+export const TextArea = <M>(h: Html.H<M>, options: FieldOptions<M> & { readonly rows: number }) => {
+  const about = description(options)
+  return Field(h, {
     key: options.key,
-    props: { invalid: options.error !== null, described: description(options) !== null },
+    props: { invalid: options.error !== null, described: about !== null },
     view: (field) =>
       field.root(h.div.class('field')).children(
         field.label(h.label.class('font-semibold')).children(options.label),
-        description(options) !== null &&
-          field.description(h.p.class('text-sm text-muted')).children(description(options)),
+        about !== null && field.description(h.p.class('text-sm text-muted')).children(about),
         field
           .control(h.textarea.class('input').attrs({ rows: `${options.rows}` }))
           .value(options.value)
@@ -65,3 +74,4 @@ export const TextArea = <M>(h: Html.H<M>, options: FieldOptions<M> & { readonly 
         field.error(h.p.class('text-sm text-down'))?.children(options.error),
       ),
   })
+}

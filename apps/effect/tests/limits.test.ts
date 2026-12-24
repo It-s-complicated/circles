@@ -1,5 +1,6 @@
 import { assert, describe, it, layer } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
+import { atMost } from '#components/fields'
 import { charactersLeft, limits } from '#domain/limits'
 import { TestApp } from './support/TestApp.ts'
 
@@ -19,6 +20,18 @@ describe('characters left', () => {
   it('count what a reader counts, and no space around it', () => {
     assert.isNull(charactersLeft(family.repeat(59), limits.name))
     assert.strictEqual(charactersLeft(`  ${family.repeat(79)}  `, limits.name), 1)
+  })
+})
+
+describe('a rule', () => {
+  it('says whether there are too many characters or too many bytes', () => {
+    const complaints = (text: string) =>
+      atMost(limits.name).flatMap(([accepts, message]) => (accepts(text) ? [] : [message]))
+    assert.deepStrictEqual(complaints(family.repeat(80)), [])
+    assert.deepStrictEqual(complaints('a'.repeat(81)), ['Use at most 80 characters'])
+    assert.deepStrictEqual(complaints(`a${'\u0301'.repeat(2_500)}`), [
+      'This takes up too much space. Use fewer combined accents or emoji',
+    ])
   })
 })
 

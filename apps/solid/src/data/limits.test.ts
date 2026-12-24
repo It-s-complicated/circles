@@ -35,5 +35,8 @@ it.each([
 })
 
 it('refuses few characters that would take more bytes than a record may have', () => {
-  expect(v.is(input.NewCircle.entries.name, `a${'\u0301'.repeat(2_500)}`)).toBe(false)
+  const { issues } = v.safeParse(input.NewCircle.entries.name, `a${'\u0301'.repeat(2_500)}`)
+  expect(issues?.map(({ message }) => message)).toEqual([
+    'This takes up too much space. Use fewer combined accents or emoji',
+  ])
 })
