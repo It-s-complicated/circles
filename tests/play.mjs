@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 
 import { looksAfter } from './rules.ts'
-import { decode, eventually, keyOf, places } from './support.mjs'
+import { decode, eventually, keyOf, places, scoresIn } from './support.mjs'
 
 /** @import { Action, App, Plan, Seen, SeenByAll, Who } from './rules.ts' */
 
@@ -108,14 +108,13 @@ export async function play({ bell, browsers }, plan, observe) {
 
     if (does === 'thread') {
       const { name, text } = action
-      const known = await threadsOf(owner)
       if (inSolid) await send(`${circle.solid}/new`, 'submitThread', { title: name, text })
       else {
         const thread = { title: name, text, circle: circle.uri }
         await browser.effect.api(`${circle.effect}/threads`, 'POST', thread)
       }
       await catchUp()
-      const made = (await threadsOf(owner)).find(({ uri }) => known.every((one) => one.uri !== uri))
+      const made = (await threadsOf(owner)).find(({ title }) => title === name)
       if (made) things.set(name, { uri: made.uri, at: `${made.author.name}/${made.rkey}` })
       return
     }
@@ -133,7 +132,6 @@ export async function play({ bell, browsers }, plan, observe) {
     }
 
     const { name, text, to } = action
-    const known = (await owner.effect.api(path)).body.comments
     const replyTo = to && things.get(to).uri
     if (inSolid) {
       const change = replyTo && ((args) => [args[0], replyTo])
@@ -150,7 +148,8 @@ export async function play({ bell, browsers }, plan, observe) {
     }
     await catchUp()
     const { comments } = (await owner.effect.api(path)).body
-    const made = comments.find(({ uri }) => known.every((one) => one.uri !== uri))
+    // Not whatever is new: writing something also brings back what someone wrote before.
+    const made = comments.find((comment) => comment.text === text)
     if (made) things.set(name, { uri: made.uri })
   }
 
@@ -171,8 +170,19 @@ export async function play({ bell, browsers }, plan, observe) {
     return Object.fromEntries(await Promise.all(seen))
   }
 
+  /** The threads someone can open, and where the circle's list of them says something else. */
+  function withList(listed, threads) {
+    const inList = new Set(listed.map(nameOf))
+    const odd = inList.symmetricDifference(new Set(threads.map(([name]) => name)))
+    return {
+      ...Object.fromEntries(threads),
+      ...(odd.size > 0 && { 'listed or there, but not both': [...odd] }),
+    }
+  }
+
   async function seeSolid({ solid }, threads) {
     const page = await solid.page(circle.solid)
+    const listed = Object.keys(scoresIn(page.html))
     const pages = await Promise.all(
       threads.map(async (name) => [
         name,
@@ -185,7 +195,8 @@ export async function play({ bell, browsers }, plan, observe) {
         ? null
         : { 'reachable without the circle': found.map(([name]) => name) }
     }
-    return Object.fromEntries(
+    return withList(
+      listed,
       found.map(([name, { html }]) => {
         const [thread, ...comments] = readArticles(html)
         const seen = comments.map(({ id, parent, ...rest }) => [
@@ -212,7 +223,9 @@ export async function play({ bell, browsers }, plan, observe) {
         ? null
         : { 'reachable without the circle': found.map(([name]) => name) }
     }
-    return Object.fromEntries(
+    const listed = (await threadsOf({ effect })).map(({ uri }) => keyOf(uri))
+    return withList(
+      listed,
       found.map(([name, { body }]) => {
         const comments = body.comments.map((comment) => [
           nameOf(keyOf(comment.uri)),

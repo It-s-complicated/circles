@@ -54,3 +54,23 @@ for (const kind of kinds) {
     expect(complaints).toEqual([])
   })
 }
+
+test('following a link opens the page and says so to screen readers only', async ({
+  as,
+  thread,
+}) => {
+  const page = await as('tobias')
+  const complaints = listen(page)
+  await page.goto(thread.circle)
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('link', { name: thread.title, exact: true }).click()
+  await expect(page.getByRole('heading', { name: thread.title, level: 1 })).toBeVisible()
+  expect(new URL(page.url()).pathname).toBe(new URL(thread.path, page.url()).pathname)
+  await page.waitForLoadState('networkidle')
+  const announced = page.locator('[aria-live]').filter({ hasText: thread.title })
+  const heights = await announced.evaluateAll((regions) =>
+    regions.map(({ clientHeight }) => clientHeight),
+  )
+  expect(heights.filter((height) => height > 1)).toEqual([])
+  expect(complaints).toEqual([])
+})
