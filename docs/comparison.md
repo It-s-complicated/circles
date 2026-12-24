@@ -2,7 +2,7 @@
 
 ## Shared behavior
 
-Public visitors can browse circles and threads. Signed-in users can create public or private circles, join or leave their feeds, start threads, reply and vote. Both apps sort thread lists by New or Top. Private circle owners control who has access. Leaving a feed and losing access are separate operations.
+Public visitors can browse circles and threads. Signed-in users can create public or private circles, follow and unfollow them, start threads, reply and vote. Home has the threads of the circles they follow, and Public those of every public one. Both apps sort thread lists by New or Top. Private circle owners control who has access. Unfollowing a circle and losing access are separate operations.
 
 Both apps run on one [local network](../packages/network/README.md) with one seed. The [parity test](../tests/parity.test.mjs) checks that the same person finds the same circles, comments and scores in both. The [interop test](../tests/interop.test.mjs) uses one circle through both. Neither needs `pnpm dev`.
 

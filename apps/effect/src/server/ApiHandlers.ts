@@ -39,7 +39,7 @@ const CirclesHandlers = HttpApiBuilder.group(
         const visible = yield* circles.list(viewer)
         return {
           viewer,
-          circles: visible.filter((circle) => circle.isJoined || circle.isPrivate),
+          circles: visible.filter((circle) => circle.isFollowing || circle.isPrivate),
         }
       }),
       feed: ({ query }) =>
@@ -51,14 +51,16 @@ const CirclesHandlers = HttpApiBuilder.group(
         CurrentViewer.pipe(Effect.flatMap((viewer) => circles.get(viewer, params))),
       threads: ({ params, query }) =>
         CurrentViewer.pipe(Effect.flatMap((viewer) => circles.threads(viewer, params, query))),
-      join: ({ params, query }) =>
-        CurrentViewer.pipe(
-          Effect.flatMap((viewer) => circles.setJoined(viewer, params, { ...query, joined: true })),
-        ),
-      leave: ({ params, query }) =>
+      follow: ({ params, query }) =>
         CurrentViewer.pipe(
           Effect.flatMap((viewer) =>
-            circles.setJoined(viewer, params, { ...query, joined: false }),
+            circles.setFollowing(viewer, params, { ...query, follow: true }),
+          ),
+        ),
+      unfollow: ({ params, query }) =>
+        CurrentViewer.pipe(
+          Effect.flatMap((viewer) =>
+            circles.setFollowing(viewer, params, { ...query, follow: false }),
           ),
         ),
       vote: ({ params, payload }) =>

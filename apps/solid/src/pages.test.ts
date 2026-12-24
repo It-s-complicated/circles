@@ -134,7 +134,7 @@ describe('pages of a private circle', () => {
       expect([page, status]).toEqual([page, 404])
       for (const secret of secrets) expect(html).not.toContain(secret)
     }
-    for (const page of ['/', '/?feed=all', '/?sort=top', '/circles']) {
+    for (const page of ['/', '/?feed=public', '/?sort=top', '/circles']) {
       const { status, html } = await get(user, page)
       expect(status).toBe(200)
       for (const secret of secrets) expect(html).not.toContain(secret)

@@ -41,7 +41,7 @@ async function write(
 
 const spaceOf = ({ uri }: ReadableCircle) => (isSpaceUri(uri) ? uri : null)
 
-/** Creates a circle that its creator has joined. Returns its key. */
+/** Creates a circle that its creator follows. Returns its key. */
 export async function createCircle(
   access: Access,
   input: { name: string; description: string; private: boolean },
@@ -67,12 +67,12 @@ export async function createCircle(
         ...(input.description && { description: input.description }),
       }),
     },
-    membership(repo.uri(group.$type, key)),
+    follow(repo.uri(group.$type, key)),
   ])
   return key
 }
 
-function membership(groupUri: AtUriString): RecordWrite {
+function follow(groupUri: AtUriString): RecordWrite {
   return {
     action: 'create',
     collection: subscription.$type,
@@ -81,10 +81,10 @@ function membership(groupUri: AtUriString): RecordWrite {
   }
 }
 
-export async function setJoined(
+export async function setFollowing(
   access: Access,
   circle: ReadableCircle,
-  shouldJoin: boolean,
+  shouldFollow: boolean,
 ): Promise<void> {
   const { did } = await access.agent()
   const existing = db
@@ -92,10 +92,10 @@ export async function setJoined(
     .from(memberships)
     .where(and(eq(memberships.circleUri, circle.uri), eq(memberships.did, did)))
     .all()
-  if (shouldJoin === existing.length > 0) return
+  if (shouldFollow === existing.length > 0) return
   await write(access, spaceOf(circle), () =>
-    shouldJoin
-      ? [membership(circle.groupUri)]
+    shouldFollow
+      ? [follow(circle.groupUri)]
       : existing.map(({ uri }) => remove(subscription.$type, uri)),
   )
 }

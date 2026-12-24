@@ -46,10 +46,11 @@ export const Circle = Schema.Struct({
   name: Schema.String,
   description: Schema.String,
   isPrivate: Schema.Boolean,
-  members: Schema.Int,
+  /** People with its threads on their home page. A private circle can have members who aren't among them. */
+  followers: Schema.Int,
   threads: Schema.Int,
   isOwner: Schema.Boolean,
-  isJoined: Schema.Boolean,
+  isFollowing: Schema.Boolean,
 })
 export type Circle = typeof Circle.Type
 
@@ -93,8 +94,8 @@ export type Comment = typeof Comment.Type
 export const Sort = Schema.Literals(['new', 'top'])
 export type Sort = typeof Sort.Type
 
-/** Whether the feed shows the viewer's own circles or everything they can see. */
-export const FeedScope = Schema.Literals(['joined', 'all'])
+/** The circles the viewer follows, or every public one. */
+export const FeedScope = Schema.Literals(['followed', 'public'])
 export type FeedScope = typeof FeedScope.Type
 
 export const ThreadPage = Schema.Struct({

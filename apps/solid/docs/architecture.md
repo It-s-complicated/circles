@@ -24,11 +24,11 @@ browser ── pages, server functions ── app ── index (SQLite)
 ## Data contract
 
 Records are [`garden.msg.*`](../../../packages/lexicons/README.md): `group` is a circle, `thread` a title,
-`post` the opening post, a comment or a reply, `recommend` a vote, `subscription` a join and
+`post` the opening post, a comment or a reply, `recommend` a vote, `subscription` a follow and
 `override` a moderation decision. The account that creates a circle is its authority.
 
 - **Public circle.** A `garden.msg.group` in the creator's public repo. Everyone's threads,
-  posts, votes and joins are in their own public repos.
+  posts, votes and follows are in their own public repos.
 - **Private circle.** A space `at:space/{creator}/de.einzelmensch.circles.circle/{tid}` with
   `com.atproto.memberspace.policy`. Every record about it, the group and votes included, is
   written into the space. Nothing about it is in a public repo.

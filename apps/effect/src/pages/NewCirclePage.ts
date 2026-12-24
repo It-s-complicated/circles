@@ -22,7 +22,7 @@ const CircleValidation = Validation.make({
   },
 })
 
-const NewCircleMessage = UiSchema.TaggedEnum({
+export const NewCircleMessage = UiSchema.TaggedEnum({
   UpdatedField: { name: Schema.Literals(['name', 'description']), value: Schema.String },
   SelectedVisibility: { isPrivate: Schema.Boolean },
   SubmittedForm: {},
@@ -34,47 +34,51 @@ const NewCirclePageNoDeps = Html.component({
   name: 'NewCirclePage',
   model: Schema.Struct({
     form: CircleValidation.State,
-    isPrivate: Schema.Boolean,
+    /** Null until they choose. A private circle must not become public by accident. */
+    isPrivate: Schema.NullOr(Schema.Boolean),
+    isChoiceMissing: Schema.Boolean,
     error: Schema.NullOr(Schema.String),
   }),
   message: NewCircleMessage,
 }).make({
   init: () => ({
     form: CircleValidation.init({ name: '', description: '' }),
-    isPrivate: false,
+    isPrivate: null,
+    isChoiceMissing: false,
     error: null,
   }),
   update: {
     UpdatedField: ($, { name, value }) =>
       $.evolve({ form: CircleValidation.change(name, value), error: null }),
-    SelectedVisibility: ($, { isPrivate }) => $.evolve({ isPrivate }),
+    SelectedVisibility: ($, { isPrivate }) => $.evolve({ isPrivate, isChoiceMissing: false }),
     SubmittedForm: ($) => {
       const form = CircleValidation.submit($.model.form)
-      return Option.match(CircleValidation.validate(form).value, {
-        onNone: () => ({ ...$.model, form }),
-        onSome: ({ description, name }) =>
-          $.evolve({ form, error: null }).run(
-            CreateCircle.make({
-              payload: {
-                name: name.trim(),
-                description: description.trim(),
-                isPrivate: $.model.isPrivate,
-              },
-            }).pipe(
-              Command.match({
-                onSuccess: (circle) => NewCircleMessage.SucceededCreate({ circle }),
-                onFailure: (error) => NewCircleMessage.FailedCreate({ reason: failureText(error) }),
-              }),
-            ),
-          ),
-      })
+      const { isPrivate } = $.model
+      const values = CircleValidation.validate(form).value
+      if (isPrivate === null || Option.isNone(values)) {
+        return $.evolve({ form, isChoiceMissing: isPrivate === null })
+      }
+      return $.evolve({ form, error: null }).run(
+        CreateCircle.make({
+          payload: {
+            name: values.value.name.trim(),
+            description: values.value.description.trim(),
+            isPrivate,
+          },
+        }).pipe(
+          Command.match({
+            onSuccess: (circle) => NewCircleMessage.SucceededCreate({ circle }),
+            onFailure: (error) => NewCircleMessage.FailedCreate({ reason: failureText(error) }),
+          }),
+        ),
+      )
     },
     SucceededCreate: ($, { circle }) =>
       $.run(Navigation.Circle.replace({ params: circle }).pipe(Command.asNoop)),
     FailedCreate: ($, { reason }) => $.evolve({ error: reason }),
   },
   head: () => [Head.title('Start a circle')],
-  view: (h, { error, form, isPrivate }) => {
+  view: (h, { error, form, isChoiceMissing, isPrivate }) => {
     const { description, name } = CircleValidation.validate(form).fields
     const isCreating = h.isRunning(CreateCircle)
     const choice = (value: boolean, title: string, text: string) =>
@@ -117,19 +121,26 @@ const NewCirclePageNoDeps = Html.component({
             onUpdate: (value) => NewCircleMessage.UpdatedField({ name: 'description', value }),
           }),
           h.fieldset
+            .attr('aria-describedby', isChoiceMissing ? 'visibility-error' : undefined)
             .class('grid gap-3')
             .children(
               h.legend.class('pb-2 font-semibold').children('Who can see it?'),
+              isChoiceMissing &&
+                h.p
+                  .attrs({ id: 'visibility-error', role: 'alert' })
+                  .class('text-sm text-down')
+                  .children('Choose who can see the circle'),
               choice(
                 false,
                 'Public',
-                'Everyone can read, and anyone signed in can join and write.',
+                'Anyone can read it, and anyone signed in can follow it and write. All of it is public on atproto, where other apps can index and copy it.',
               ),
               choice(
                 true,
                 'Private',
-                'Only people you add. Nobody else can see it or find out that it exists. You can’t change this later.',
+                'Only people you add can see it or find out that it exists. That controls access, it isn’t encryption: whoever runs this app or a member’s server could still read it.',
               ),
+              h.p.class('text-sm text-muted').children('You can’t change this later.'),
             ),
           h.div.class('flex items-center gap-3').children(
             h.button

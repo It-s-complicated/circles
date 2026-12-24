@@ -11,8 +11,8 @@ import { getFeed, getViewer } from '@/data/circles.ts'
 export default function Home() {
   const location = useLocation()
   const viewer = createLoaded(getViewer, () => [])
-  const scope = (): 'mine' | 'all' =>
-    viewer() && location.query['feed'] !== 'all' ? 'mine' : 'all'
+  const scope = (): 'followed' | 'public' =>
+    viewer() && location.query['feed'] !== 'public' ? 'followed' : 'public'
   const feed = createLoaded(getFeed, () => [
     scope(),
     String(location.query['sort'] ?? ''),
@@ -23,7 +23,7 @@ export default function Home() {
       <Title>Circles</Title>
       <Show when={viewer()} fallback={<Welcome />}>
         <PageTitle>
-          {scope() === 'mine' ? 'From your circles' : 'From every public circle'}
+          {scope() === 'followed' ? 'From the circles you follow' : 'From every public circle'}
         </PageTitle>
       </Show>
       <div class="flex flex-wrap justify-between gap-3">
@@ -32,14 +32,14 @@ export default function Home() {
             label="Feed"
             tabs={[
               {
-                name: 'Your circles',
+                name: 'Home',
                 href: withQuery(location.search, { feed: '' }),
-                current: scope() === 'mine',
+                current: scope() === 'followed',
               },
               {
-                name: 'Everything public',
-                href: withQuery(location.search, { feed: 'all' }),
-                current: scope() === 'all',
+                name: 'Public',
+                href: withQuery(location.search, { feed: 'public' }),
+                current: scope() === 'public',
               },
             ]}
           />
@@ -50,7 +50,7 @@ export default function Home() {
         page={feed()}
         empty={
           <Show
-            when={scope() === 'mine'}
+            when={scope() === 'followed'}
             fallback={
               <Notice title="It's quiet in here">
                 <p>No public circle has a thread yet.</p>
@@ -58,7 +58,7 @@ export default function Home() {
             }
           >
             <Notice title="Your feed starts with a circle">
-              <p>Threads from the circles you join show up here.</p>
+              <p>Threads from the circles you follow show up here.</p>
               <div class="flex flex-wrap justify-center gap-3">
                 <a class="button button-primary" href="/circles">
                   Find a circle

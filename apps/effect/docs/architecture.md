@@ -60,11 +60,11 @@ Every write goes to the author's PDS through their session: `com.atproto.repo.*`
 
 Where a record goes is decided by the circle `Access` returned, never by the request. What it refers to (circle, thread, parent, subject) is looked up in that same circle first. Otherwise a public vote on a private thread would publish the private circle's URI, and hiding it in the index afterwards would be too late. `assertSamePlace` checks this once more on every record before it leaves.
 
-An address can come to mean another circle: a handle moves to someone else, or an owner uses another app to make a public circle with the key of their private one, which then answers for that URL. So a new thread, joining and leaving name the circle the viewer was looking at by its `uri`, and a comment names its thread. If that isn't what the address leads to now, the write is refused. A new thread's draft is tied to its circle in the same way and can't be continued or sent when the page shows another one.
+An address can come to mean another circle: a handle moves to someone else, or an owner uses another app to make a public circle with the key of their private one, which then answers for that URL. So a new thread, following and unfollowing name the circle the viewer was looking at by its `uri`, and a comment names its thread. If that isn't what the address leads to now, the write is refused. A new thread's draft is tied to its circle in the same way and can't be continued or sent when the page shows another one.
 
 After a write the app waits until its own sync has picked the record up, for up to four seconds, so the author sees it on the next read. There is one path into the index, so there is no local copy of a write to reconcile. If the sync is slower than that the write still counts as done, because it is: it's in the author's repo.
 
-Joining is a `garden.msg.subscription` record. Membership of a private circle is a separate thing on the space host's list, which only the owner can change. So leaving a private circle hides it from the feed and keeps the access.
+Following is a `garden.msg.subscription` record. Membership of a private circle is a separate thing on the space host's list, which only the owner can change. So unfollowing a private circle takes it off the home page and keeps the access. A member can't give up access: the Space host lets only the owner change the list.
 
 Threads and comments can be voted on. The vote goes on the `garden.msg.thread` for a thread and on the `garden.msg.post` for a comment. Votes on an opening post are ignored. When someone voted twice, the newest vote counts.
 
