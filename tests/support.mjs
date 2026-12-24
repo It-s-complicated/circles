@@ -9,15 +9,18 @@ import { launch } from '../packages/network/src/launch.ts'
 
 /**
  * Both apps on one temporary, seeded network, next to a running `pnpm dev`.
- * Test files run at the same time, so each picks its own `slot` of ports.
+ * Test files run at the same time, so each picks its own `slot` of ports:
+ * parity 0, interop 1, rules 2 and browser 3. `isBuilt` runs what `pnpm build`
+ * made, which has no development sign-in.
  */
-export async function startApps(slot) {
+export async function startApps(slot, { isBuilt = false } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'circles-shared-'))
   const running = await launch({
     dataDir: directory,
     cacheDir: join(directory, 'vite'),
     pdsPort: 3340 + slot * 2,
     plcPort: 3341 + slot * 2,
+    isBuilt,
     apps: [
       { name: 'solid', port: 3140 + slot },
       { name: 'effect', port: 3240 + slot },
@@ -49,7 +52,10 @@ async function openBrowser(name, solidPort, effectPort) {
       },
     })
   const signIn = async (origin, path, fields) => {
-    const response = await request(origin, path, { method: 'POST', body: new URLSearchParams(fields) })
+    const response = await request(origin, path, {
+      method: 'POST',
+      body: new URLSearchParams(fields),
+    })
     assert.equal(response.status, 303, `${name} could not sign in at ${origin}`)
     cookies[origin] = response.headers
       .getSetCookie()
@@ -68,14 +74,25 @@ async function openBrowser(name, solidPort, effectPort) {
   return {
     solid: {
       page: (path) => page(solid, path),
-      /** Sends the form on a page whose action starts with `action`, as a browser without JavaScript would. */
-      async submit(path, action, fields = {}, matching = '') {
-        const { html } = await page(solid, path)
-        const forms = [...html.matchAll(/<form[^>]*action="(\/_server\/[^"]+)"/g)].map(([, url]) => decode(url))
+      /**
+       * Sends the form on a page whose action starts with `action`, as a browser without JavaScript would.
+       * The form can come `from` someone else's page, and `change` can put other arguments in it.
+       */
+      async submit(path, action, fields = {}, { matching = '', from, change } = {}) {
+        const { html } = await (from ? from.page(path) : page(solid, path))
+        const forms = [...html.matchAll(/<form[^>]*action="(\/_server\/[^"]+)"/g)].map(([, url]) =>
+          decode(url),
+        )
         const target = forms.find(
-          (url) => url.startsWith(`/_server/${action}-`) && decodeURIComponent(url).includes(matching),
+          (url) =>
+            url.startsWith(`/_server/${action}-`) && decodeURIComponent(url).includes(matching),
         )
         assert.ok(target, `There is no ${action} form on ${path}`)
+        const url = new URL(solid + target)
+        if (change) {
+          const args = change(JSON.parse(url.searchParams.get('args')))
+          url.searchParams.set('args', JSON.stringify(args))
+        }
         const headers = {
           origin: solid,
           referer: solid + path,
@@ -85,12 +102,15 @@ async function openBrowser(name, solidPort, effectPort) {
           // Without it, Solid answers a script instead of a browser. `fetch` can't send it.
           'sec-fetch-mode': 'navigate',
         }
-        const sent = httpRequest(solid + target, { method: 'POST', headers })
+        const sent = httpRequest(url, { method: 'POST', headers })
         sent.end(new URLSearchParams(fields).toString())
         const [response] = await once(sent, 'response')
         response.resume()
         // 302 leads to what was made, 303 back to the form.
-        assert.ok([302, 303].includes(response.statusCode), `${action} answered ${response.statusCode}`)
+        assert.ok(
+          [302, 303].includes(response.statusCode),
+          `${action} answered ${response.statusCode}`,
+        )
         return response.headers.location
       },
     },
@@ -99,7 +119,10 @@ async function openBrowser(name, solidPort, effectPort) {
       async api(path, method = 'GET', body) {
         const response = await request(effect, `/api${path}`, {
           method,
-          ...(body && { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
+          ...(body && {
+            body: JSON.stringify(body),
+            headers: { 'content-type': 'application/json' },
+          }),
         })
         const text = await response.text()
         return { status: response.status, body: text ? JSON.parse(text) : null }
@@ -120,7 +143,9 @@ export const keyOf = (uri) => uri.split('/').at(-1)
 export function scoresIn(html) {
   const scores = {}
   for (const article of html.split('<article').slice(1)) {
-    const key = /^[^>]* id="([^"]+)"/.exec(article)?.[1] ?? /href="[^"]+\/t\/[^/"]+\/([^"#]+)/.exec(article)?.[1]
+    const key =
+      /^[^>]* id="([^"]+)"/.exec(article)?.[1] ??
+      /href="[^"]+\/t\/[^/"]+\/([^"#]+)/.exec(article)?.[1]
     const score = /<output[^>]*>(-?\d+)/.exec(article)?.[1]
     if (key && score !== undefined) scores[key] = Number(score)
   }
@@ -128,4 +153,22 @@ export function scoresIn(html) {
 }
 
 export const decode = (html) =>
-  html.replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
+  html
+    .replaceAll('&quot;', '"')
+    .replaceAll('&#39;', "'")
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&amp;', '&')
+
+/** The other app follows the firehose, so a public write takes a moment to arrive. */
+export async function eventually(check) {
+  const deadline = Date.now() + 15_000
+  for (;;) {
+    try {
+      return await check()
+    } catch (error) {
+      if (Date.now() > deadline) throw error
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+  }
+}

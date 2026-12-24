@@ -11,6 +11,13 @@ import { Sessions } from './Sessions.ts'
 import { Settings } from './Settings.ts'
 
 /**
+ * Effect UI tells screen readers about a new page in an element that it hides
+ * with a `style` attribute. This allows that one style and no other. The
+ * browser tests fail when an update of Effect changes it.
+ */
+const announcerStyle = "'unsafe-hashes' 'sha256-gzr7iuo+1OKHKARuhRbRXVsm9Vo1sd5L4gOzCBRZhNU='"
+
+/**
  * Renders the app for one request.
  *
  * `HtmlServerHttp.layerHttp` shares its services between requests, so it can't
@@ -65,7 +72,7 @@ export const Pages = HttpRouter.use(
               "default-src 'none'",
               `script-src 'self' 'nonce-${nonce}'`,
               // Vite's dev server adds styles from scripts.
-              `style-src 'self' ${import.meta.env.DEV ? "'unsafe-inline'" : ''}`,
+              `style-src 'self' ${import.meta.env.DEV ? "'unsafe-inline'" : announcerStyle}`,
               "font-src 'self' data:",
               "img-src 'self' data:",
               `connect-src 'self' ${import.meta.env.DEV ? 'ws:' : ''}`,

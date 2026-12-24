@@ -6,6 +6,7 @@ import { ApiClient } from '#client/ApiClient'
 import { failureText, FollowCircle, UnfollowCircle } from '#client/commands'
 import { GetCircle, GetCircleThreads } from '#client/queries'
 import { CircleMark } from '#components/marks'
+import { preview } from '#components/preview'
 import { Answer, Empty, isNotFound, lastAnswer, onAnswer, OutdatedNote } from '#components/states'
 import { count } from '#components/text'
 import { SortLinks, Threads } from '#components/threads'
@@ -72,16 +73,19 @@ const CirclePageNoDeps = CirclePageDef.make({
     ChangedFollowing: ($) => $.model,
     FailedFollowing: ($, { reason }) => $.evolve({ error: reason }),
   },
-  head: ({ model, queries }) => [
-    // Titles stay in the browser's history after signing out. A private circle
-    // has the one of a page that doesn't exist.
-    Head.title(
-      lastAnswer(queries.circle, model.isRefused).pipe(
-        Option.filter(({ isPrivate }) => !isPrivate),
-        Option.match({ onNone: () => 'Circle', onSome: ({ name }) => name }),
-      ),
+  // Titles stay in the browser's history after signing out. A private circle
+  // has the one of a page that doesn't exist.
+  head: ({ model, queries }) =>
+    lastAnswer(queries.circle, model.isRefused).pipe(
+      Option.filter(({ isPrivate }) => !isPrivate),
+      Option.match({
+        onNone: () => [Head.title('Circle')],
+        onSome: ({ description, name }) => [
+          Head.title(name),
+          ...preview({ title: name, about: description }),
+        ],
+      }),
     ),
-  ],
   subscriptions: ({ queries }) => [
     // Going back restores the scroll position once there is something to scroll.
     (AsyncResult.isInitial(queries.circle) || AsyncResult.isInitial(queries.threads)) &&

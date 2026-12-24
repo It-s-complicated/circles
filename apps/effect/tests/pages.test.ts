@@ -124,6 +124,42 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('page
     }),
   )
 
+  it.effect('a page names what is public, and only its kind when it is private', () =>
+    Effect.gen(function* () {
+      const app = yield* TestApp
+      const owner = yield* app.signIn('page-owner')
+      const { key } = yield* app.findCircle(owner, secret)
+      const circle = `/c/${owner.name}/${key}`
+      const headOf = (path: string) =>
+        app
+          .request(owner, 'GET', path)
+          .pipe(Effect.map(({ body }) => body.split('</head>')[0] ?? ''))
+      const { body } = yield* app.request(owner, 'GET', circle)
+      const thread = /href="([^"]+\/t\/[^"#]+)"/.exec(body)?.[1] ?? ''
+      for (const [path, title] of [
+        [circle, 'Circle'],
+        [`${circle}/members`, 'Members'],
+        [`${circle}/new`, 'New thread'],
+        [thread, 'Thread'],
+      ] as const) {
+        const head = yield* headOf(path)
+        assert.include(head, `>${title} · Circles</title>`)
+        assert.notInclude(head, secret, path)
+        assert.notInclude(head, 'og:title', path)
+      }
+
+      const open = { name: 'Open water', description: 'Bring a towel', isPrivate: false }
+      const made = yield* app.request(owner, 'POST', '/api/circles', open)
+      const ref = yield* Schema.decodeEffect(
+        Schema.fromJsonString(Schema.Struct({ key: Schema.String })),
+      )(made.body)
+      const head = yield* headOf(`/c/${owner.name}/${ref.key}`)
+      assert.include(head, '>Open water · Circles</title>')
+      assert.match(head, /property="og:title" content="Open water"/)
+      assert.match(head, /property="og:description" content="Bring a towel"/)
+    }),
+  )
+
   it.effect('a private circle and one that never existed give the same page', () =>
     Effect.gen(function* () {
       const app = yield* TestApp

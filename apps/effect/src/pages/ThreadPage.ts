@@ -6,6 +6,7 @@ import { ApiClient } from '#client/ApiClient'
 import { GetThread } from '#client/queries'
 import { CommentTree } from '#components/CommentTree'
 import { CircleMark } from '#components/marks'
+import { preview } from '#components/preview'
 import { ReplyForm } from '#components/ReplyForm'
 import { Answer, isNotFound, lastAnswer, onAnswer, OutdatedNote } from '#components/states'
 import { count, Prose, Time } from '#components/text'
@@ -38,16 +39,19 @@ const ThreadPageNoDeps = Html.component({
         ? $.evolve({ isRefused }).emit(PageEvents.Missed())
         : $.evolve({ isRefused }),
   },
-  head: ({ model, queries }) => [
-    // Titles stay in the browser's history after signing out. A private thread
-    // has the one of a page that doesn't exist.
-    Head.title(
-      lastAnswer(queries.detail, model.isRefused).pipe(
-        Option.filter(({ circle }) => !circle.isPrivate),
-        Option.match({ onNone: () => 'Thread', onSome: ({ thread }) => thread.title }),
-      ),
+  // Titles stay in the browser's history after signing out. A private thread
+  // has the one of a page that doesn't exist.
+  head: ({ model, queries }) =>
+    lastAnswer(queries.detail, model.isRefused).pipe(
+      Option.filter(({ circle }) => !circle.isPrivate),
+      Option.match({
+        onNone: () => [Head.title('Thread')],
+        onSome: ({ thread }) => [
+          Head.title(thread.title),
+          ...preview({ title: thread.title, about: thread.text.slice(0, 200) }),
+        ],
+      }),
     ),
-  ],
   subscriptions: ({ queries }) => [
     // A link to the comments has nowhere to go before they're here.
     AsyncResult.isInitial(queries.detail) && Router.unsettled,

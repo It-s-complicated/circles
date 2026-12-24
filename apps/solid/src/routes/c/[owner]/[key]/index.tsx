@@ -2,11 +2,11 @@ import { createMemo, Show } from 'solid-js'
 import type { RouteProps } from '@solidjs/router'
 import { useLocation } from '@solidjs/router'
 import { defineFileRoute } from '@solidjs/router/fs'
-import { Title } from '@solidjs/meta'
 
 import { CircleHeader } from '@/components/CirclePage.tsx'
 import { createLoaded } from '@/components/Loaded.tsx'
 import { NotFound, Notice } from '@/components/Notice.tsx'
+import { PageName } from '@/components/PageName.tsx'
 import { SortLinks, Threads } from '@/components/Threads.tsx'
 import { getCirclePage } from '@/data/circles.ts'
 
@@ -24,7 +24,12 @@ export default function CirclePage(props: RouteProps<typeof route>) {
     <Show when={view()} fallback={<NotFound />}>
       {(found) => (
         <>
-          <Title>{found().circle.name} · Circles</Title>
+          <PageName
+            kind="Circle"
+            circle={found().circle}
+            title={`${found().circle.name} · Circles`}
+            about={found().circle.description}
+          />
           <CircleHeader detail={found()} address={address()} />
           <div class="flex items-center justify-between gap-3">
             <h2 class="text-xl">Threads</h2>

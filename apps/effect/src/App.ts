@@ -79,6 +79,7 @@ const AppNoDeps = Html.component({
     Head.title(route._tag === 'NotFound' ? 'Nothing here · Circles' : 'Sign in · Circles'),
     HtmlHead.lang('en'),
     HtmlHead.meta({ name: 'robots', content: 'noindex' }),
+    HtmlHead.meta({ property: 'og:site_name', content: 'Circles' }),
   ],
   view: (h, { isMenuOpen, route }) => {
     const session = h.queries.session
