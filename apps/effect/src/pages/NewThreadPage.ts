@@ -4,11 +4,12 @@ import { Html } from 'effect/ui/html'
 import { ApiClient } from '#client/ApiClient'
 import { CreateThread, failureText } from '#client/commands'
 import { GetCircle } from '#client/queries'
-import { TextArea, TextField } from '#components/fields'
+import { atMost, TextArea, TextField } from '#components/fields'
 import { CircleMark } from '#components/marks'
 import { Answer, isNotFound, onAnswer, OutdatedNote } from '#components/states'
 import { circleHref } from '#components/threads'
-import { limits, ThreadRef } from '#domain/Circle'
+import { ThreadRef } from '#domain/Circle'
+import { limits } from '#domain/limits'
 import { AppRoute } from '#routes'
 import { PageEvents } from './events.ts'
 
@@ -17,11 +18,11 @@ const Navigation = Router.navigable(AppRoute)
 const ThreadValidation = Validation.make({
   title: {
     required: 'Give the thread a title',
-    rules: [Validation.Rule.maxLength(limits.title, `At most ${limits.title} characters`)],
+    rules: atMost(limits.title),
   },
   text: {
     required: 'Write something to start with',
-    rules: [Validation.Rule.maxLength(limits.text, 'That is too long for one post')],
+    rules: atMost(limits.post),
   },
 })
 
@@ -136,6 +137,7 @@ const NewThreadPageNoDeps = Html.component({
               TextField(h, {
                 key: 'title',
                 label: 'Title',
+                limit: limits.title,
                 value: title.value,
                 error: title._tag === 'Invalid' ? title.errors[0] : null,
                 attributes: { autocomplete: 'off' },
@@ -149,6 +151,7 @@ const NewThreadPageNoDeps = Html.component({
               TextArea(h, {
                 key: 'text',
                 label: 'Text',
+                limit: limits.post,
                 rows: 8,
                 value: text.value,
                 error: text._tag === 'Invalid' ? text.errors[0] : null,

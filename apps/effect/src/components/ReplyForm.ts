@@ -3,13 +3,14 @@ import { Command, Component, UiSchema, Validation } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import { ApiClient } from '#client/ApiClient'
 import { AddComment, failureText } from '#client/commands'
-import { limits, RecordUri, ThreadRef } from '#domain/Circle'
-import { TextArea } from './fields.ts'
+import { RecordUri, ThreadRef } from '#domain/Circle'
+import { limits } from '#domain/limits'
+import { atMost, TextArea } from './fields.ts'
 
 const CommentValidation = Validation.make({
   text: {
     required: 'Write something first',
-    rules: [Validation.Rule.maxLength(limits.text, 'That is too long for one comment')],
+    rules: atMost(limits.comment),
   },
 })
 
@@ -86,6 +87,7 @@ const ReplyFormNoDeps = Html.component({
         TextArea(h, {
           key: 'text',
           label: h.props.label,
+          limit: limits.comment,
           rows: 4,
           value: text.value,
           error: text._tag === 'Invalid' ? text.errors[0] : null,

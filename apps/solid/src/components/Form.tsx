@@ -1,9 +1,11 @@
 import type { ParentProps } from 'solid-js'
-import { createUniqueId, onSettled, Show } from 'solid-js'
+import { createSignal, createUniqueId, onSettled, Show } from 'solid-js'
 
 import { addressId } from '@/data/address.ts'
 import type { CircleAddress, ThreadAddress } from '@/data/address.ts'
 import type { Issues } from '@/data/circles.ts'
+import type { Limit } from '@/data/limits.ts'
+import { charactersLeft } from '@/data/limits.ts'
 
 /** The messages of a form's latest submission, by field name. */
 export function issuesFrom(submission: { error?: unknown } | undefined): Issues {
@@ -52,7 +54,8 @@ type FieldProps = {
   label: string
   hint?: string
   issue: string | undefined
-  maxlength?: number
+  /** Says how many characters are left, once there are few. The server checks it. */
+  limit?: Limit
   placeholder?: string
   /** Renders a textarea with this many lines. */
   rows?: number
@@ -66,13 +69,28 @@ type FieldProps = {
 /** A labelled text field with its hint and problem. */
 export function Field(props: FieldProps) {
   const id = createUniqueId()
+  let root!: HTMLDivElement
   let textarea: HTMLTextAreaElement | undefined
+  const [left, setLeft] = createSignal<number | null>(null)
+  const count = (text: string) => setLeft(props.limit ? charactersLeft(text, props.limit) : null)
   onSettled(() => {
     if (props.autofocus) textarea?.focus()
+    // A form that was sent starts over.
+    const form = root.closest('form')
+    const abort = new AbortController()
+    form?.addEventListener('reset', () => setLeft(null), abort)
+    return () => abort.abort()
   })
-  const described = () => (props.issue ? `${id}-issue` : props.hint ? `${id}-hint` : undefined)
+  const hint = () => {
+    const characters = left()
+    if (characters === null) return props.hint
+    const amount = `${Math.abs(characters)} character${Math.abs(characters) === 1 ? '' : 's'}`
+    return characters < 0 ? `${amount} too many` : `${amount} left`
+  }
+  const described = () =>
+    [props.issue && `${id}-issue`, hint() && `${id}-hint`].filter(Boolean).join(' ') || undefined
   return (
-    <div class="space-y-1.5">
+    <div ref={root} class="space-y-1.5">
       <label for={id} class="block text-sm font-semibold">
         {props.label}
       </label>
@@ -83,11 +101,11 @@ export function Field(props: FieldProps) {
             id={id}
             class="input"
             name={props.name}
-            maxlength={props.maxlength}
             placeholder={props.placeholder}
             required={props.required}
             defaultValue={props.value}
             autocomplete={props.autocomplete}
+            onInput={({ currentTarget }) => count(currentTarget.value)}
             autocapitalize={props.autocomplete === 'username' ? 'none' : undefined}
             aria-invalid={props.issue ? 'true' : undefined}
             aria-describedby={described()}
@@ -100,14 +118,15 @@ export function Field(props: FieldProps) {
           class="field-sizing-content min-h-24 input"
           name={props.name}
           rows={props.rows}
-          maxlength={props.maxlength}
+          onInput={({ currentTarget }) => count(currentTarget.value)}
           placeholder={props.placeholder}
           required={props.required}
           aria-invalid={props.issue ? 'true' : undefined}
           aria-describedby={described()}
         />
       </Show>
-      <Show when={props.issue} fallback={<Hint id={`${id}-hint`} text={props.hint} />}>
+      <Hint id={`${id}-hint`} text={hint()} />
+      <Show when={props.issue}>
         <p id={`${id}-issue`} role="alert" class="text-sm text-danger">
           {props.issue}
         </p>

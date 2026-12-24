@@ -314,3 +314,20 @@ async function publicRepo(did: DidString): Promise<string> {
   expect(response.status).toBe(200)
   return Buffer.from(await response.arrayBuffer()).toString('latin1')
 }
+
+it('stores and shows texts as long as people may write them', async () => {
+  // One character to a reader, 18 bytes in a record.
+  const family = '👩‍👩‍👧'
+  const [title, text, comment] = [200, 40_000, 10_000].map((length) => family.repeat(length))
+  const posted = await answer('juno', () =>
+    data.submitThread(circle, form({ title: title!, text: text! })),
+  )
+  expect(posted).toMatchObject({ status: 302 })
+  const page = await as('juno', () => data.loadCirclePage(circle, 'new', 1))
+  const written = page!.threads.threads.find((found) => found.title === title)!
+  const address = { ...circle, author: written.author.did, thread: written.key }
+  await as('juno', () => data.submitComment(address, null, form({ text: comment! })))
+  const detail = await as('odessa', () => data.loadThread(address, 'new'))
+  expect(detail!.opening!.text).toBe(text)
+  expect(detail!.comments[0]!.content!.text).toBe(comment)
+})
