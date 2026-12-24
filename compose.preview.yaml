@@ -6,6 +6,12 @@ services:
       context: .
       dockerfile: packages/network/Dockerfile
     init: true
+    # The server runs other projects too. A preview uses about 0.8 GB, and starts
+    # as fast with two cores as with more.
+    mem_limit: 2g
+    memswap_limit: 2g
+    cpus: 2
+    pids_limit: 512
     # Nothing in here needs a name from outside, so none resolves.
     dns: 127.0.0.1
     healthcheck:
