@@ -75,7 +75,8 @@ Spaces give access control, not encryption: PDS operators and this server can re
 9. **No caching.** Every response is `Cache-Control: private, no-store`. Hovering a link loads code, never
    data. Following a link, going back and coming back to a tab load everything on the page again, the menu
    included, and so does a change that was refused. When the account changes, every open tab starts
-   over, which drops all it had loaded.
+   over, which drops all it had loaded. If loading a page again fails, it keeps what it shows and says so,
+   because that is no answer about access. A refusal is one, and removes it for good (`createLoaded`).
 10. **Access is given to accounts, not names.** Adding a member looks up who has the handle at that
     moment, past every cache, and removing one names the account's DID.
 11. **Logs say what failed, not where.** `log.ts` writes an operation and an error code. Error objects

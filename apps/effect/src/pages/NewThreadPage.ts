@@ -1,5 +1,4 @@
 import { Layer, Option, Schema } from 'effect'
-import { AsyncResult } from 'effect/reactivity'
 import { Command, Component, Head, Router, UiSchema, Validation } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import { ApiClient } from '#client/ApiClient'
@@ -7,7 +6,7 @@ import { CreateThread, failureText } from '#client/commands'
 import { GetCircle } from '#client/queries'
 import { TextArea, TextField } from '#components/fields'
 import { CircleMark } from '#components/marks'
-import { Failure, isNotFound, Loading } from '#components/states'
+import { Answer, isNotFound, onAnswer, OutdatedNote } from '#components/states'
 import { circleHref } from '#components/threads'
 import { limits, ThreadRef } from '#domain/Circle'
 import { AppRoute } from '#routes'
@@ -27,7 +26,7 @@ const ThreadValidation = Validation.make({
 })
 
 export const NewThreadMessage = UiSchema.TaggedEnum({
-  FailedLoad: {},
+  Answered: { isRefused: Schema.Boolean },
   /** With the `uri` of the circle the page shows. */
   UpdatedField: {
     name: Schema.Literals(['title', 'text']),
@@ -54,6 +53,7 @@ const NewThreadPageNoDeps = Html.component({
      */
     circle: Schema.NullOr(Schema.String),
     error: Schema.NullOr(Schema.String),
+    isRefused: Schema.Boolean,
   }),
   message: NewThreadMessage,
   events: PageEvents,
@@ -61,7 +61,7 @@ const NewThreadPageNoDeps = Html.component({
     circle: {
       query: GetCircle,
       args: ({ props }) => ({ params: props.route.params }),
-      onChange: (result) => (isNotFound(result) ? NewThreadMessage.FailedLoad() : undefined),
+      onChange: (result) => onAnswer(result, NewThreadMessage.Answered),
     },
   },
 }).make({
@@ -69,9 +69,13 @@ const NewThreadPageNoDeps = Html.component({
     form: ThreadValidation.init({ title: '', text: '' }),
     circle: null,
     error: null,
+    isRefused: false,
   }),
   update: {
-    FailedLoad: ($) => $.emit(PageEvents.Missed()),
+    Answered: ($, { isRefused }) =>
+      isNotFound($.queries.circle)
+        ? $.evolve({ isRefused }).emit(PageEvents.Missed())
+        : $.evolve({ isRefused }),
     UpdatedField: ($, { circle, name, value }) =>
       isOther($.model, circle)
         ? $.evolve({ error: moved })
@@ -100,11 +104,12 @@ const NewThreadPageNoDeps = Html.component({
     FailedCreate: ($, { reason }) => $.evolve({ error: reason }),
   },
   head: () => [Head.title('New thread')],
-  view: (h, { error, form }) =>
-    AsyncResult.match(h.queries.circle, {
-      onInitial: () => Loading(h, 'Loading the circle'),
-      onFailure: (failure) => Failure(h, failure),
-      onSuccess: ({ value: circle }) => {
+  view: (h, { error, form, isRefused }) =>
+    Answer(h, {
+      result: h.queries.circle,
+      isRefused,
+      loading: 'Loading the circle',
+      show: (circle) => {
         const { text, title } = ThreadValidation.validate(form).fields
         const isPosting = h.isRunning(CreateThread)
         return h.div(
@@ -164,6 +169,7 @@ const NewThreadPageNoDeps = Html.component({
                   h.p.attr('role', 'alert').class('text-sm text-down').children(error),
               ),
             ),
+          OutdatedNote(h, h.queries.circle),
         )
       },
     }),

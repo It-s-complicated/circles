@@ -1,4 +1,4 @@
-import { action, createMemo, createOptimistic, createSignal, Show } from 'solid-js'
+import { action, createOptimistic, createSignal, Show } from 'solid-js'
 import { revalidate, useLocation, useNavigate } from '@solidjs/router'
 import ArrowBigDown from '@lucide/solid/icons/arrow-big-down'
 import ArrowBigUp from '@lucide/solid/icons/arrow-big-up'
@@ -7,6 +7,8 @@ import { getViewer } from '@/data/circles.ts'
 import { submitVote } from '@/data/api.ts'
 import { signInPath } from '@/data/address.ts'
 import type { ThreadAddress } from '@/data/address.ts'
+
+import { createLoaded } from './Loaded.tsx'
 
 type VotesProps = {
   thread: ThreadAddress
@@ -18,7 +20,7 @@ type VotesProps = {
 }
 
 export function Votes(props: VotesProps) {
-  const viewer = createMemo(() => getViewer())
+  const viewer = createLoaded(getViewer, () => [])
   const navigate = useNavigate()
   const location = useLocation()
   const [vote, setVote] = createOptimistic(() => props.vote)

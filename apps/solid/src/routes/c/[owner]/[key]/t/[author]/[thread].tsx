@@ -7,6 +7,7 @@ import { Title } from '@solidjs/meta'
 import { BackToCircle } from '@/components/CirclePage.tsx'
 import { CommentForm, Comments } from '@/components/Comments.tsx'
 import { PerAddress } from '@/components/Form.tsx'
+import { createLoaded } from '@/components/Loaded.tsx'
 import { NotFound } from '@/components/Notice.tsx'
 import { PersonName } from '@/components/Person.tsx'
 import { countOf, SortLinks, ThreadFlags } from '@/components/Threads.tsx'
@@ -27,7 +28,7 @@ export default function ThreadPage(props: RouteProps<typeof route>) {
     author: props.params.author,
     thread: props.params.thread,
   }))
-  const view = createMemo(() => getThread(address(), String(location.query['sort'] ?? '')))
+  const view = createLoaded(getThread, () => [address(), String(location.query['sort'] ?? '')])
   return (
     <Show when={view()} fallback={<NotFound />}>
       {(found) => (
@@ -77,7 +78,7 @@ function OpeningPost(props: { view: ThreadView; address: ThreadAddress }) {
 }
 
 function Discussion(props: { view: ThreadView; address: ThreadAddress }) {
-  const viewer = createMemo(() => getViewer())
+  const viewer = createLoaded(getViewer, () => [])
   const location = useLocation()
   return (
     <section id="comments" class="space-y-5">

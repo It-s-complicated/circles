@@ -13,6 +13,7 @@ import {
   issuesFrom,
   PageTitle,
 } from '@/components/Form.tsx'
+import { createLoaded } from '@/components/Loaded.tsx'
 import { NotFound } from '@/components/Notice.tsx'
 import { displayName, PersonName } from '@/components/Person.tsx'
 import { isSameAddress } from '@/data/address.ts'
@@ -24,8 +25,8 @@ export const route = defineFileRoute('/c/:owner/:key/members', {})
 
 export default function Members(props: RouteProps<typeof route>) {
   const address = createMemo(() => ({ owner: props.params.owner, key: props.params.key }))
-  const detail = createMemo(() => getCircle(address()))
-  const members = createMemo(() => getMembers(address()))
+  const detail = createLoaded(getCircle, () => [address()])
+  const members = createLoaded(getMembers, () => [address()])
   return (
     <Show when={detail()} fallback={<NotFound />}>
       {(found) => (

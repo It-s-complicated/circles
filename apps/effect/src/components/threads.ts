@@ -1,10 +1,9 @@
 import type { AsyncResult as Result } from 'effect/reactivity'
-import { AsyncResult } from 'effect/reactivity'
 import type { Html } from 'effect/ui/html'
 import type { Sort, Thread, ThreadPage } from '#domain/Circle'
 import { AppRoute } from '#routes'
 import { CircleMark } from './marks.ts'
-import { Failure, Loading } from './states.ts'
+import { Answer, type Loading } from './states.ts'
 import { count, Time } from './text.ts'
 import { VoteControl } from './VoteControl.ts'
 
@@ -82,6 +81,7 @@ export const Threads = <M, E extends { readonly _tag: string }>(
   h: Html.H<M>,
   options: {
     readonly result: Result.AsyncResult<ThreadPage, E>
+    readonly isRefused?: boolean
     readonly isSignedIn: boolean
     readonly showCircle: boolean
     readonly page: number
@@ -89,10 +89,11 @@ export const Threads = <M, E extends { readonly _tag: string }>(
     readonly empty: () => ReturnType<typeof Loading<M>>
   },
 ) =>
-  AsyncResult.match(options.result, {
-    onInitial: () => Loading(h, 'Loading threads'),
-    onFailure: (failure) => Failure(h, failure),
-    onSuccess: ({ value: { hasMore, threads } }) =>
+  Answer(h, {
+    result: options.result,
+    isRefused: options.isRefused ?? false,
+    loading: 'Loading threads',
+    show: ({ hasMore, threads }) =>
       threads.length === 0 && options.page === 1
         ? options.empty()
         : h.div(

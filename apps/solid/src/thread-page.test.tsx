@@ -10,12 +10,13 @@ const api = vi.hoisted(() => ({
   submitVote: vi.fn<typeof Api.submitVote>(),
   submitComment: vi.fn<typeof Api.submitComment>(),
   loadViewer: vi.fn<typeof Api.loadViewer>(),
+  loadThread: vi.fn<typeof Api.loadThread>(),
 }))
 
 vi.mock('./data/api.ts', async (load) => ({
   ...(await load<typeof Api>()),
   loadViewer: api.loadViewer,
-  loadThread: async () => api.view,
+  loadThread: api.loadThread,
   submitVote: api.submitVote,
   submitComment: api.submitComment,
 }))
@@ -80,6 +81,7 @@ beforeEach(() => {
   api.viewer = { person: wren, circles: [circle] }
   api.view = makeView()
   api.loadViewer.mockReset().mockImplementation(async () => api.viewer)
+  api.loadThread.mockReset().mockImplementation(async () => api.view)
   api.submitVote.mockReset().mockResolvedValue()
   api.submitComment.mockReset().mockResolvedValue()
 })
@@ -217,4 +219,53 @@ it('shows the not-found page when the thread is not there for the viewer', async
   api.view = null
   const main = await openThread()
   expect(await main.findByRole('heading', { name: 'Nothing here for you' })).toBeVisible()
+})
+
+/** What coming back to the tab does. */
+const comeBack = () => document.dispatchEvent(new Event('visibilitychange'))
+
+it('keeps the page, a draft and the menu while the server is out of reach', async () => {
+  const main = await openThread()
+  const field = await main.findByLabelText('Your comment')
+  fireEvent.input(field, { target: { value: 'Half a thought' } })
+
+  api.loadThread.mockRejectedValue(new Error('offline'))
+  api.loadViewer.mockRejectedValue(new Error('offline'))
+  comeBack()
+  const note = await screen.findByText(/Couldn't refresh this page/)
+  expect(main.getByText('I need to know.')).toBeVisible()
+  expect(field).toBeInTheDocument()
+  expect(field).toHaveValue('Half a thought')
+  expect(within(document.querySelector('#menu')!).getByText('Slow Trains')).toBeInTheDocument()
+
+  api.view!.opening!.text = 'Found one since.'
+  api.loadThread.mockImplementation(async () => structuredClone(api.view))
+  api.loadViewer.mockImplementation(async () => api.viewer)
+  fireEvent.click(within(note).getByRole('button', { name: 'Try again' }))
+  expect(await main.findByText('Found one since.')).toBeVisible()
+  await vi.waitFor(() => expect(note).not.toBeInTheDocument())
+  expect(field).toHaveValue('Half a thought')
+})
+
+it('never brings back what was refused when the server is out of reach after that', async () => {
+  const main = await openThread()
+  await main.findByText('I need to know.')
+  api.view = null
+  comeBack()
+  await main.findByRole('heading', { name: 'Nothing here for you' })
+
+  api.loadThread.mockRejectedValue(new Error('offline'))
+  comeBack()
+  await screen.findByText(/Couldn't refresh this page/)
+  expect(main.queryByText('I need to know.')).toBeNull()
+  expect(main.getByRole('heading', { name: 'Nothing here for you' })).toBeVisible()
+})
+
+it('never shows one order of comments as another', async () => {
+  const main = await openThread()
+  await main.findByText('I need to know.')
+  api.loadThread.mockRejectedValue(new Error('offline'))
+  fireEvent.click(main.getByRole('link', { name: 'Top' }))
+  expect(await main.findByRole('heading', { name: "That didn't work" })).toBeVisible()
+  expect(main.queryByText('I need to know.')).toBeNull()
 })

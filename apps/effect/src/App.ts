@@ -84,8 +84,10 @@ const AppNoDeps = Html.component({
     const session = h.queries.session
     // Also when the latest refetch failed: that says nothing about the account,
     // and showing the page as signed out would throw away what someone is typing.
-    const viewer = Option.getOrNull(AsyncResult.value(session))?.viewer ?? null
-    const circles = AsyncResult.isSuccess(session) ? session.value.circles : []
+    const { circles, viewer } = Option.getOrElse(AsyncResult.value(session), () => ({
+      circles: [],
+      viewer: null,
+    }))
     const isSignedIn = viewer !== null
     const key = AppRoute.printPath(route)
     const missed = { Missed: () => AppMessage.MissedPage() }
@@ -153,9 +155,7 @@ const AppNoDeps = Html.component({
               .children(
                 h.h2.class('px-3 text-sm font-semibold text-muted').children('Your circles'),
                 circles.length === 0
-                  ? h.p
-                      .class('px-3 text-sm text-muted')
-                      .children(AsyncResult.isFailure(session) ? "Can't be loaded now" : 'None yet')
+                  ? h.p.class('px-3 text-sm text-muted').children('None yet')
                   : h.ul(circles.map(circleLink)),
                 h.a
                   .attr('href', AppRoute.NewCircle.href())

@@ -1,19 +1,18 @@
 import { Layer, Schema } from 'effect'
-import { AsyncResult } from 'effect/reactivity'
 import { Command, Component, Head, UiSchema } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import { ApiClient } from '#client/ApiClient'
 import { AddMember, failureText, RemoveMember } from '#client/commands'
 import { ListMembers } from '#client/queries'
 import { TextField } from '#components/fields'
-import { Failure, isNotFound, Loading } from '#components/states'
+import { Answer, isNotFound, onAnswer, OutdatedNote } from '#components/states'
 import { circleHref } from '#components/threads'
 import { Actor } from '#domain/Circle'
 import { AppRoute } from '#routes'
 import { PageEvents } from './events.ts'
 
 const MembersMessage = UiSchema.TaggedEnum({
-  FailedLoad: {},
+  Answered: { isRefused: Schema.Boolean },
   UpdatedName: { name: Schema.String },
   SubmittedForm: {},
   ClickedRemove: Actor.fields,
@@ -28,6 +27,7 @@ const MembersPageNoDeps = Html.component({
     name: Schema.String,
     notice: Schema.String,
     error: Schema.NullOr(Schema.String),
+    isRefused: Schema.Boolean,
   }),
   message: MembersMessage,
   events: PageEvents,
@@ -35,13 +35,16 @@ const MembersPageNoDeps = Html.component({
     members: {
       query: ListMembers,
       args: ({ props }) => ({ params: props.route.params }),
-      onChange: (result) => (isNotFound(result) ? MembersMessage.FailedLoad() : undefined),
+      onChange: (result) => onAnswer(result, MembersMessage.Answered),
     },
   },
 }).make({
-  init: () => ({ name: '', notice: '', error: null }),
+  init: () => ({ name: '', notice: '', error: null, isRefused: false }),
   update: {
-    FailedLoad: ($) => $.emit(PageEvents.Missed()),
+    Answered: ($, { isRefused }) =>
+      isNotFound($.queries.members)
+        ? $.evolve({ isRefused }).emit(PageEvents.Missed())
+        : $.evolve({ isRefused }),
     UpdatedName: ($, { name }) => $.evolve({ name, error: null }),
     SubmittedForm: ($) => {
       const member = $.model.name.trim().replace(/^@/, '')
@@ -71,12 +74,13 @@ const MembersPageNoDeps = Html.component({
     FailedChange: ($, { reason }) => $.evolve({ error: reason }),
   },
   head: () => [Head.title('Members')],
-  view: (h, { error, name, notice }) => {
+  view: (h, { error, isRefused, name, notice }) => {
     const isBusy = h.isRunning(AddMember) || h.isRunning(RemoveMember)
-    return AsyncResult.match(h.queries.members, {
-      onInitial: () => Loading(h, 'Loading the members'),
-      onFailure: (failure) => Failure(h, failure),
-      onSuccess: ({ value: members }) =>
+    return Answer(h, {
+      result: h.queries.members,
+      isRefused,
+      loading: 'Loading the members',
+      show: (members) =>
         h.div(
           h.header
             .class('grid gap-2 py-6')
@@ -137,6 +141,7 @@ const MembersPageNoDeps = Html.component({
                     ),
                 ),
               ),
+          OutdatedNote(h, h.queries.members),
         ),
     })
   },

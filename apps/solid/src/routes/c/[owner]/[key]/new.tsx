@@ -6,6 +6,7 @@ import { Title } from '@solidjs/meta'
 
 import { BackToCircle } from '@/components/CirclePage.tsx'
 import { Field, PerAddress, FormMessage, issuesFrom, PageTitle } from '@/components/Form.tsx'
+import { createLoaded } from '@/components/Loaded.tsx'
 import { NotFound } from '@/components/Notice.tsx'
 import { SignInFirst } from '@/components/SignInFirst.tsx'
 import { isSameAddress } from '@/data/address.ts'
@@ -17,7 +18,7 @@ export const route = defineFileRoute('/c/:owner/:key/new', {})
 
 export default function NewThread(props: RouteProps<typeof route>) {
   const address = createMemo(() => ({ owner: props.params.owner, key: props.params.key }))
-  const detail = createMemo(() => getCircle(address()))
+  const detail = createLoaded(getCircle, () => [address()])
   return (
     <Show when={detail()} fallback={<NotFound />}>
       {(found) => (

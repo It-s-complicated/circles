@@ -1,19 +1,23 @@
-import { createMemo, Show } from 'solid-js'
+import { Show } from 'solid-js'
 import { useLocation } from '@solidjs/router'
 import { Title } from '@solidjs/meta'
 
 import { PageTitle } from '@/components/Form.tsx'
+import { createLoaded } from '@/components/Loaded.tsx'
 import { Notice } from '@/components/Notice.tsx'
 import { SortLinks, TabLinks, Threads, withQuery } from '@/components/Threads.tsx'
 import { getFeed, getViewer } from '@/data/circles.ts'
 
 export default function Home() {
   const location = useLocation()
-  const viewer = createMemo(() => getViewer())
-  const scope = () => (viewer() && location.query['feed'] !== 'all' ? 'mine' : 'all')
-  const feed = createMemo(() =>
-    getFeed(scope(), String(location.query['sort'] ?? ''), Number(location.query['page'] ?? 1)),
-  )
+  const viewer = createLoaded(getViewer, () => [])
+  const scope = (): 'mine' | 'all' =>
+    viewer() && location.query['feed'] !== 'all' ? 'mine' : 'all'
+  const feed = createLoaded(getFeed, () => [
+    scope(),
+    String(location.query['sort'] ?? ''),
+    Number(location.query['page'] ?? 1),
+  ])
   return (
     <>
       <Title>Circles</Title>
