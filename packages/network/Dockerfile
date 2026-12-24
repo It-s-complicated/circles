@@ -30,7 +30,8 @@ COPY --from=build /app/packages/network packages/network
 COPY apps/solid/drizzle apps/solid/drizzle
 COPY apps/effect/server.ts apps/effect/
 
-# From here on it belongs to one pull request: COOLIFY_URL has its value.
+# From here on it belongs to one pull request. Coolify's ARG comes after the
+# empty ENV from above, so COOLIFY_URL has its value again.
 FROM runtime
 USER node
 # While this runs, the preview before it still answers. Without an address, the
