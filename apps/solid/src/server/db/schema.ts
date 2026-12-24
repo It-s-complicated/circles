@@ -118,6 +118,17 @@ export const spaceRepos = sqliteTable(
   (table) => [primaryKey({ columns: [table.space, table.did] })],
 )
 
+/** Who may read a space, as its owner's PDS published it there. See index/updates.ts. */
+export const spaceMembers = sqliteTable(
+  'space_members',
+  {
+    uri: text().$type<AtUriString>().primaryKey(),
+    space: text().$type<SpaceRefString>().notNull(),
+    did: text().$type<DidString>().notNull(),
+  },
+  (table) => [index('space_members_did_idx').on(table.did, table.space)],
+)
+
 /** Spaces worth asking about for an account. Never proof of access. */
 export const spaceHints = sqliteTable(
   'space_hints',

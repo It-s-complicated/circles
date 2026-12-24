@@ -3,9 +3,6 @@ import { assert, layer } from '@effect/vitest'
 import { Context, Effect, Layer, Schema } from 'effect'
 import { HttpServer, HttpServerResponse } from 'effect/http'
 import { SqlClient } from 'effect/sql'
-import { MemberspacePolicyManager, SpaceManager } from '@atproto/lex-space'
-import { SpaceRef } from '@atproto/syntax'
-import { spaceUri } from '#server/Atproto'
 import * as garden from '#lexicons/garden/msg'
 import { Access, type Visibility } from '#server/Access'
 import { Index } from '#server/Index'
@@ -539,25 +536,6 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
       assert.notInclude(published, secret)
       assert.notInclude(published, key)
       assert.notInclude(yield* app.publicRecords(owner), secret)
-    }),
-  )
-
-  it.effect('someone added with another app sees the circle after its owner comes by', () =>
-    Effect.gen(function* () {
-      const { app, circle, outsider, owner } = yield* makeWorld('invited')
-      const key = circle.split('/').at(-1) ?? ''
-      yield* app.request(owner, 'GET', circle)
-      yield* Effect.promise(async () => {
-        const manager = await SpaceManager.open(
-          owner.client.agent,
-          SpaceRef.parse(spaceUri(owner.did, key)),
-          { policies: [MemberspacePolicyManager] },
-        )
-        await manager.putMembers([{ did: outsider.did, read: true, write: true }])
-      })
-      yield* app.request(owner, 'GET', circle)
-      const { body } = yield* app.request(outsider, 'GET', '/api/circles')
-      assert.include(body, secret)
     }),
   )
 

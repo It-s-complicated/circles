@@ -39,6 +39,7 @@ import { logFailure } from './Logs.ts'
 import { type Place, Records } from './Records.ts'
 import { Settings } from './Settings.ts'
 import { SpaceSync } from './SpaceSync.ts'
+import { SpaceUpdates } from './SpaceUpdates.ts'
 
 type MaybeViewer = Viewer | null
 
@@ -127,6 +128,7 @@ export class Circles extends Context.Service<
       const index = yield* Index
       const records = yield* Records
       const spaceSync = yield* SpaceSync
+      const updates = yield* SpaceUpdates
       const { publicUrl } = yield* Settings
 
       const nextKey = Effect.sync(() => RecordKey.make(TID.nextStr()))
@@ -167,6 +169,7 @@ export class Circles extends Context.Service<
                 .openSpace(client, circle.space)
                 .applyWrites(() => writes.map(operation('space')), { signal }),
         ).pipe(Effect.catch(unavailable))
+        if (circle.space !== '') yield* updates.wrote(circle.space)
 
         const place: Place = { space: circle.space, repo: author }
         const indexed = Effect.gen(function* () {
@@ -492,6 +495,7 @@ export class Circles extends Context.Service<
               ? manager.putMembers([{ did, read: true, write: true }], { signal })
               : manager.removeMembers([did], { signal }),
           ).pipe(Effect.catch(unavailable))
+          yield* updates.wrote(circle.space)
           if (isMember) {
             yield* identities.refresh(did)
             yield* access.suggest(did, circle.space)

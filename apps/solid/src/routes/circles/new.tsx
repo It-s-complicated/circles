@@ -45,7 +45,7 @@ function NewCircleForm() {
         <VisibilityOption
           value="private"
           title="Private"
-          text="Only people you add can see it, or that it exists. That controls access, it isn't encryption: whoever runs this app or a member's server could still read it."
+          text="Only people you add can see it, or that it exists. They can also find out who else is in it. This controls access, it isn't encryption: whoever runs this app or a member's server could still read it."
         />
       </fieldset>
       <p class="text-sm text-soft">You can't switch between public and private later.</p>

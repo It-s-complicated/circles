@@ -6,11 +6,11 @@ A place for communities ("circles") on atproto, public and private. One Node pro
 
 - `pnpm dev`: the shared [local network](../../packages/network/README.md) and this app on port 3200, seeded on the first run
 - `pnpm check`: format, lint and types. `pnpm check --fix` fixes what it can. Never use plain `vp check`, see [decisions](docs/decisions.md)
-- `pnpm test`: tests. They start their own PLC directory and PDS on ports 3220 to 3237
+- `pnpm test`: tests. They start their own PLC directory and PDS on ports 3220 to 3237, and the app for that PDS to call on 3290 to 3297
 - `pnpm build`, then `pnpm preview`: the production build on a local, seeded network
 - `pnpm lexicons`: regenerate `src/lexicons` from the shared definitions
 
-Ports 3200 to 3249 are this project's. Nothing may call the real atproto network.
+Ports 3200 to 3249 and 3290 to 3297 are this project's. Nothing may call the real atproto network.
 
 ## Read first
 

@@ -164,9 +164,9 @@ export const decode = (html) =>
     .replaceAll('&gt;', '>')
     .replaceAll('&amp;', '&')
 
-/** The other app follows the firehose, so a public write takes a moment to arrive. */
-export async function eventually(check) {
-  const deadline = Date.now() + 15_000
+/** The other app hears of a change from the PDS, which takes a moment. */
+export async function eventually(check, patience = 15_000) {
+  const deadline = Date.now() + patience
   for (;;) {
     try {
       return await check()

@@ -7,7 +7,14 @@ import { SqlClient, SqlSchema } from 'effect/sql'
 import { Did, type RecordUri } from '#domain/Circle'
 import * as garden from '#lexicons/garden/msg'
 
-/** The collections the app reads, each with its lexicon. */
+/**
+ * A reader or writer of a space, by their DID. The PDS of the space's owner keeps
+ * these. The SDK doesn't export the lexicon.
+ */
+const member = 'com.atproto.memberspace.member'
+const isMember = Schema.is(Schema.Struct({ read: Schema.Boolean, write: Schema.Boolean }))
+
+/** The collections people write, each with its lexicon. */
 const lexicons = new Map(
   [
     garden.group,
@@ -89,7 +96,10 @@ export class Records extends Context.Service<
 
       const put = Effect.fnUntraced(function* (place: Place, found: FoundRecord) {
         const lexicon = lexicons.get(found.collection)
-        const valid = lexicon !== undefined && lexicon.$matches(found.record)
+        const valid =
+          found.collection === member
+            ? isMember(found.record)
+            : lexicon !== undefined && lexicon.$matches(found.record)
         const now = yield* Clock.currentTimeMillis
         const date =
           found.record[found.collection === garden.thread.$type ? 'publishedAt' : 'createdAt']
