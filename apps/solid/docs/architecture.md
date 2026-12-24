@@ -116,8 +116,9 @@ need a relay or Tap in front of the same `records.ts`.
 - **Moderation hides, it doesn't delete.** Of the owner's `override` records the app knows hide, lock and
   pin. `move` and `rename` are ignored. The newest decision of a kind counts until it lapses, and only
   the circle's owner makes any. `listThreads` and `readThread` leave out what is hidden, so readers learn
-  that something was hidden, and neither its text, its author nor its URI, which names the author. The
-  owner still gets it, to restore it. The record itself stays where its author wrote it, and other apps
-  can still show it.
+  that something was hidden, but not its text. A hidden comment doesn't say who wrote it either, which
+  also means not its URI. The page of a hidden thread does, because its address names the author anyway.
+  The owner still gets everything, to restore it. The record itself stays where its author wrote it, and
+  other apps can still show it.
 - **OAuth scopes list every collection.** A bare `space:` scope makes the PDS look up our unpublished
   lexicon, and fail.
