@@ -17,6 +17,7 @@ const text = (limit: Limit, empty: string) => v.pipe(upTo(limit), v.nonEmpty(emp
 const segment = v.pipe(v.string(), v.nonEmpty(), v.maxLength(513))
 
 export const Sort = v.fallback(v.picklist(['new', 'top']), 'new')
+export const CommentSort = v.fallback(v.picklist(['top', 'new', 'old']), 'top')
 export const Page = v.fallback(
   v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_PAGES)),
   1,

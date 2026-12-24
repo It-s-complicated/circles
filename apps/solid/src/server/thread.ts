@@ -6,7 +6,7 @@ import { asc, eq, sql } from 'drizzle-orm'
 import type { Access, ReadableCircle } from './access.ts'
 import { db } from './db/client.ts'
 import { posts, threads, votes } from './db/schema.ts'
-import type { Sort, ThreadSummary } from './feeds.ts'
+import type { CommentSort, ThreadSummary } from './feeds.ts'
 import { listThreads } from './feeds.ts'
 import { activeOverrides } from './moderation.ts'
 import type { Person } from './people.ts'
@@ -38,7 +38,7 @@ export async function readThread(
   access: Access,
   circle: ReadableCircle,
   threadUri: AtUriString,
-  sort: Sort,
+  sort: CommentSort,
 ): Promise<ThreadDetail | null> {
   const page = await listThreads(access, [circle], { sort: 'new', page: 1, threadUri })
   const [thread] = page.threads
@@ -145,13 +145,17 @@ export async function readThread(
   }
 }
 
-/** Best or newest first at the top, and the same within each reply. */
-function sortComments(comments: Comment[], sort: Sort): Comment[] {
+/** The same order at every level. Of two comments with the same score, the older one comes first. */
+function sortComments(comments: Comment[], sort: CommentSort): Comment[] {
   const time = (comment: Comment) => comment.content?.createdAt ?? ''
   const score = (comment: Comment) => comment.content?.score ?? 0
+  const age = (a: Comment, b: Comment) => time(a).localeCompare(time(b))
+  const compare = {
+    top: (a: Comment, b: Comment) => score(b) - score(a) || age(a, b),
+    new: (a: Comment, b: Comment) => age(b, a),
+    old: age,
+  }[sort]
   return comments
-    .toSorted(
-      (a, b) => (sort === 'top' ? score(b) - score(a) : 0) || time(b).localeCompare(time(a)),
-    )
+    .toSorted(compare)
     .map((comment) => ({ ...comment, replies: sortComments(comment.replies, sort) }))
 }

@@ -38,7 +38,7 @@ export const exactTime = (date: DateTime.Utc, { locale, timeZone }: Reader): str
     date.epochMilliseconds,
   )
 
-const TimeAgoMessage = UiSchema.TaggedEnum({ Ticked: Reader.fields, Tapped: {} })
+const TimeAgoMessage = UiSchema.TaggedEnum({ Ticked: Reader.fields })
 
 /**
  * When something was written, as its reader would say it. The exact time shows
@@ -59,7 +59,6 @@ export const TimeAgo = Html.component({
   }),
   update: {
     Ticked: ($, { locale, now, timeZone }) => $.set({ locale, now, timeZone }),
-    Tapped: ($) => $.model,
   },
   subscriptions: () => [
     Subscription.make(
@@ -75,16 +74,9 @@ export const TimeAgo = Html.component({
   ],
   view: (h, reader) => {
     const { date } = h.props
-    return (
-      h.time
-        .attrs({ datetime: DateTime.formatIso(date), tabindex: '0' })
-        .class('time')
-        // Inside a `summary` it must not fold the comment.
-        .on('click', TimeAgoMessage.Tapped(), { preventDefault: true })
-        .children(
-          timeAgo(date, reader),
-          h.span.class('time-exact').children(exactTime(date, reader)),
-        )
-    )
+    return h.time
+      .attrs({ datetime: DateTime.formatIso(date), tabindex: '0' })
+      .class('time')
+      .children(timeAgo(date, reader), h.span.class('time-exact').children(exactTime(date, reader)))
   },
 })

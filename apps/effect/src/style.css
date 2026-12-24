@@ -164,23 +164,6 @@
     display: block;
   }
 
-  .comment-summary {
-    @apply flex w-fit list-none flex-wrap items-center gap-x-2 text-sm text-muted;
-  }
-
-  .comment-summary::-webkit-details-marker {
-    display: none;
-  }
-
-  .comment-summary::after {
-    @apply text-muted;
-    content: '−' / '';
-  }
-
-  details:not([open]) > .comment-summary::after {
-    content: '+' / '';
-  }
-
   /* Deep conversations stop moving to the right where there's no room for it. */
   @media (width < 40rem) {
     #comments ul ul ul ul ul {

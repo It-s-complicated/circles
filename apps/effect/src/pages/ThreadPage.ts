@@ -10,8 +10,8 @@ import { preview } from '#components/preview'
 import { ReplyForm } from '#components/ReplyForm'
 import { Answer, isNotFound, lastAnswer, onAnswer, OutdatedNote } from '#components/states'
 import { count, Prose } from '#components/text'
+import { circleHref, SortLinks } from '#components/threads'
 import { TimeAgo } from '#components/TimeAgo'
-import { circleHref } from '#components/threads'
 import { VoteControl } from '#components/VoteControl'
 import { AppRoute } from '#routes'
 import { PageEvents } from './events.ts'
@@ -96,9 +96,19 @@ const ThreadPageNoDeps = Html.component({
             .attrs({ id: 'comments', 'aria-label': 'Comments' })
             .class('border-t border-line py-6')
             .children(
-              h.h2
-                .class('pb-4 text-lg font-bold')
-                .children(count(comments.length, 'comment', 'comments')),
+              h.div.class('flex flex-wrap items-center justify-between gap-3 pb-4').children(
+                h.h2
+                  .class('text-lg font-bold')
+                  .children(count(comments.length, 'comment', 'comments')),
+                SortLinks(h, {
+                  label: 'Order of the comments',
+                  orders: ['top', 'new', 'old'],
+                  current: route.search.sort,
+                  // Following a link scrolls to the top, unless it names a place on the page.
+                  href: (sort) =>
+                    `${AppRoute.Thread.href({ params: route.params, search: { sort } })}#comments`,
+                }),
+              ),
               isSignedIn
                 ? ReplyForm(h, {
                     // A public thread can take over the address of a private one. Its
@@ -117,8 +127,10 @@ const ThreadPageNoDeps = Html.component({
                     ' to join the conversation.',
                   ),
               CommentTree(h, {
-                key: 'comments',
+                // Another thread at this address starts with every branch open.
+                key: `comments ${thread.uri}`,
                 props: {
+                  sort: route.search.sort,
                   thread: route.params,
                   uri: thread.uri,
                   comments,
