@@ -113,7 +113,10 @@ need a relay or Tap in front of the same `records.ts`.
   second service would hold a copy of every private circle.
 - **Accounts belong to the PDS.** Signing up uses its own OAuth screen (`prompt=create`). The app never
   sees a password, except the seeded one in development.
-- **Moderation is read, not written.** The app honors the owner's `override` records (hide, lock, pin,
-  rename), and the seed has some, but there is no interface for them yet.
+- **Moderation hides, it doesn't delete.** Of the owner's `override` records the app knows hide, lock and
+  pin. `move` and `rename` are ignored. The newest decision of a kind counts until it lapses, and only
+  the circle's owner makes any. `listThreads` and `readThread` leave out what is hidden, so readers learn
+  that something was hidden, and neither its text nor its author. The owner still gets it, to restore it.
+  The record itself stays where its author wrote it, and other apps can still show it.
 - **OAuth scopes list every collection.** A bare `space:` scope makes the PDS look up our unpublished
   lexicon, and fail.

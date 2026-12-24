@@ -27,7 +27,13 @@ const Detail = Schema.fromJsonString(
       vote: Schema.NullOr(Schema.String),
     }),
     comments: Schema.Array(
-      Schema.Struct({ uri: Schema.String, text: Schema.String, score: Schema.Int }),
+      Schema.Struct({
+        uri: Schema.String,
+        text: Schema.String,
+        score: Schema.Int,
+        author: Schema.NullOr(Schema.Struct({ name: Schema.String })),
+        isHidden: Schema.Boolean,
+      }),
     ),
   }),
 )
@@ -204,6 +210,11 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
         ['DELETE', world.subscription.slice(circle.length)] as const,
         ['PUT', '/vote', { subject, direction: 'up' }] as const,
         ['POST', '/threads', { title: 'Hi', text: 'Hi', circle: world.uri }] as const,
+        [
+          'PUT',
+          `${world.privateThread.slice(circle.length)}/moderation`,
+          { subject, action: 'hide' },
+        ] as const,
         ['PUT', `/members/${member.name}`] as const,
         ['PUT', '/members/nobody.test'] as const,
         ['DELETE', `/members/${member.name}`] as const,
@@ -248,6 +259,130 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
         assert.notInclude(records, key)
       }
       assert.include(yield* app.publicRecords(owner), 'Open garden')
+    }),
+  )
+
+  it.effect("only a circle's owner hides something, and only they still see it", () =>
+    Effect.gen(function* () {
+      const world = yield* makeWorld('hide')
+      const { app, circle, detail, member, outsider, owner, privateThread, removed } = world
+      yield* app.request(owner, 'DELETE', `${circle}/members/${removed.name}`)
+      const { comments, thread } = yield* detail(member, privateThread)
+      const comment = comments[0] ?? assert.fail('The thread has a comment')
+      const decide = (as: Person | null, subject: string | undefined, action: string) =>
+        app.request(as, 'PUT', `${privateThread}/moderation`, { subject, action })
+      const answers = yield* Effect.forEach(
+        [member, removed, outsider, null],
+        (person) => decide(person, comment.uri, 'hide'),
+        { concurrency: 1 },
+      )
+      assert.deepStrictEqual(
+        answers.map(({ status }) => status),
+        [403, 404, 404, 401],
+      )
+      assert.include((yield* detail(member, privateThread)).comments[0]?.text, secret)
+
+      yield* decide(owner, comment.uri, 'hide').pipe(Effect.flatMap(ok))
+      const forMember = yield* detail(member, privateThread)
+      assert.strictEqual(forMember.thread.comments, 0)
+      assert.deepInclude(forMember.comments[0], { text: '', isHidden: true, author: null })
+      const page = yield* app.request(
+        member,
+        'GET',
+        privateThread.replace('/api/circles', '/c').replace('/threads/', '/t/'),
+      )
+      assert.include(page.body, 'Hidden by the circle’s owner')
+      assert.notInclude(page.body, comment.text)
+      const forOwner = yield* detail(owner, privateThread)
+      assert.deepInclude(forOwner.comments[0], { text: comment.text, isHidden: true })
+      // Nobody can add to what is hidden.
+      const reply = { text: 'Hello', replyTo: comment.uri, thread: thread.uri }
+      const vote = { subject: comment.uri, direction: 'up' }
+      for (const person of [owner, member]) {
+        const replied = yield* app.request(person, 'POST', `${privateThread}/comments`, reply)
+        const voted = yield* app.request(person, 'PUT', `${circle}/vote`, vote)
+        assert.deepStrictEqual([replied.status, voted.status], [404, 404])
+      }
+      yield* decide(owner, comment.uri, 'unhide').pipe(Effect.flatMap(ok))
+      assert.include((yield* detail(member, privateThread)).comments[0]?.text, secret)
+
+      yield* decide(owner, thread.uri, 'hide').pipe(Effect.flatMap(ok))
+      const title = `${secret} plans`
+      for (const path of [`${circle}/threads`, ...followedFeed, privateThread]) {
+        const { body, status } = yield* app.request(member, 'GET', path)
+        assert.strictEqual(status, 200, path)
+        assert.notInclude(body, title, path)
+      }
+      assert.isEmpty((yield* detail(member, privateThread)).comments)
+      assert.include((yield* app.request(owner, 'GET', `${circle}/threads`)).body, title)
+      yield* decide(owner, thread.uri, 'unhide').pipe(Effect.flatMap(ok))
+      assert.include((yield* app.request(member, 'GET', `${circle}/threads`)).body, title)
+      assert.notInclude(yield* app.publicRecords(owner), 'at:space')
+    }),
+  )
+
+  it.effect('an owner locks and pins threads, in their own circles only', () =>
+    Effect.gen(function* () {
+      const { app, detail, member, outsider, owner, publicCircle, publicThread, thread } =
+        yield* makeWorld('lock')
+      const newer = yield* thread(outsider, publicCircle, 'Beans')
+      const { thread: tomatoes } = yield* detail(null, publicThread)
+      const decide = (action: string, subject = tomatoes.uri) =>
+        app.request(owner, 'PUT', `${publicThread}/moderation`, { subject, action })
+      const comment = (as: Person) =>
+        app.request(as, 'POST', `${publicThread}/comments`, {
+          text: `From ${as.name}`,
+          replyTo: null,
+          thread: tomatoes.uri,
+        })
+      yield* decide('lock').pipe(Effect.flatMap(ok))
+      assert.deepStrictEqual(
+        [(yield* comment(member)).status, (yield* comment(owner)).status],
+        [403, 200],
+      )
+      const [answer] = (yield* detail(null, publicThread)).comments
+      assert.strictEqual((yield* decide('pin', answer?.uri)).status, 404)
+      const beans = yield* app.uriOf(null, newer)
+      assert.strictEqual((yield* decide('hide', beans)).status, 404)
+      yield* decide('unlock').pipe(Effect.flatMap(ok))
+      yield* comment(member).pipe(Effect.flatMap(ok))
+
+      const titles = (sort: string) =>
+        app
+          .request(null, 'GET', `${publicCircle}/threads?sort=${sort}`)
+          .pipe(
+            Effect.map(({ body }) =>
+              [...body.matchAll(/"title":"([^"]+)"/g)].map(([, title]) => title),
+            ),
+          )
+      assert.deepStrictEqual(yield* titles('new'), ['Beans', 'Tomatoes'])
+      yield* decide('pin').pipe(Effect.flatMap(ok))
+      assert.deepStrictEqual(yield* titles('new'), ['Tomatoes', 'Beans'])
+      yield* decide('unpin').pipe(Effect.flatMap(ok))
+      assert.deepStrictEqual(yield* titles('new'), ['Beans', 'Tomatoes'])
+
+      // What someone else says about a circle that isn't theirs means nothing,
+      // and a decision can have an end.
+      const write = (person: Person, until?: string) =>
+        Effect.promise(() =>
+          person.client.createRecord({
+            $type: garden.override.$type,
+            subject: tomatoes.uri,
+            action: 'hide',
+            createdAt: '2026-12-01T09:00:00.000Z',
+            ...(until !== undefined && { until }),
+          }),
+        )
+      yield* write(member)
+      yield* write(owner, '2026-12-01T10:00:00.000Z')
+      // Something later has arrived, so those have too.
+      const last = { text: 'Last', replyTo: null, thread: tomatoes.uri }
+      for (const person of [member, owner]) {
+        yield* app
+          .request(person, 'POST', `${publicThread}/comments`, last)
+          .pipe(Effect.flatMap(ok))
+      }
+      assert.include(yield* titles('new'), 'Tomatoes')
     }),
   )
 

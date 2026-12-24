@@ -7,6 +7,7 @@ import { BackToCircle } from '@/components/CirclePage.tsx'
 import { CommentForm, Conversation } from '@/components/Comments.tsx'
 import { PerAddress } from '@/components/Form.tsx'
 import { createLoaded } from '@/components/Loaded.tsx'
+import { ModerationButtons } from '@/components/Moderation.tsx'
 import { NotFound } from '@/components/Notice.tsx'
 import { PageName } from '@/components/PageName.tsx'
 import { PersonName } from '@/components/Person.tsx'
@@ -36,12 +37,14 @@ export default function ThreadPage(props: RouteProps<typeof route>) {
           <PageName
             kind="Thread"
             circle={found().circle.circle}
-            title={`${found().thread.title} · ${found().circle.circle.name}`}
+            title={`${found().thread.title || 'Hidden thread'} · ${found().circle.circle.name}`}
             about={found().thread.excerpt}
           />
           <BackToCircle circle={found().circle.circle} />
           <OpeningPost view={found()} address={address()} />
-          <Discussion view={found()} address={address()} />
+          <Show when={!found().thread.hidden || found().circle.isOwner}>
+            <Discussion view={found()} address={address()} />
+          </Show>
         </>
       )}
     </Show>
@@ -52,13 +55,20 @@ function OpeningPost(props: { view: ThreadView; address: ThreadAddress }) {
   return (
     <article class="card p-5 sm:p-6">
       <h1 class="text-2xl leading-tight tracking-tight wrap-anywhere sm:text-3xl">
-        {props.view.thread.title}
+        {props.view.thread.title || 'Hidden thread'}
       </h1>
       <p class="mt-2 text-sm text-soft">
         <PersonName person={props.view.thread.author} /> ·{' '}
         <TimeAgo date={props.view.thread.publishedAt} />
       </p>
-      <Show when={props.view.opening?.text}>
+      <Show
+        when={props.view.opening?.text}
+        fallback={
+          <Show when={props.view.thread.hidden || props.view.opening}>
+            <p class="mt-4 text-soft italic">Hidden by the circle's owner</p>
+          </Show>
+        }
+      >
         {(text) => (
           <p class="mt-4 text-lg leading-relaxed text-pretty wrap-anywhere whitespace-pre-line">
             {text()}
@@ -66,15 +76,29 @@ function OpeningPost(props: { view: ThreadView; address: ThreadAddress }) {
         )}
       </Show>
       <div class="mt-4 -mb-1 -ml-2 flex flex-wrap items-center gap-4">
-        <PerAddress address={props.address}>
-          <Votes
+        <Show when={!props.view.thread.hidden}>
+          <PerAddress address={props.address}>
+            <Votes
+              thread={props.address}
+              comment={null}
+              score={props.view.thread.score}
+              vote={props.view.thread.vote}
+            />
+          </PerAddress>
+        </Show>
+        <ThreadFlags thread={props.view.thread} />
+        <Show when={props.view.circle.isOwner}>
+          <ModerationButtons
             thread={props.address}
             comment={null}
-            score={props.view.thread.score}
-            vote={props.view.thread.vote}
+            about="this thread"
+            actions={[
+              props.view.thread.pinned ? 'unpin' : 'pin',
+              props.view.thread.locked ? 'unlock' : 'lock',
+              props.view.thread.hidden ? 'unhide' : 'hide',
+            ]}
           />
-        </PerAddress>
-        <ThreadFlags thread={props.view.thread} />
+        </Show>
       </div>
     </article>
   )
@@ -83,18 +107,23 @@ function OpeningPost(props: { view: ThreadView; address: ThreadAddress }) {
 function Discussion(props: { view: ThreadView; address: ThreadAddress }) {
   const viewer = createLoaded(getViewer, () => [])
   const location = useLocation()
+  const isOwner = () => props.view.circle.isOwner
+  /** Nobody can write in a hidden thread, and only the owner in a locked one. */
+  const isClosed = () => props.view.thread.hidden || (props.view.thread.locked && !isOwner())
   return (
     <section id="comments" class="space-y-5">
       <div class="flex items-center justify-between gap-3">
         <h2 class="text-xl">{countOf(props.view.thread.commentCount, 'comment')}</h2>
         <CommentSortLinks />
       </div>
-      <Show
-        when={!props.view.thread.locked}
-        fallback={
-          <p class="card p-4 text-soft">This thread is locked. You can read it, but not reply.</p>
-        }
-      >
+      <Show when={props.view.thread.locked}>
+        <p class="card p-4 text-soft">
+          {isOwner()
+            ? 'This thread is locked. Only you can still write in it.'
+            : 'This thread is locked. You can read it, but not reply.'}
+        </p>
+      </Show>
+      <Show when={!isClosed()}>
         <Show
           when={viewer()}
           fallback={
@@ -112,7 +141,8 @@ function Discussion(props: { view: ThreadView; address: ThreadAddress }) {
         <Conversation
           comments={props.view.comments}
           thread={props.address}
-          canReply={viewer() !== null && !props.view.thread.locked}
+          canReply={viewer() !== null && !isClosed()}
+          canModerate={isOwner()}
         />
       </PerAddress>
     </section>

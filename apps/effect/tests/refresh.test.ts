@@ -42,6 +42,9 @@ const thread: Thread = {
   score: 1,
   vote: null,
   comments: 0,
+  isHidden: false,
+  isLocked: false,
+  isPinned: false,
 }
 const detail: ThreadDetail = { circle, thread, comments: [] }
 

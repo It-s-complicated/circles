@@ -76,6 +76,8 @@ const CirclesHandlers = HttpApiBuilder.group(
           Effect.flatMap((viewer) => circles.comment(viewer, params, payload)),
           Effect.map((uri) => ({ uri })),
         ),
+      moderate: ({ params, payload }) =>
+        CurrentViewer.pipe(Effect.flatMap((viewer) => circles.moderate(viewer, params, payload))),
       members: ({ params }) =>
         CurrentViewer.pipe(Effect.flatMap((viewer) => circles.members(viewer, params))),
       addMember: ({ params }) =>

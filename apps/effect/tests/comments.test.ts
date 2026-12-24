@@ -18,6 +18,7 @@ const comment = (name: string, minute: number, score: number, parent?: string): 
   createdAt: DateTime.makeUnsafe(`2026-12-01T10:0${minute}:00.000Z`),
   score,
   vote: null,
+  isHidden: false,
 })
 const comments = [
   comment('first', 1, 1),
@@ -37,6 +38,8 @@ const props = (sort: CommentSort, more: ReadonlyArray<Comment> = []) => ({
   uri: uriOf('thread'),
   comments: [...comments, ...more],
   isSignedIn: true,
+  isClosed: false,
+  isOwner: false,
   sort,
 })
 

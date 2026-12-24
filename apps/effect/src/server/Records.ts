@@ -9,9 +9,14 @@ import * as garden from '#lexicons/garden/msg'
 
 /** The collections the app reads, each with its lexicon. */
 const lexicons = new Map(
-  [garden.group, garden.thread, garden.post, garden.recommend, garden.subscription].map(
-    (lexicon) => [lexicon.$type as string, lexicon.main],
-  ),
+  [
+    garden.group,
+    garden.thread,
+    garden.post,
+    garden.recommend,
+    garden.subscription,
+    garden.override,
+  ].map((lexicon) => [lexicon.$type as string, lexicon.main]),
 )
 
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))

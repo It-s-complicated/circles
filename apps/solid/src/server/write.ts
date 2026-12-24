@@ -8,6 +8,7 @@ import { MemberspacePolicyManager, memberspace, SpaceManager } from '@atproto/le
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import { env } from 'virtual:solid-env/server'
 
+import type { Moderation } from '@/data/input.ts'
 import type { CircleRepo, RecordWrite } from '@/atproto/circle-repo.ts'
 import { publicRepo, spaceRepo } from '@/atproto/circle-repo.ts'
 import * as de from '@/lexicons/de.ts'
@@ -22,7 +23,7 @@ import { isSpaceUri } from './index/records.ts'
 import { spaces } from './network.ts'
 import type { ThreadDetail } from './thread.ts'
 
-const { group, post, recommend, subscription, thread } = garden.msg
+const { group, override, post, recommend, subscription, thread } = garden.msg
 const circleSpace = de.einzelmensch.circles.circle
 
 /** Writes to the viewer's own repo in a circle, and waits until the index has it. */
@@ -193,6 +194,27 @@ export async function setVote(
     })
   }
   await write(access, spaceOf(circle), () => writes)
+}
+
+/**
+ * Writes down a decision about a thread or comment in the circle. The caller made
+ * sure that the viewer owns the circle: from anyone else the record means nothing.
+ */
+export async function moderate(
+  access: Access,
+  circle: ReadableCircle,
+  subject: AtUriString,
+  action: Moderation,
+): Promise<void> {
+  const { did } = await access.agent()
+  await write(access, spaceOf(circle), () => [
+    {
+      action: 'create',
+      collection: override.$type,
+      rkey: TID.nextStr(),
+      value: override.$build({ subject, action, actor: did, createdAt: currentDatetimeString() }),
+    },
+  ])
 }
 
 /** The member list, from the space host. Only the owner can ask. */

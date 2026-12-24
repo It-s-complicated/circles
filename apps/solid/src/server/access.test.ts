@@ -73,6 +73,10 @@ async function answer(user: PersonName | null, run: () => Promise<unknown>): Pro
 const REFUSED = { form: 'This is no longer available' }
 const SIGNED_OUT = { form: 'Sign in first' }
 
+/** Decides about a comment in the thread, or about the thread itself. */
+const moderate = (user: PersonName | null, comment: string | null, action: string) =>
+  answer(user, () => data.submitModeration(thread, comment, action))
+
 function form(fields: Record<string, string>): FormData {
   const body = new FormData()
   for (const [name, value] of Object.entries(fields)) body.set(name, value)
@@ -137,6 +141,7 @@ describe('a private circle', () => {
   it.each(['petra', null] as const)('takes nothing from %s', async (user) => {
     const attempts = [
       () => data.submitFollow(circle, true),
+      () => data.submitModeration(thread, null, 'hide'),
       () => data.submitThread(circle, form({ title: 'Hello', text: 'Let me in' })),
       () => data.submitComment(thread, null, form({ text: 'Let me in' })),
       () => data.submitVote(thread, null, 1),
@@ -222,6 +227,70 @@ describe('a private circle', () => {
 
     await as('milo', () => data.submitFollow(circle, true))
     expect(await feed('followed')).toContain(CIRCLE)
+  })
+
+  it('shows what its owner hid to nobody else', async () => {
+    const load = async (user: PersonName) => (await as(user, () => data.loadThread(thread, 'top')))!
+    const [comment] = (await load('milo')).comments
+    const text = comment!.content!.text
+    const find = async (user: PersonName) =>
+      (await load(user)).comments.find(({ uri }) => uri === comment!.uri)
+    expect(await moderate('milo', comment!.uri, 'hide')).toEqual(REFUSED)
+    expect(await find('milo')).toMatchObject({ content: { text } })
+
+    await moderate('odessa', comment!.uri, 'hide')
+    expect(await find('milo')).toMatchObject({ status: 'hidden', content: null })
+    expect(await everythingFor('milo')).not.toContain(text)
+    expect(await find('odessa')).toMatchObject({ status: 'hidden', content: { text } })
+    // Nobody can add to what is hidden.
+    for (const user of ['odessa', 'milo'] as const) {
+      const reply = form({ text: 'Hello' })
+      expect(await answer(user, () => data.submitComment(thread, comment!.uri, reply))).toEqual(
+        REFUSED,
+      )
+      expect(await answer(user, () => data.submitVote(thread, comment!.uri, 1))).toEqual(REFUSED)
+    }
+    await moderate('odessa', comment!.uri, 'unhide')
+    expect(await find('milo')).toMatchObject({ content: { text } })
+
+    const { title } = (await load('milo')).thread
+    await moderate('odessa', null, 'hide')
+    expect(await everythingFor('milo')).not.toContain(title)
+    expect(await load('milo')).toMatchObject({
+      thread: { hidden: true, title: '', excerpt: '' },
+      opening: null,
+      comments: [],
+    })
+    const forOwner = await as('odessa', () => data.loadCirclePage(circle, 'new', 1))
+    expect(forOwner!.threads.threads.map((found) => found.title)).toContain(title)
+    await moderate('odessa', null, 'unhide')
+    expect(await everythingFor('milo')).toContain(title)
+    expect(await publicRepo(dids.get('odessa')!)).not.toContain('at:space')
+  })
+
+  it('has threads that its owner can lock and pin', async () => {
+    const decide = (action: string) => moderate('odessa', null, action)
+    const comment = (user: PersonName) =>
+      answer(user, () => data.submitComment(thread, null, form({ text: `From ${user}` })))
+    await decide('lock')
+    expect(await comment('milo')).toEqual({ form: 'This thread is locked' })
+    expect(await comment('odessa')).toBe('allowed')
+    const { comments } = (await as('milo', () => data.loadThread(thread, 'new')))!
+    expect(comments[0]!.content!.text).toBe('From odessa')
+    expect(await moderate('odessa', comments[0]!.uri, 'pin')).toEqual(REFUSED)
+    await decide('unlock')
+    expect(await comment('milo')).toBe('allowed')
+
+    const first = async () => {
+      const page = await as('milo', () => data.loadCirclePage(circle, 'new', 1))
+      return page!.threads.threads[0]!
+    }
+    const before = await first()
+    expect(before.key).not.toBe(thread.thread)
+    await decide('pin')
+    expect(await first()).toMatchObject({ key: thread.thread, pinned: true })
+    await decide('unpin')
+    expect((await first()).key).toBe(before.key)
   })
 
   it('is never mistaken for a public circle with the same key', async () => {

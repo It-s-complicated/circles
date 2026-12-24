@@ -18,7 +18,7 @@ const MAX_DEPTH = 7
 export type Comment = {
   uri: AtUriString
   key: string
-  /** Null when there is nothing to show: removed by the owner, or no longer available. */
+  /** Null when there is nothing to show: no longer available, or hidden and the viewer isn't the owner. */
   content: { author: Person; text: string; createdAt: string; score: number; vote: number } | null
   status: 'shown' | 'hidden' | 'unavailable'
   /** Set on replies below the deepest level, which are listed next to the comment they answer. */
@@ -33,7 +33,10 @@ export type ThreadDetail = {
   comments: Comment[]
 }
 
-/** A thread with its comments, or null if it isn't in this circle or was hidden. */
+/**
+ * A thread with its comments, or null if it isn't in this circle. Of what the
+ * circle's owner hid, anyone else only learns that it was hidden.
+ */
 export async function readThread(
   access: Access,
   circle: ReadableCircle,
@@ -43,6 +46,8 @@ export async function readThread(
   const page = await listThreads(access, [circle], { sort: 'new', page: 1, threadUri })
   const [thread] = page.threads
   if (!thread) return null
+  const isOwner = circle.ownerDid === access.viewerDid
+  if (thread.hidden && !isOwner) return { thread, opening: null, comments: [] }
 
   const rows = db
     .select({
@@ -112,15 +117,16 @@ export async function readThread(
       uri: post.uri,
       key: post.uri.slice(post.uri.lastIndexOf('/') + 1),
       status: hidden ? 'hidden' : 'shown',
-      content: hidden
-        ? null
-        : {
-            author: person(post.authorDid),
-            text: post.text,
-            createdAt: post.createdAt,
-            score,
-            vote,
-          },
+      content:
+        hidden && !isOwner
+          ? null
+          : {
+              author: person(post.authorDid),
+              text: post.text,
+              createdAt: post.createdAt,
+              score,
+              vote,
+            },
       replyingTo: item.to === null ? null : person(item.to),
       replies: [],
     }
@@ -131,7 +137,7 @@ export async function readThread(
         row,
         siblings: isDeepest ? item.siblings : comment.replies,
         depth: isDeepest ? item.depth : item.depth + 1,
-        to: isDeepest && !hidden ? post.authorDid : null,
+        to: isDeepest && comment.content ? post.authorDid : null,
       })
     }
   }

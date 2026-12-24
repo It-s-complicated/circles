@@ -2,11 +2,9 @@
 
 ## Shared behavior
 
-Public visitors can browse circles and threads. Signed-in users can create public or private circles, follow and unfollow them, start threads, reply and vote. Home has the threads of the circles they follow, and Public those of every public one. Both apps sort thread lists by New or Top. Private circle owners control who has access. Unfollowing a circle and losing access are separate operations.
+Public visitors can browse circles and threads. Signed-in users can create public or private circles, follow and unfollow them, start threads, reply and vote. Home has the threads of the circles they follow, and Public those of every public one. Both apps sort thread lists by New or Top. Owners hide and restore threads and comments, and lock and pin threads. Private circle owners control who has access. Unfollowing a circle and losing access are separate operations.
 
 Both apps run on one [local network](../packages/network/README.md) with one seed. The [parity test](../tests/parity.test.mjs) checks that the same person finds the same circles, comments and scores in both. The [interop test](../tests/interop.test.mjs) uses one circle through both. The [rules test](../tests/rules.ts) lets several people use one circle in any order and checks what each of them sees. None of them needs `pnpm dev`.
-
-One known difference is left out of the parity test until owner moderation is there: Effect ignores overrides, so it still shows the comment that the seed hides in Repair, Don't Replace.
 
 ## Agreed behavior
 

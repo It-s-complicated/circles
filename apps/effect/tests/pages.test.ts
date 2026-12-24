@@ -109,7 +109,15 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('page
       for (const [path, parts] of [
         [
           thread,
-          ['Add a comment', 'is what page-owner.test wants', 'is what page-member.test wants'],
+          [
+            'Add a comment',
+            'is what page-owner.test wants',
+            'is what page-member.test wants',
+            ...['Pin', 'Lock', 'Hide'].map(
+              (action) => `>${action}<span class="sr-only"> this thread</span>`,
+            ),
+            '>Hide<span class="sr-only"> the comment by page-member.test</span>',
+          ],
         ],
         ...[circle, thread].map(
           (path) => [path, ['Just now<', '<span class="time-exact">']] as const,

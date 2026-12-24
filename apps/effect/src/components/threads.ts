@@ -16,6 +16,13 @@ export const threadHref = ({ author, circle, rkey }: Thread) =>
     params: { owner: circle.owner, key: circle.key, author: author.name, rkey },
   })
 
+/** What the circle's owner decided about a thread. */
+export const ThreadTags = <M>(h: Html.H<M>, { isHidden, isLocked, isPinned }: Thread) => [
+  isPinned && h.span.key('pinned').class('tag').children('Pinned'),
+  isLocked && h.span.key('locked').class('tag').children('Locked'),
+  isHidden && h.span.key('hidden').class('tag').children('Hidden'),
+]
+
 const ThreadRow = <M>(h: Html.H<M>, thread: Thread, isSignedIn: boolean, showCircle: boolean) =>
   h.li
     .key(thread.uri)
@@ -34,6 +41,7 @@ const ThreadRow = <M>(h: Html.H<M>, thread: Thread, isSignedIn: boolean, showCir
           ],
           h.span(thread.author.name),
           TimeAgo(h, { key: `time ${thread.uri}`, props: { date: thread.createdAt } }),
+          ThreadTags(h, thread),
         ),
       h.h2.class('text-lg leading-snug font-bold text-balance wrap-anywhere').children(
         // The whole row opens the thread. Other controls sit above this link.
@@ -42,19 +50,20 @@ const ThreadRow = <M>(h: Html.H<M>, thread: Thread, isSignedIn: boolean, showCir
           .class('after:absolute after:inset-0 hover:underline')
           .children(thread.title),
       ),
-      h.p.class('line-clamp-2 max-w-prose text-muted wrap-anywhere').children(thread.text),
+      h.p.class('line-clamp-2 max-w-prose text-muted wrap-anywhere').children(thread.text ?? ''),
       h.div.class('relative z-10 flex w-fit items-center gap-4').children(
-        VoteControl(h, {
-          key: thread.uri,
-          props: {
-            circle: { owner: thread.circle.owner, key: thread.circle.key },
-            subject: thread.uri,
-            label: thread.title,
-            score: thread.score,
-            vote: thread.vote,
-            isSignedIn,
-          },
-        }),
+        !thread.isHidden &&
+          VoteControl(h, {
+            key: thread.uri,
+            props: {
+              circle: { owner: thread.circle.owner, key: thread.circle.key },
+              subject: thread.uri,
+              label: thread.title,
+              score: thread.score,
+              vote: thread.vote,
+              isSignedIn,
+            },
+          }),
         h.a
           .attr('href', `${threadHref(thread)}#comments`)
           .class('text-sm font-semibold text-muted hover:underline')

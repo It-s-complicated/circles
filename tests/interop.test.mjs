@@ -134,3 +134,40 @@ test('a public conversation continues across both apps', async () => {
     })
   }
 })
+
+test('what an owner hides in one app is hidden in the other', async () => {
+  const [priya, wren] = await Promise.all(['priya', 'wren'].map(apps.browser))
+  const created = await priya.effect.api('/circles', 'POST', {
+    name: 'Lost Umbrellas',
+    description: '',
+    isPrivate: true,
+  })
+  const at = places({ ...created.body, isPrivate: true })
+  const { uri: circle } = (await priya.effect.api(at.effect)).body
+  assert.equal((await priya.effect.api(`${at.effect}/members/wren.test`, 'PUT')).status, 204)
+  const title = 'Not mine, I was only looking'
+  const thread = { title, text: 'It was already open.', circle }
+  const { rkey } = (await wren.effect.api(`${at.effect}/threads`, 'POST', thread)).body
+  const inEffect = `${at.effect}/threads/wren.test/${rkey}`
+  const inSolid = `${at.solid}/t/wren.test/${rkey}`
+  const moderate = (action) =>
+    priya.solid.submit(inSolid, 'submitModeration', {}, { matching: `"${action}"` })
+  const forWren = async () => {
+    const { body } = await wren.effect.api(inEffect)
+    const { html } = await wren.solid.page(inSolid)
+    return [body.thread.title === title, html.includes(title)]
+  }
+
+  await moderate('hide')
+  assert.deepEqual(await forWren(), [false, false])
+  assert.ok((await priya.solid.page(at.solid)).html.includes(title))
+  const { uri: subject } = (await priya.effect.api(inEffect)).body.thread
+  const restored = { subject, action: 'unhide' }
+  assert.equal((await priya.effect.api(`${inEffect}/moderation`, 'PUT', restored)).status, 204)
+  assert.deepEqual(await forWren(), [true, true])
+
+  await moderate('lock')
+  const comment = { text: 'It is raining.', replyTo: null, thread: subject }
+  assert.equal((await wren.effect.api(`${inEffect}/comments`, 'POST', comment)).status, 403)
+  assert.equal((await priya.effect.api(`${inEffect}/comments`, 'POST', comment)).status, 200)
+})

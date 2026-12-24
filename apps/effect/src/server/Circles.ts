@@ -11,6 +11,7 @@ import {
   type CircleRef,
   Did,
   type FeedScope,
+  type Moderation,
   type NewCircle,
   type NewComment,
   type NewThread,
@@ -21,6 +22,7 @@ import {
   SignInRequired,
   type Sort,
   type ThreadDetail,
+  ThreadLocked,
   ThreadNotFound,
   type ThreadPage,
   type ThreadRef,
@@ -77,12 +79,24 @@ export class Circles extends Context.Service<
       viewer: MaybeViewer,
       ref: ThreadRef,
       comment: NewComment,
-    ): Effect.Effect<RecordUri, CircleNotFound | ThreadNotFound | SignInRequired | PdsUnavailable>
+    ): Effect.Effect<
+      RecordUri,
+      CircleNotFound | ThreadNotFound | ThreadLocked | SignInRequired | PdsUnavailable
+    >
     vote(
       viewer: MaybeViewer,
       ref: CircleRef,
       vote: { readonly subject: RecordUri; readonly direction: VoteDirection | null },
     ): Effect.Effect<void, CircleNotFound | ThreadNotFound | SignInRequired | PdsUnavailable>
+    /** Only for the circle's owner. `subject` is the thread or one of its comments. */
+    moderate(
+      viewer: MaybeViewer,
+      ref: ThreadRef,
+      decision: { readonly subject: RecordUri; readonly action: Moderation },
+    ): Effect.Effect<
+      void,
+      CircleNotFound | ThreadNotFound | NotCircleOwner | SignInRequired | PdsUnavailable
+    >
 
     members(
       viewer: MaybeViewer,
@@ -239,7 +253,7 @@ export class Circles extends Context.Service<
             Effect.fnUntraced(function* (found) {
               const thread = yield* findThread(found, ref)
               const circle = yield* findCircle(found)
-              const comments = yield* index.comments(found.visibility, thread.uri)
+              const comments = yield* index.comments(found.visibility, found.circle, thread)
               return { circle, thread, comments }
             }),
           ),
@@ -353,9 +367,13 @@ export class Circles extends Context.Service<
             ref,
             Effect.fnUntraced(function* (found) {
               const thread = yield* findThread(found, ref)
-              const comments = yield* index.comments(found.visibility, thread.uri)
-              if (replyTo !== null && !comments.some(({ uri }) => uri === replyTo)) {
+              const comments = yield* index.comments(found.visibility, found.circle, thread)
+              const answered = comments.find(({ uri }) => uri === replyTo)
+              if (thread.isHidden || (replyTo !== null && answered?.isHidden !== false)) {
                 return yield* new ThreadNotFound()
+              }
+              if (thread.isLocked && found.circle.owner !== viewer.did) {
+                return yield* new ThreadLocked()
               }
               return { circle: found.circle, thread }
             }),
@@ -407,6 +425,47 @@ export class Circles extends Context.Service<
           ])
         }),
 
+        moderate: Effect.fn('Circles.moderate')(function* (maybeViewer, ref, { action, subject }) {
+          const { client, viewer } = yield* signedIn(maybeViewer)
+          const { circle, isDone } = yield* access.circle(
+            viewer,
+            ref,
+            Effect.fnUntraced(function* (found) {
+              const thread = yield* findThread(found, ref)
+              if (found.circle.owner !== viewer.did) return yield* new NotCircleOwner()
+              const comments = yield* index.comments(found.visibility, found.circle, thread)
+              const target = [thread, ...comments].find(({ uri }) => uri === subject)
+              const isAboutHiding = action === 'hide' || action === 'unhide'
+              // Only a thread can be locked or pinned.
+              if (target === undefined || (target !== thread && !isAboutHiding)) {
+                return yield* new ThreadNotFound()
+              }
+              const isInEffect = {
+                hide: target.isHidden,
+                unhide: !target.isHidden,
+                lock: thread.isLocked,
+                unlock: !thread.isLocked,
+                pin: thread.isPinned,
+                unpin: !thread.isPinned,
+              }
+              return { circle: found.circle, isDone: isInEffect[action] }
+            }),
+          )
+          if (isDone) return
+          yield* write(client, circle, viewer.did, [
+            {
+              rkey: yield* nextKey,
+              record: {
+                $type: garden.override.$type,
+                subject,
+                action,
+                actor: viewer.did,
+                createdAt: yield* now,
+              },
+            },
+          ])
+        }),
+
         members: Effect.fn('Circles.members')(function* (viewer, ref) {
           const { circle, manager } = yield* owned(viewer, ref)
           const dids = (yield* listMembers(manager)).filter((did) => did !== circle.owner)
@@ -449,6 +508,7 @@ type CircleRecord =
   | garden.thread.Main
   | garden.post.Main
   | garden.recommend.Main
+  | garden.override.Main
   | garden.subscription.Main
 
 /** Creates a record, or deletes one when `record` is null. */

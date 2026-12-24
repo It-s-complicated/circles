@@ -82,7 +82,6 @@ export const overrides = sqliteTable(
     subject: text().$type<AtUriString>().notNull(),
     authorDid: text('author_did').$type<DidString>().notNull(),
     action: text().notNull(),
-    title: text(),
     until: text(),
     createdAt: text('created_at').notNull(),
   },

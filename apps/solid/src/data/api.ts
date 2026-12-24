@@ -11,9 +11,12 @@ import { describeCircles, followed, listThreads, summarize } from '../server/fee
 import {
   formError,
   parseForm,
+  notFound,
+  requireAnyComment,
   requireCircle,
   requireComment,
   requireOwnPrivateCircle,
+  requireOwnThread,
   requireThread,
   requireViewer,
 } from '../server/forms.ts'
@@ -28,6 +31,7 @@ import {
   createComment,
   createThread,
   listMembers,
+  moderate,
   removeMember,
   setFollowing,
   setVote,
@@ -187,8 +191,11 @@ export async function submitComment(
   'use server'
   const { text } = parseForm(input.NewComment, form)
   const { circle, detail } = await requireThread(address)
-  if (detail.thread.locked) throw formError('This thread is locked')
-  await createComment(currentAccess(), circle, detail, {
+  const access = currentAccess()
+  if (detail.thread.locked && circle.ownerDid !== access.viewerDid) {
+    throw formError('This thread is locked')
+  }
+  await createComment(access, circle, detail, {
     replyTo: replyTo === null ? null : requireComment(detail, replyTo).uri,
     text,
   })
@@ -220,6 +227,32 @@ export async function submitVote(
   // Other apps may have put the vote on the opening post (see docs/architecture.md).
   const { thread, opening } = detail
   await setVote(access, circle, thread.uri, opening ? [opening.uri] : [], vote)
+}
+
+/** Applies a decision of the circle's owner to a comment, or to the thread itself when `comment` is null. */
+export async function submitModeration(
+  address: ThreadAddress,
+  comment: string | null,
+  action: string,
+): Promise<void> {
+  'use server'
+  const { circle, detail } = await requireOwnThread(address)
+  const decision = v.parse(input.Moderation, action)
+  const { thread } = detail
+  const target = comment === null ? null : requireAnyComment(detail, comment)
+  // Only a thread can be locked or pinned.
+  if (target && decision !== 'hide' && decision !== 'unhide') throw notFound()
+  const isHidden = target ? target.status === 'hidden' : thread.hidden
+  const isInEffect = {
+    hide: isHidden,
+    unhide: !isHidden,
+    lock: thread.locked,
+    unlock: !thread.locked,
+    pin: thread.pinned,
+    unpin: !thread.pinned,
+  }
+  if (isInEffect[decision]) return
+  await moderate(currentAccess(), circle, target?.uri ?? thread.uri, decision)
 }
 
 export async function submitMember(address: CircleAddress, form: FormData): Promise<void> {

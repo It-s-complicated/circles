@@ -30,7 +30,7 @@ export function formError(message: string) {
 }
 
 /** The one answer for a circle or thread that is missing, or that the viewer can't read. */
-function notFound() {
+export function notFound() {
   return respond({ form: 'This is no longer available' }, { status: 404 })
 }
 
@@ -47,7 +47,7 @@ export async function requireOwnPrivateCircle(address: CircleAddress): Promise<R
   return circle
 }
 
-export async function requireThread(address: ThreadAddress): Promise<FoundThread> {
+async function requireAnyThread(address: ThreadAddress): Promise<FoundThread> {
   const access = requireViewer()
   const target = v.parse(input.ThreadAddress, address)
   const found = await access.read(() => findThread(access, target, 'top'))
@@ -55,8 +55,29 @@ export async function requireThread(address: ThreadAddress): Promise<FoundThread
   return found
 }
 
-/** Finds a visible comment in the thread. */
+/** A thread that people can write in and vote on, so none that is hidden. */
+export async function requireThread(address: ThreadAddress): Promise<FoundThread> {
+  const found = await requireAnyThread(address)
+  if (found.detail.thread.hidden) throw notFound()
+  return found
+}
+
+/** A thread in a circle of the viewer's own. */
+export async function requireOwnThread(address: ThreadAddress): Promise<FoundThread> {
+  const found = await requireAnyThread(address)
+  if (found.circle.ownerDid !== currentAccess().viewerDid) throw notFound()
+  return found
+}
+
+/** Finds a comment in the thread that people can answer and vote on. */
 export function requireComment(detail: ThreadDetail, uri: string): Comment {
+  const comment = requireAnyComment(detail, uri)
+  if (comment.status !== 'shown') throw notFound()
+  return comment
+}
+
+/** Finds a comment in the thread, which can be a hidden one. */
+export function requireAnyComment(detail: ThreadDetail, uri: string): Comment {
   const find = (comments: Comment[]): Comment | undefined => {
     for (const comment of comments) {
       const found = comment.uri === uri ? comment : find(comment.replies)
@@ -65,7 +86,7 @@ export function requireComment(detail: ThreadDetail, uri: string): Comment {
     return undefined
   }
   const comment = find(detail.comments)
-  if (comment?.status !== 'shown') throw notFound()
+  if (!comment || comment.status === 'unavailable') throw notFound()
   return comment
 }
 
