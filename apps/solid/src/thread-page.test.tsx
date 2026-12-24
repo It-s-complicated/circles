@@ -301,3 +301,32 @@ it('says how much room is left in a long comment, until it is sent', async () =>
   await vi.waitFor(() => expect(field).toHaveValue(''))
   await vi.waitFor(() => expect(field).not.toHaveAccessibleDescription())
 })
+
+it('looks for news every minute, but not in a background tab', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  const visibility = vi.spyOn(document, 'visibilityState', 'get')
+  try {
+    const main = await openThread()
+    const field = await main.findByLabelText('Your comment')
+    fireEvent.input(field, { target: { value: 'Half a thought' } })
+    api.view!.opening!.text = 'Found one since.'
+    api.loadThread.mockClear().mockImplementation(async () => structuredClone(api.view))
+
+    visibility.mockReturnValue('hidden')
+    vi.advanceTimersByTime(180_000)
+    expect(api.loadThread).not.toHaveBeenCalled()
+
+    visibility.mockReturnValue('visible')
+    vi.advanceTimersByTime(60_000)
+    expect(await main.findByText('Found one since.')).toBeVisible()
+    expect(field).toHaveValue('Half a thought')
+
+    api.view = null
+    vi.advanceTimersByTime(60_000)
+    expect(await main.findByRole('heading', { name: 'Nothing here for you' })).toBeVisible()
+    expect(main.queryByText('Found one since.')).toBeNull()
+  } finally {
+    visibility.mockRestore()
+    vi.useRealTimers()
+  }
+})

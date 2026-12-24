@@ -9,6 +9,7 @@ export default function Document(props: ParentProps) {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="color-scheme" content="light dark" />
         <title>Circles</title>
+        <meta property="og:site_name" content="Circles" />
         <link rel="icon" type="image/svg+xml" href="/icon.svg" />
         <HydrationScript />
       </head>

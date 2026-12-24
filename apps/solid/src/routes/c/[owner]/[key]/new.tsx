@@ -2,12 +2,12 @@ import { createMemo, Show } from 'solid-js'
 import type { RouteProps } from '@solidjs/router'
 import { useSubmissions } from '@solidjs/router'
 import { defineFileRoute } from '@solidjs/router/fs'
-import { Title } from '@solidjs/meta'
 
 import { BackToCircle } from '@/components/CirclePage.tsx'
 import { Field, PerAddress, FormMessage, issuesFrom, PageTitle } from '@/components/Form.tsx'
 import { createLoaded } from '@/components/Loaded.tsx'
 import { NotFound } from '@/components/Notice.tsx'
+import { PageName } from '@/components/PageName.tsx'
 import { SignInFirst } from '@/components/SignInFirst.tsx'
 import { isSameAddress } from '@/data/address.ts'
 import type { CircleAddress } from '@/data/address.ts'
@@ -23,7 +23,11 @@ export default function NewThread(props: RouteProps<typeof route>) {
     <Show when={detail()} fallback={<NotFound />}>
       {(found) => (
         <>
-          <Title>New thread · {found().circle.name}</Title>
+          <PageName
+            kind="New thread"
+            title={`New thread · ${found().circle.name}`}
+            circle={found().circle}
+          />
           <BackToCircle circle={found().circle} />
           <PageTitle>New thread</PageTitle>
           <SignInFirst to="start a thread">
