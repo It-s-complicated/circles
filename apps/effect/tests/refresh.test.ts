@@ -42,6 +42,7 @@ const thread: Thread = {
   score: 1,
   vote: null,
   comments: 0,
+  hiddenOpening: null,
   isHidden: false,
   isLocked: false,
   isPinned: false,

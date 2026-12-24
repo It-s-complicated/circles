@@ -83,7 +83,7 @@ function ThreadCard(props: { thread: ThreadSummary; inCircle: boolean | undefine
       </Show>
       <h2 class="text-lg leading-snug wrap-anywhere sm:text-xl">
         <a class="hover:text-accent" href={threadPath(props.thread)}>
-          {props.thread.title}
+          {titleOf(props.thread)}
         </a>
       </h2>
       <p class="mt-1 text-sm text-soft">
@@ -113,6 +113,10 @@ function ThreadCard(props: { thread: ThreadSummary; inCircle: boolean | undefine
     </article>
   )
 }
+
+/** Other apps can write threads without a title. */
+export const titleOf = ({ hidden, title }: ThreadSummary) =>
+  title || (hidden ? 'Hidden thread' : 'Untitled thread')
 
 export function ThreadFlags(props: { thread: ThreadSummary }) {
   return (

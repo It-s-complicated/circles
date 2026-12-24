@@ -162,6 +162,8 @@ export const CommentTree = Html.component({
                   }),
               ),
               replyingTo === comment.uri &&
+                !comment.isHidden &&
+                !isClosed &&
                 ReplyForm(h, {
                   key: comment.uri,
                   props: {

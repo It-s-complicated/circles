@@ -102,4 +102,15 @@ layer(Browser)('a draft among the comments', (it) => {
       yield* hasDraft
     }),
   )
+
+  it.effect('has nowhere to go once the owner locks the thread', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommentTree, props('top'))
+      const field = HtmlLocator.label('Your reply to deep.test')
+      yield* play.click(HtmlLocator.role('button', { name: 'Reply to deep.test' }))
+      yield* play.expect(field).toExist()
+      play.root.setProps({ ...props('top'), isClosed: true })
+      yield* play.expect(field).toBeAbsent()
+    }),
+  )
 })

@@ -19,8 +19,8 @@ const names: Record<Moderation, string> = {
 
 type ModerationProps = {
   thread: ThreadAddress
-  /** The comment's URI, or null for the thread. */
-  comment: string | null
+  /** The URI of a comment or the opening post, or null for the thread. */
+  post: string | null
   /** What the buttons are about, for screen readers. */
   about: string
   actions: Moderation[]
@@ -30,7 +30,7 @@ type ModerationProps = {
 export function ModerationButtons(props: ModerationProps) {
   const submissions = useSubmissions(
     moderate,
-    ([thread, comment]) => comment === props.comment && isSameAddress(thread, props.thread),
+    ([thread, post]) => post === props.post && isSameAddress(thread, props.thread),
   )
   moderate.onSubmit(() => {
     for (const submission of submissions) submission.clear()
@@ -39,7 +39,7 @@ export function ModerationButtons(props: ModerationProps) {
     <>
       <For each={props.actions} keyed={(action) => action}>
         {(action) => (
-          <form method="post" action={moderate.with(props.thread, props.comment, action())}>
+          <form method="post" action={moderate.with(props.thread, props.post, action())}>
             <button class="min-h-9 quiet-link px-1 text-sm">
               {names[action()]}
               <span class="sr-only"> {props.about}</span>

@@ -1,3 +1,4 @@
+import { AtUri } from '@atproto/syntax'
 import { Context, Effect, Layer, Option, Schema } from 'effect'
 import { SqlClient, SqlSchema, type Statement } from 'effect/sql'
 import {
@@ -23,6 +24,9 @@ export interface ListOptions {
   readonly sort: Sort
   readonly page: number
 }
+
+/** Only the owner gets to know which post it is. */
+const withoutOpening = (thread: Thread): Thread => ({ ...thread, hiddenOpening: null })
 
 /** Rows are JSON in the shape of the domain types, so their schemas decode them. */
 const json = <S extends Schema.Constraint>(schema: S) =>
@@ -149,7 +153,10 @@ export class Index extends Context.Service<
                 'isPrivate', ${bool(sql`c.space <> ''`)}
               ),
               'author', json_object('did', t.author, 'name', ${handle('t.author')}),
-              'text', iif(${isModerated('hide', 't.opening')}, NULL, coalesce((
+              'hiddenOpening', iif(${isModerated('hide', 't.opening')}, t.opening, NULL),
+              'text', iif(${isModerated('hide', 't.opening')} AND ${
+                options.excerpt ? sql`true` : sql`c.owner IS NOT ${visibility.viewer}`
+              }, NULL, coalesce((
                 SELECT ${
                   options.excerpt
                     ? sql`substr(p.value ->> '$.textContent', 1, ${excerptLength})`
@@ -220,7 +227,10 @@ export class Index extends Context.Service<
               pinnedFirst: circle !== undefined,
             },
           )
-          return { threads: threads.slice(0, pageSize), hasMore: threads.length > pageSize }
+          return {
+            threads: threads.slice(0, pageSize).map(withoutOpening),
+            hasMore: threads.length > pageSize,
+          }
         }),
         thread: Effect.fn('Index.thread')((visibility, circle, author, rkey) =>
           selectThreads(
@@ -230,11 +240,19 @@ export class Index extends Context.Service<
           ).pipe(
             Effect.map(([thread]) =>
               Option.fromNullishOr(thread).pipe(
-                Option.map((thread) =>
-                  thread.isHidden && circle.owner !== visibility.viewer
-                    ? { ...thread, title: '', text: null, score: 0, vote: null, comments: 0 }
-                    : thread,
-                ),
+                Option.map((thread) => {
+                  if (circle.owner === visibility.viewer) return thread
+                  return thread.isHidden
+                    ? {
+                        ...withoutOpening(thread),
+                        title: '',
+                        text: null,
+                        score: 0,
+                        vote: null,
+                        comments: 0,
+                      }
+                    : withoutOpening(thread)
+                }),
               ),
             ),
           ),
@@ -258,13 +276,25 @@ export class Index extends Context.Service<
               WHERE ${visible(visibility)} AND t.uri = ${thread.uri}
               ORDER BY m.created_at, m.uri`,
           })().pipe(
-            Effect.map((rows) =>
-              rows.map(({ json: comment }) =>
-                comment.isHidden && !isOwner
-                  ? { ...comment, author: null, text: '', score: 0, vote: null }
-                  : comment,
-              ),
-            ),
+            Effect.map((rows) => {
+              const comments = rows.map((row) => row.json)
+              if (isOwner) return comments
+              // The URI of a comment names its author, also where a reply refers to it.
+              const names = new Map(
+                comments.flatMap(({ isHidden, uri }, at) =>
+                  isHidden
+                    ? [[uri, AtUri.make('hidden.invalid', 'garden.msg.post', `${at}`).toString()]]
+                    : [],
+                ),
+              )
+              const rename = (uri: RecordUri) => names.get(uri) ?? uri
+              return comments.map((comment) => ({
+                ...comment,
+                uri: rename(comment.uri),
+                parent: comment.parent && rename(comment.parent),
+                ...(comment.isHidden && { author: null, text: '', score: 0, vote: null }),
+              }))
+            }),
             Effect.orDie,
           )
         }),

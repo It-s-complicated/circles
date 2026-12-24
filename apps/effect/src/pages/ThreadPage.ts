@@ -11,7 +11,7 @@ import { preview } from '#components/preview'
 import { ReplyForm } from '#components/ReplyForm'
 import { Answer, isNotFound, lastAnswer, onAnswer, OutdatedNote } from '#components/states'
 import { count, Prose } from '#components/text'
-import { circleHref, SortLinks, ThreadTags } from '#components/threads'
+import { circleHref, SortLinks, ThreadTags, titleOf } from '#components/threads'
 import { TimeAgo } from '#components/TimeAgo'
 import { VoteControl } from '#components/VoteControl'
 import { AppRoute } from '#routes'
@@ -49,10 +49,10 @@ const ThreadPageNoDeps = Html.component({
       Option.match({
         onNone: () => [Head.title('Thread')],
         onSome: ({ thread }) => [
-          Head.title(thread.title === '' ? 'Thread' : thread.title),
+          Head.title(titleOf(thread)),
           ...(thread.isHidden
             ? []
-            : preview({ title: thread.title, about: thread.text?.slice(0, 200) ?? '' })),
+            : preview({ title: titleOf(thread), about: thread.text?.slice(0, 200) ?? '' })),
         ],
       }),
     ),
@@ -83,17 +83,32 @@ const ThreadPageNoDeps = Html.component({
                 TimeAgo(h, { key: 'time', props: { date: thread.createdAt } }),
                 ThreadTags(h, thread),
               ),
-            h.h1.class('page-title').children(thread.title === '' ? 'Hidden thread' : thread.title),
+            h.h1.class('page-title').children(titleOf(thread)),
             thread.text === null
               ? h.p.class('text-muted italic').children('Hidden by the circle’s owner')
-              : h.div.class('max-w-prose text-lg').children(Prose(h, thread.text)),
+              : h.div
+                  .class('max-w-prose text-lg', thread.hiddenOpening !== null && 'text-muted')
+                  .children(Prose(h, thread.text)),
+            thread.hiddenOpening !== null &&
+              h.div.class('flex flex-wrap items-center gap-3 text-sm').children(
+                h.span.class('tag').children('Post hidden'),
+                ModerationButtons(h, {
+                  key: `moderate ${thread.hiddenOpening}`,
+                  props: {
+                    thread: route.params,
+                    subject: thread.hiddenOpening,
+                    label: 'the opening post',
+                    actions: ['unhide'],
+                  },
+                }),
+              ),
             !thread.isHidden &&
               VoteControl(h, {
                 key: thread.uri,
                 props: {
                   circle: { owner: circle.owner, key: circle.key },
                   subject: thread.uri,
-                  label: thread.title,
+                  label: titleOf(thread),
                   score: thread.score,
                   vote: thread.vote,
                   isSignedIn,

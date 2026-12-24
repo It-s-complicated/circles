@@ -11,7 +11,13 @@ import { ModerationButtons } from '@/components/Moderation.tsx'
 import { NotFound } from '@/components/Notice.tsx'
 import { PageName } from '@/components/PageName.tsx'
 import { PersonName } from '@/components/Person.tsx'
-import { CommentSortLinks, countOf, ThreadFlags } from '@/components/Threads.tsx'
+import {
+  CommentSortLinks,
+  countOf,
+  HiddenTag,
+  ThreadFlags,
+  titleOf,
+} from '@/components/Threads.tsx'
 import { TimeAgo } from '@/components/TimeAgo.tsx'
 import { Votes } from '@/components/Votes.tsx'
 import { signInPath } from '@/data/address.ts'
@@ -37,7 +43,7 @@ export default function ThreadPage(props: RouteProps<typeof route>) {
           <PageName
             kind="Thread"
             circle={found().circle.circle}
-            title={`${found().thread.title || 'Hidden thread'} · ${found().circle.circle.name}`}
+            title={`${titleOf(found().thread)} · ${found().circle.circle.name}`}
             about={found().thread.excerpt}
           />
           <BackToCircle circle={found().circle.circle} />
@@ -52,27 +58,38 @@ export default function ThreadPage(props: RouteProps<typeof route>) {
 }
 
 function OpeningPost(props: { view: ThreadView; address: ThreadAddress }) {
+  const isTextHidden = () =>
+    !props.view.circle.isOwner && (props.view.thread.hidden || props.view.opening?.hidden)
   return (
     <article class="card p-5 sm:p-6">
       <h1 class="text-2xl leading-tight tracking-tight wrap-anywhere sm:text-3xl">
-        {props.view.thread.title || 'Hidden thread'}
+        {titleOf(props.view.thread)}
       </h1>
       <p class="mt-2 text-sm text-soft">
         <PersonName person={props.view.thread.author} /> ·{' '}
         <TimeAgo date={props.view.thread.publishedAt} />
       </p>
-      <Show
-        when={props.view.opening?.text}
-        fallback={
-          <Show when={props.view.thread.hidden || props.view.opening}>
-            <p class="mt-4 text-soft italic">Hidden by the circle's owner</p>
-          </Show>
-        }
-      >
+      <Show when={props.view.opening?.text}>
         {(text) => (
           <p class="mt-4 text-lg leading-relaxed text-pretty wrap-anywhere whitespace-pre-line">
             {text()}
           </p>
+        )}
+      </Show>
+      <Show when={isTextHidden()}>
+        <p class="mt-4 text-soft italic">Hidden by the circle's owner</p>
+      </Show>
+      <Show when={props.view.circle.isOwner && props.view.opening?.hidden && props.view.opening}>
+        {(opening) => (
+          <div class="mt-2 flex items-center gap-3">
+            <HiddenTag />
+            <ModerationButtons
+              thread={props.address}
+              post={opening().uri}
+              about="the opening post"
+              actions={['unhide']}
+            />
+          </div>
         )}
       </Show>
       <div class="mt-4 -mb-1 -ml-2 flex flex-wrap items-center gap-4">
@@ -90,7 +107,7 @@ function OpeningPost(props: { view: ThreadView; address: ThreadAddress }) {
         <Show when={props.view.circle.isOwner}>
           <ModerationButtons
             thread={props.address}
-            comment={null}
+            post={null}
             about="this thread"
             actions={[
               props.view.thread.pinned ? 'unpin' : 'pin',

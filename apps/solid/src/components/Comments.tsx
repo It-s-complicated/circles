@@ -178,7 +178,7 @@ function CommentItem(props: CommentItemProps) {
               <Show when={props.canModerate}>
                 <ModerationButtons
                   thread={props.thread}
-                  comment={props.comment.uri}
+                  post={props.comment.uri}
                   about={`the comment by ${displayName(content().author)}`}
                   actions={[isHidden() ? 'unhide' : 'hide']}
                 />

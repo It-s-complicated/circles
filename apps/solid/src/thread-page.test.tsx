@@ -45,7 +45,11 @@ function makeView(): ThreadView {
       locked: false,
       hidden: false,
     },
-    opening: { uri: 'at://did:plc:milo/garden.msg.post/opening', text: 'I need to know.' },
+    opening: {
+      uri: 'at://did:plc:milo/garden.msg.post/opening',
+      text: 'I need to know.',
+      hidden: false,
+    },
     comments: [
       {
         uri: 'at://did:plc:wren/garden.msg.post/comment',

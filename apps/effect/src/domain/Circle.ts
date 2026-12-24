@@ -76,8 +76,10 @@ export const Thread = Schema.Struct({
   rkey: RecordKey,
   /** Empty when the thread is hidden from the viewer. */
   title: Schema.String,
-  /** The opening post, cut short in lists. Null when the circle's owner hid it. */
+  /** The opening post, cut short in lists. Null when it's hidden from the viewer. */
   text: Schema.NullOr(Schema.String),
+  /** The opening post, if it's hidden itself and the viewer can restore it. */
+  hiddenOpening: Schema.NullOr(RecordUri),
   createdAt: Schema.DateTimeUtcFromMillis,
   comments: Schema.Int,
   /** Decisions of the circle's owner. Only the owner still sees what is hidden. */
@@ -95,6 +97,7 @@ export const Comment = Schema.Struct({
   author: Schema.NullOr(Actor),
   text: Schema.String,
   createdAt: Schema.DateTimeUtcFromMillis,
+  /** If it's hidden from the viewer, `uri` only tells it from the other comments. */
   isHidden: Schema.Boolean,
 })
 export type Comment = typeof Comment.Type

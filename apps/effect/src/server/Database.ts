@@ -156,6 +156,9 @@ const moderation = Effect.gen(function* () {
   yield* sql`DELETE FROM record`
   yield* sql`DELETE FROM repo`
   yield* sql`UPDATE space SET rev = NULL`
+  // Nobody who signed in before has allowed the app to write overrides.
+  yield* sql`DELETE FROM session`
+  yield* sql`DELETE FROM oauth_session`
 })
 
 const migrations = SqliteMigrator.layer({

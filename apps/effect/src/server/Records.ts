@@ -91,9 +91,12 @@ export class Records extends Context.Service<
         const lexicon = lexicons.get(found.collection)
         const valid = lexicon !== undefined && lexicon.$matches(found.record)
         const now = yield* Clock.currentTimeMillis
-        // A claimed date in the future would keep a thread on top of "new".
-        const date = found.record['publishedAt'] ?? found.record['createdAt']
+        const date =
+          found.record[found.collection === garden.thread.$type ? 'publishedAt' : 'createdAt']
         const claimed = typeof date === 'string' ? Date.parse(date) : Number.NaN
+        // A claimed date in the future would keep a thread on top of "new". Of the
+        // owner's decisions the last one counts, so those keep their order.
+        const latest = found.collection === garden.override.$type ? Infinity : now
         const row = {
           uri: recordUri(place, found.collection, found.rkey),
           space: place.space,
@@ -102,7 +105,7 @@ export class Records extends Context.Service<
           rkey: found.rkey,
           cid: found.cid.toString(),
           value: valid ? yield* encodeJson(lexToJson(found.record)) : null,
-          created_at: Number.isNaN(claimed) ? now : Math.min(claimed, now),
+          created_at: Number.isNaN(claimed) ? now : Math.min(claimed, latest),
         }
         yield* sql`INSERT INTO record ${sql.insert(row)}
           ON CONFLICT (uri) DO UPDATE

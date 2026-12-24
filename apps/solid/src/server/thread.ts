@@ -3,6 +3,8 @@ import 'server-only'
 import type { AtUriString, DidString } from '@atproto/lex'
 import { asc, eq, sql } from 'drizzle-orm'
 
+import * as garden from '@/lexicons/garden.ts'
+
 import type { Access, ReadableCircle } from './access.ts'
 import { db } from './db/client.ts'
 import { posts, threads, votes } from './db/schema.ts'
@@ -16,6 +18,7 @@ import { people } from './people.ts'
 const MAX_DEPTH = 7
 
 export type Comment = {
+  /** Only tells it from the other comments when it's hidden and the viewer isn't the owner. */
   uri: AtUriString
   key: string
   /** Null when there is nothing to show: no longer available, or hidden and the viewer isn't the owner. */
@@ -28,8 +31,8 @@ export type Comment = {
 
 export type ThreadDetail = {
   thread: ThreadSummary
-  /** The opening post, without its text if the owner hid it. Other apps may write none. */
-  opening: { uri: AtUriString; text: string | null } | null
+  /** The opening post, without its text if it's hidden from the viewer. Other apps may write none. */
+  opening: { uri: AtUriString; text: string | null; hidden: boolean } | null
   comments: Comment[]
 }
 
@@ -113,20 +116,23 @@ export async function readThread(
   }
   for (let item = todo.pop(); item; item = todo.pop()) {
     const { post, score, vote, hidden } = item.row
+    const isRedacted = hidden && !isOwner
     const comment: Comment = {
-      uri: post.uri,
-      key: post.uri.slice(post.uri.lastIndexOf('/') + 1),
+      // The real one names the author.
+      uri: isRedacted
+        ? `at://hidden.invalid/${garden.msg.post.$type}/${rows.indexOf(item.row)}`
+        : post.uri,
+      key: isRedacted ? '' : post.uri.slice(post.uri.lastIndexOf('/') + 1),
       status: hidden ? 'hidden' : 'shown',
-      content:
-        hidden && !isOwner
-          ? null
-          : {
-              author: person(post.authorDid),
-              text: post.text,
-              createdAt: post.createdAt,
-              score,
-              vote,
-            },
+      content: isRedacted
+        ? null
+        : {
+            author: person(post.authorDid),
+            text: post.text,
+            createdAt: post.createdAt,
+            score,
+            vote,
+          },
       replyingTo: item.to === null ? null : person(item.to),
       replies: [],
     }
@@ -145,7 +151,11 @@ export async function readThread(
   return {
     thread,
     opening: opening
-      ? { uri: opening.post.uri, text: opening.hidden ? null : opening.post.text }
+      ? {
+          uri: opening.post.uri,
+          text: opening.hidden && !isOwner ? null : opening.post.text,
+          hidden: opening.hidden,
+        }
       : null,
     comments: sortComments(top, sort),
   }

@@ -16,6 +16,10 @@ export const threadHref = ({ author, circle, rkey }: Thread) =>
     params: { owner: circle.owner, key: circle.key, author: author.name, rkey },
   })
 
+/** Other apps can write threads without a title. */
+export const titleOf = ({ isHidden, title }: Thread) =>
+  title || (isHidden ? 'Hidden thread' : 'Untitled thread')
+
 /** What the circle's owner decided about a thread. */
 export const ThreadTags = <M>(h: Html.H<M>, { isHidden, isLocked, isPinned }: Thread) => [
   isPinned && h.span.key('pinned').class('tag').children('Pinned'),
@@ -48,7 +52,7 @@ const ThreadRow = <M>(h: Html.H<M>, thread: Thread, isSignedIn: boolean, showCir
         h.a
           .attr('href', threadHref(thread))
           .class('after:absolute after:inset-0 hover:underline')
-          .children(thread.title),
+          .children(titleOf(thread)),
       ),
       h.p.class('line-clamp-2 max-w-prose text-muted wrap-anywhere').children(thread.text ?? ''),
       h.div.class('relative z-10 flex w-fit items-center gap-4').children(
@@ -58,7 +62,7 @@ const ThreadRow = <M>(h: Html.H<M>, thread: Thread, isSignedIn: boolean, showCir
             props: {
               circle: { owner: thread.circle.owner, key: thread.circle.key },
               subject: thread.uri,
-              label: thread.title,
+              label: titleOf(thread),
               score: thread.score,
               vote: thread.vote,
               isSignedIn,

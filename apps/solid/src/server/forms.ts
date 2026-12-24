@@ -71,13 +71,20 @@ export async function requireOwnThread(address: ThreadAddress): Promise<FoundThr
 
 /** Finds a comment in the thread that people can answer and vote on. */
 export function requireComment(detail: ThreadDetail, uri: string): Comment {
-  const comment = requireAnyComment(detail, uri)
-  if (comment.status !== 'shown') throw notFound()
+  const comment = findComment(detail, uri)
+  if (comment?.status !== 'shown') throw notFound()
   return comment
 }
 
-/** Finds a comment in the thread, which can be a hidden one. */
-export function requireAnyComment(detail: ThreadDetail, uri: string): Comment {
+/** Finds a comment in the thread or its opening post, also when it's hidden. */
+export function requirePost(detail: ThreadDetail, uri: string) {
+  if (detail.opening?.uri === uri) return detail.opening
+  const comment = findComment(detail, uri)
+  if (!comment || comment.status === 'unavailable') throw notFound()
+  return { uri: comment.uri, hidden: comment.status === 'hidden' }
+}
+
+function findComment(detail: ThreadDetail, uri: string): Comment | undefined {
   const find = (comments: Comment[]): Comment | undefined => {
     for (const comment of comments) {
       const found = comment.uri === uri ? comment : find(comment.replies)
@@ -85,9 +92,7 @@ export function requireAnyComment(detail: ThreadDetail, uri: string): Comment {
     }
     return undefined
   }
-  const comment = find(detail.comments)
-  if (!comment || comment.status === 'unavailable') throw notFound()
-  return comment
+  return find(detail.comments)
 }
 
 export function requireViewer(): Access & { viewerDid: DidString } {

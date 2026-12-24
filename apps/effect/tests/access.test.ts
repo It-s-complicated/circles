@@ -22,6 +22,8 @@ const Detail = Schema.fromJsonString(
   Schema.Struct({
     thread: Schema.Struct({
       uri: Schema.String,
+      text: Schema.NullOr(Schema.String),
+      hiddenOpening: Schema.NullOr(Schema.String),
       score: Schema.Int,
       comments: Schema.Int,
       vote: Schema.NullOr(Schema.String),
@@ -293,6 +295,9 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
       )
       assert.include(page.body, 'Hidden by the circle’s owner')
       assert.notInclude(page.body, comment.text)
+      // The URI says who wrote it.
+      assert.notInclude(page.body, comment.uri)
+      assert.notStrictEqual(forMember.comments[0]?.uri, comment.uri)
       const forOwner = yield* detail(owner, privateThread)
       assert.deepInclude(forOwner.comments[0], { text: comment.text, isHidden: true })
       // Nobody can add to what is hidden.
@@ -363,18 +368,18 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
 
       // What someone else says about a circle that isn't theirs means nothing,
       // and a decision can have an end.
-      const write = (person: Person, until?: string) =>
+      const write = (person: Person, fields: Record<string, string>) =>
         Effect.promise(() =>
           person.client.createRecord({
             $type: garden.override.$type,
             subject: tomatoes.uri,
             action: 'hide',
             createdAt: '2026-12-01T09:00:00.000Z',
-            ...(until !== undefined && { until }),
+            ...fields,
           }),
         )
-      yield* write(member)
-      yield* write(owner, '2026-12-01T10:00:00.000Z')
+      yield* write(member, {})
+      yield* write(owner, { until: '2026-12-01T10:00:00.000Z' })
       // Something later has arrived, so those have too.
       const last = { text: 'Last', replyTo: null, thread: tomatoes.uri }
       for (const person of [member, owner]) {
@@ -383,6 +388,31 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
           .pipe(Effect.flatMap(ok))
       }
       assert.include(yield* titles('new'), 'Tomatoes')
+
+      // Another app can hide the opening post by itself. Its date is the one that
+      // counts, whatever else the record says. The owner gets the post back here.
+      const { body } = yield* Effect.promise(() =>
+        member.client.listRecords(garden.post.$type, { limit: 100 }),
+      )
+      const opening =
+        body.records.find(({ value }) => value['textContent'] === tomatoes.text)?.uri ??
+        assert.fail('The thread has an opening post')
+      const subject = { subject: opening }
+      yield* write(owner, {
+        ...subject,
+        createdAt: '2026-12-01T11:00:00.000Z',
+        publishedAt: '2026-12-01T01:00:00.000Z',
+      })
+      yield* write(owner, { ...subject, action: 'unhide', createdAt: '2026-12-01T10:00:00.000Z' })
+      yield* app.request(owner, 'POST', `${publicThread}/comments`, last).pipe(Effect.flatMap(ok))
+      const seenBy = (person: Person) =>
+        detail(person, publicThread).pipe(
+          Effect.map(({ thread }) => [thread.text, thread.hiddenOpening]),
+        )
+      assert.deepStrictEqual(yield* seenBy(member), [null, null])
+      assert.deepStrictEqual(yield* seenBy(owner), [tomatoes.text, opening])
+      yield* decide('unhide', opening).pipe(Effect.flatMap(ok))
+      assert.deepStrictEqual(yield* seenBy(member), [tomatoes.text, null])
     }),
   )
 

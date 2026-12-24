@@ -16,6 +16,7 @@ export const activeOverrides = sql`(
       order by created_at desc, uri desc
     ) as age
     from ${overrides}
+    where action in ('hide', 'unhide', 'lock', 'unlock', 'pin', 'unpin')
   )
   where age = 1
     and action in ('hide', 'lock', 'pin')

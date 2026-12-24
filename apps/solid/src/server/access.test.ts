@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { DidString } from '@atproto/lex'
 import { Client } from '@atproto/lex'
+import { SpaceRef } from '@atproto/syntax'
 import type { Network } from '@circles/network/network'
 import { startNetwork } from '@circles/network/network'
 import { seed } from '@circles/network/seed'
@@ -41,6 +42,9 @@ async function as<T>(user: PersonName | null, run: () => Promise<T>): Promise<T>
   return provideRequestEvent(createRequestEvent(request, { locals: { access: viewer } }), run)
 }
 
+/** The private thread as it is now. */
+const load = async (user: PersonName) => (await as(user, () => data.loadThread(thread, 'top')))!
+
 /** Everything a page can load, as text. */
 async function everythingFor(user: PersonName | null): Promise<string> {
   const loads: (() => Promise<unknown>)[] = [
@@ -55,7 +59,7 @@ async function everythingFor(user: PersonName | null): Promise<string> {
     () => data.loadThread(thread, 'new'),
     () => data.loadMembers(circle),
   ]
-  const results = await Promise.all(loads.map((load) => as(user, load)))
+  const results = await Promise.all(loads.map((read) => as(user, read)))
   return JSON.stringify(results)
 }
 
@@ -230,17 +234,21 @@ describe('a private circle', () => {
   })
 
   it('shows what its owner hid to nobody else', async () => {
-    const load = async (user: PersonName) => (await as(user, () => data.loadThread(thread, 'top')))!
     const [comment] = (await load('milo')).comments
     const text = comment!.content!.text
     const find = async (user: PersonName) =>
-      (await load(user)).comments.find(({ uri }) => uri === comment!.uri)
+      (await load(user)).comments.find(
+        ({ status, uri }) => uri === comment!.uri || status === 'hidden',
+      )
     expect(await moderate('milo', comment!.uri, 'hide')).toEqual(REFUSED)
     expect(await find('milo')).toMatchObject({ content: { text } })
 
     await moderate('odessa', comment!.uri, 'hide')
     expect(await find('milo')).toMatchObject({ status: 'hidden', content: null })
-    expect(await everythingFor('milo')).not.toContain(text)
+    const forMilo = await everythingFor('milo')
+    expect(forMilo).not.toContain(text)
+    // The URI says who wrote it.
+    expect(forMilo).not.toContain(comment!.uri)
     expect(await find('odessa')).toMatchObject({ status: 'hidden', content: { text } })
     // Nobody can add to what is hidden.
     for (const user of ['odessa', 'milo'] as const) {
@@ -266,6 +274,27 @@ describe('a private circle', () => {
     await moderate('odessa', null, 'unhide')
     expect(await everythingFor('milo')).toContain(title)
     expect(await publicRepo(dids.get('odessa')!)).not.toContain('at:space')
+  })
+
+  it('counts its owner’s last decision, and only the kinds it knows', async () => {
+    const { indexRecord } = await import('./index/records.ts')
+    const { opening, thread: found } = await load('odessa')
+    const text = opening!.text!
+    const space = SpaceRef.for(found.uri)
+    const write = (rkey: string, action: string, createdAt: string) => {
+      const uri = space.recordUri(dids.get('odessa')!, 'garden.msg.override', rkey).toString()
+      const subject = opening!.uri
+      indexRecord(uri, { $type: 'garden.msg.override', subject, action, createdAt })
+    }
+    write('one', 'hide', '2026-12-01T10:00:00.000Z')
+    write('two', 'unhide', '2026-12-01T09:00:00.000Z')
+    write('three', 'ununhide', '2026-12-01T11:00:00.000Z')
+    expect((await load('milo')).opening).toMatchObject({ text: null, hidden: true })
+    expect(await everythingFor('milo')).not.toContain(text)
+    // The opening post can be hidden by itself, in another app. The owner gets it back here.
+    expect((await load('odessa')).opening).toMatchObject({ text, hidden: true })
+    await moderate('odessa', opening!.uri, 'unhide')
+    expect((await load('milo')).opening).toMatchObject({ text, hidden: false })
   })
 
   it('has threads that its owner can lock and pin', async () => {

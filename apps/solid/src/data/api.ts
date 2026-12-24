@@ -12,11 +12,11 @@ import {
   formError,
   parseForm,
   notFound,
-  requireAnyComment,
   requireCircle,
   requireComment,
   requireOwnPrivateCircle,
   requireOwnThread,
+  requirePost,
   requireThread,
   requireViewer,
 } from '../server/forms.ts'
@@ -232,27 +232,26 @@ export async function submitVote(
 /** Applies a decision of the circle's owner to a comment, or to the thread itself when `comment` is null. */
 export async function submitModeration(
   address: ThreadAddress,
-  comment: string | null,
+  post: string | null,
   action: string,
 ): Promise<void> {
   'use server'
   const { circle, detail } = await requireOwnThread(address)
   const decision = v.parse(input.Moderation, action)
   const { thread } = detail
-  const target = comment === null ? null : requireAnyComment(detail, comment)
+  const target = post === null ? thread : requirePost(detail, post)
   // Only a thread can be locked or pinned.
-  if (target && decision !== 'hide' && decision !== 'unhide') throw notFound()
-  const isHidden = target ? target.status === 'hidden' : thread.hidden
+  if (target !== thread && decision !== 'hide' && decision !== 'unhide') throw notFound()
   const isInEffect = {
-    hide: isHidden,
-    unhide: !isHidden,
+    hide: target.hidden,
+    unhide: !target.hidden,
     lock: thread.locked,
     unlock: !thread.locked,
     pin: thread.pinned,
     unpin: !thread.pinned,
   }
   if (isInEffect[decision]) return
-  await moderate(currentAccess(), circle, target?.uri ?? thread.uri, decision)
+  await moderate(currentAccess(), circle, target.uri, decision)
 }
 
 export async function submitMember(address: CircleAddress, form: FormData): Promise<void> {

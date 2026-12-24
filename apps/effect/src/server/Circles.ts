@@ -434,7 +434,8 @@ export class Circles extends Context.Service<
               const thread = yield* findThread(found, ref)
               if (found.circle.owner !== viewer.did) return yield* new NotCircleOwner()
               const comments = yield* index.comments(found.visibility, found.circle, thread)
-              const target = [thread, ...comments].find(({ uri }) => uri === subject)
+              const opening = { uri: thread.hiddenOpening, isHidden: true }
+              const target = [thread, opening, ...comments].find(({ uri }) => uri === subject)
               const isAboutHiding = action === 'hide' || action === 'unhide'
               // Only a thread can be locked or pinned.
               if (target === undefined || (target !== thread && !isAboutHiding)) {
