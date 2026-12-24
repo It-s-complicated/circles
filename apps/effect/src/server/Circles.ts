@@ -495,6 +495,11 @@ export class Circles extends Context.Service<
             yield* identities.refresh(did)
             yield* access.suggest(did, circle.space)
           } else {
+            // If they were writing just then, the PDS can still list them as a
+            // writer, and everyone else would keep seeing what they wrote.
+            yield* attempt((signal) =>
+              new SpaceManager(manager.agent, manager.ref).removeWriter(did, { signal }),
+            ).pipe(Effect.catch(unavailable))
             // Takes the removed member's own records out of the index now.
             yield* spaceSync.sync(client, circle.space).pipe(Effect.ignore)
           }

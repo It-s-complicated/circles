@@ -242,6 +242,9 @@ export async function removeMember(
 ): Promise<void> {
   const manager = await manage(access, circle)
   await manager.removeMembers([did])
+  // If they were writing just then, the PDS can still list them as a writer, and
+  // everyone else would keep seeing what they wrote.
+  await new SpaceManager(manager.agent, manager.ref).removeWriter(did)
   db.delete(spaceHints)
     .where(and(eq(spaceHints.did, did), eq(spaceHints.space, requireSpace(circle))))
     .run()
