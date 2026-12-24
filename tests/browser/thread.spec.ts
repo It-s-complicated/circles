@@ -1,4 +1,4 @@
-import { expect, refresh, test } from './people.ts'
+import { comeBack, expect, test } from './people.ts'
 
 test('a vote shows at once and is still there after a reload', async ({ as, thread, words }) => {
   const page = await as('hal')
@@ -33,32 +33,32 @@ test('an answer to a comment appears below it', async ({ as, thread, words }) =>
 /** Where the pages of both apps get their data. */
 const answers = (url: URL) => /^\/(?:api|_server)\//.test(url.pathname)
 
-test('a draft survives while the server is away', async ({ app, as, thread, words }) => {
+test('a draft survives while the server is away', async ({ as, thread, words }) => {
   const page = await as('hal')
-  await page.clock.install()
   await page.goto(thread.path)
+  await page.waitForLoadState('networkidle')
   const field = page.getByLabel(words.comment)
   await field.fill('Not finished yet')
   await page.route(answers, (route) => route.fulfill({ status: 503, body: 'no server' }))
-  await refresh(page, app)
+  await comeBack(page)
   const note = page.getByText(words.outdated)
   await expect(note).toBeVisible()
   await expect(page.getByRole('heading', { name: thread.title })).toBeVisible()
   await expect(field).toHaveValue('Not finished yet')
 
   await page.unroute(answers)
-  await refresh(page, app)
+  await comeBack(page)
   await expect(note).toBeHidden()
   await expect(field).toHaveValue('Not finished yet')
 })
 
-test('a private thread goes away with the access to it', async ({ app, as, thread, words }) => {
+test('a private thread goes away with the access to it', async ({ as, thread, words }) => {
   const page = await as('hal')
-  await page.clock.install()
   await page.goto(thread.path)
   await expect(page.getByRole('heading', { name: thread.title })).toBeVisible()
+  await page.waitForLoadState('networkidle')
   await thread.removeHal()
-  await refresh(page, app)
+  await comeBack(page)
   await expect(page.getByText(words.gone).first()).toBeVisible()
   await expect(page.locator('body')).not.toContainText(thread.id)
   expect(await page.title()).not.toContain(thread.id)

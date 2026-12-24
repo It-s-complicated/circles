@@ -10,7 +10,7 @@ One known difference is left out of the parity test until owner moderation is th
 
 ## Agreed behavior
 
-These are decisions for both apps. Implementation is pending.
+These are decisions for both apps. [What to build next](https://github.com/It-s-complicated/circles/issues/8) says which of them are still to do.
 
 1. **Feeds.** Home shows threads from joined circles. Public shows all public threads. A private circle you can access but haven't joined remains discoverable in the directory.
 2. **Comment sorting.** Offer New, Top and Old at every level of the conversation. Default to Top, with older comments first when scores tie.

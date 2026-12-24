@@ -113,13 +113,12 @@ export const test = base.extend<Fixtures & Options>({
 
 export { expect }
 
-/**
- * Lets an open page load its data again, as each app does it so far: Solid when
- * someone returns to the tab, Effect every minute. Call `page.clock.install()`
- * before opening the page.
- */
-export async function refresh(page: Page, app: App) {
-  await page.waitForLoadState('networkidle')
-  if (app === 'effect') await page.clock.runFor(61_000)
-  else await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-}
+/** Goes to another tab and comes back, which makes both apps load what they show again. */
+export const comeBack = (page: Page) =>
+  page.evaluate(() => {
+    for (const state of ['hidden', 'visible']) {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: state })
+      Object.defineProperty(document, 'hidden', { configurable: true, value: state === 'hidden' })
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+    }
+  })
