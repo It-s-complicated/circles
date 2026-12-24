@@ -56,6 +56,7 @@ for (const kind of kinds) {
 }
 
 test('following a link opens the page and says so to screen readers only', async ({
+  app,
   as,
   thread,
 }) => {
@@ -67,10 +68,10 @@ test('following a link opens the page and says so to screen readers only', async
   await expect(page.getByRole('heading', { name: thread.title, level: 1 })).toBeVisible()
   expect(new URL(page.url()).pathname).toBe(new URL(thread.path, page.url()).pathname)
   await page.waitForLoadState('networkidle')
-  const announced = page.locator('[aria-live]').filter({ hasText: thread.title })
-  const heights = await announced.evaluateAll((regions) =>
-    regions.map(({ clientHeight }) => clientHeight),
-  )
-  expect(heights.filter((height) => height > 1)).toEqual([])
+  // Effect UI announces a page in an element of one pixel. Solid's router announces nothing.
+  const announced = page.locator('[aria-live]').filter({ hasText: await page.title() })
+  await expect
+    .poll(() => announced.evaluateAll((found) => found.map(({ clientHeight }) => clientHeight)))
+    .toEqual(app === 'effect' ? [1] : [])
   expect(complaints).toEqual([])
 })
