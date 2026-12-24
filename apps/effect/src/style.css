@@ -154,7 +154,10 @@
     position-area: block-end span-inline-end;
     position-try-fallbacks:
       block-end span-inline-start,
-      block-end;
+      block-end,
+      block-start span-inline-end,
+      block-start span-inline-start,
+      block-start;
   }
 
   .time:is(:hover, :focus) > .time-exact {
