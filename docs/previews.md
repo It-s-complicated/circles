@@ -26,6 +26,10 @@ The preview from the last push answers until the build is done. Coolify removes 
 
 There is no volume. **Every deployment starts from the seed again**, so accounts and posts made in a preview last until the next push to its pull request. Restarting the container keeps them. Previews share nothing with each other.
 
+## Limits
+
+A preview gets at most 2 GB of memory and two cores. If it runs out of memory, Docker restarts it with its data. Nothing limits a build.
+
 ## Who can open one
 
 The seeded password is public, so only the home network and the tailnet may connect. A Traefik IP allow list in [compose.preview.yaml](../compose.preview.yaml) covers all three names. Never publish a port or put a tunnel in front of a preview.
