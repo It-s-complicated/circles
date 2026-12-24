@@ -253,17 +253,17 @@ importers:
         specifier: 0.8.0
         version: 0.8.0
       '@effect/platform-node':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)(redis@6.4.0(@opentelemetry/api@1.10.0))
+        specifier: 4.2.2
+        version: 4.2.2(effect@4.2.2)(redis@6.4.0(@opentelemetry/api@1.10.0))
       '@effect/sql-sqlite-node':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)
+        specifier: 4.2.2
+        version: 4.2.2(effect@4.2.2)
       '@fontsource-variable/schibsted-grotesk':
         specifier: 5.3.1
         version: 5.3.1
       effect:
-        specifier: 4.2.1
-        version: 4.2.1
+        specifier: 4.2.2
+        version: 4.2.2
     devDependencies:
       '@atproto/lex-password-session':
         specifier: 0.4.2
@@ -275,8 +275,8 @@ importers:
         specifier: 0.79.0
         version: 0.79.0
       '@effect/vitest':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)(vitest@5.1.2)
+        specifier: 4.2.2
+        version: 4.2.2(effect@4.2.2)(vitest@5.1.2)
       '@tailwindcss/vite':
         specifier: 4.3.5
         version: 4.3.5(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))
@@ -354,7 +354,7 @@ importers:
         version: 2.0.6(solid-js@2.0.6)
       drizzle-orm:
         specifier: 1.0.0-rc.6
-        version: 1.0.0-rc.6(@effect/sql-sqlite-node@4.2.1(effect@4.2.1))(@opentelemetry/api@1.10.0)(@types/pg@8.15.6)(better-sqlite3@12.11.1)(effect@4.2.1)(pg@8.23.1)(valibot@1.6.0(typescript@7.1.2))(zod@3.25.76)
+        version: 1.0.0-rc.6(@effect/sql-sqlite-node@4.2.2(effect@4.2.2))(@opentelemetry/api@1.10.0)(@types/pg@8.15.6)(better-sqlite3@12.11.1)(effect@4.2.2)(pg@8.23.1)(valibot@1.6.0(typescript@7.1.2))(zod@3.25.76)
       filesystem-routing:
         specifier: 0.5.0
         version: 0.5.0(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))
@@ -391,7 +391,7 @@ importers:
         version: 26.6.12
       drizzle-kit:
         specifier: 1.0.0-rc.6
-        version: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@effect/sql-sqlite-node@4.2.1(effect@4.2.1))(@opentelemetry/api@1.10.0)(@types/pg@8.15.6)(better-sqlite3@12.11.1)(effect@4.2.1)(pg@8.23.1)(valibot@1.6.0(typescript@7.1.2))(zod@3.25.76))
+        version: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@effect/sql-sqlite-node@4.2.2(effect@4.2.2))(@opentelemetry/api@1.10.0)(@types/pg@8.15.6)(better-sqlite3@12.11.1)(effect@4.2.2)(pg@8.23.1)(valibot@1.6.0(typescript@7.1.2))(zod@3.25.76))
       eslint-plugin-solid:
         specifier: 0.20.1
         version: 0.20.1
@@ -932,23 +932,23 @@ packages:
   '@did-plc/server@0.0.1':
     resolution: {integrity: sha512-GtxxHcOrOQ6fNI1ufq3Zqjc2PtWqPZOdsuzlwtxiH9XibUGwDkb0GmaBHyU5GiOxOKZEW1GspZ8mreBA6XOlTQ==}
 
-  '@effect/platform-node-shared@4.2.1':
-    resolution: {integrity: sha512-c2dtjIuXQZ9O5NfizsFnV5ecIDGx/AekcS8dMXT1WVAf+hreBypVyYnpWYjkKqCxaJUqBfFkByJWsm8yruzsMQ==}
+  '@effect/platform-node-shared@4.2.2':
+    resolution: {integrity: sha512-Q61yhwkWlxfDVQnkl32talb9ZXkeE+Y9TL3l/3iOrpeaSyAz+s2m3HBKlcj9dREdtcaXc4C2IXmWpWkXw3HC5A==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
-      effect: ^4.2.1
+      effect: ^4.2.2
 
-  '@effect/platform-node@4.2.1':
-    resolution: {integrity: sha512-CnhbuIoM8oxEzgsRznv7cCyaQtN8XBMoDuUtd7z/V759GlJOBZccu6L84Su5LQb+i1ywoZQ+K2laF8ZX9v7rHQ==}
+  '@effect/platform-node@4.2.2':
+    resolution: {integrity: sha512-oZq3tVjlIdZrpBq7ZJs1t/HJwCXRqEWb9p3RI1rfNMiWCmiaohq2hSmXmTo3YxmvfFPfBWteCaJccdRuFJ86mQ==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
-      effect: ^4.2.1
+      effect: ^4.2.2
       redis: '>=5.1.0 <7.0.0'
 
-  '@effect/sql-sqlite-node@4.2.1':
-    resolution: {integrity: sha512-0GB2+aieNykbrC2IDNURRm1elicgk7TVxXRK0kIB1c50RCrE7XaVUKtzisXFsBt5+GY92gqwx7f32h8eNjb/0Q==}
+  '@effect/sql-sqlite-node@4.2.2':
+    resolution: {integrity: sha512-lsYytaC/NWWtFsWT1qH6eFfMb4mqt9fpJJpdYRkhoX8+jz4vNKQHWYketAZyWoqt28E0gLB6owPuZvif5FklnA==}
     peerDependencies:
-      effect: ^4.2.1
+      effect: ^4.2.2
 
   '@effect/tsgo-darwin-arm64@0.79.0':
     resolution: {integrity: sha512-8g36Kk9yACuKv4NX6+sZzjv3OdPRkmsE7WFkjZl6K3Y9Rh78AQ6QzoSto3qntpWM7502RbZ2aeGyy88e2ZOhZw==}
@@ -989,10 +989,10 @@ packages:
     resolution: {integrity: sha512-+9FsYe09SKjfN1SGisNFQpmg8D2pR/n/hVpswrS0NSP8ehJMKMG215/JyBYFPGQsLyYjm48u4FPuY4m3IrnXcg==}
     hasBin: true
 
-  '@effect/vitest@4.2.1':
-    resolution: {integrity: sha512-7F/u/v1xbegPssiyTjGUzpFe2U0V/+jJ4I0KgPPjdc4HNHb35fDPJBWd57Ok8GdT2EDF9n8DIa6EHMcFCCFQfg==}
+  '@effect/vitest@4.2.2':
+    resolution: {integrity: sha512-AGtOutaOrjsVsRKEcx+1cn8Q+uySJNGrXS30QlHWEs0RpphJ7oWw6Z8KC0oB2frQk/Te0zwwSBBcr307nvYpzw==}
     peerDependencies:
-      effect: ^4.2.1
+      effect: ^4.2.2
       vitest: 5.1.2
 
   '@emnapi/core@1.11.1':
@@ -3136,8 +3136,8 @@ packages:
   ee-first@1.1.1:
     resolution: {integrity: sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==}
 
-  effect@4.2.1:
-    resolution: {integrity: sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw==}
+  effect@4.2.2:
+    resolution: {integrity: sha512-iYBilUlMJY+NaRfUTB9XmljxG4Dm/q7NDTo6CP5qocYvB91+3XzcFtJnVxKHqU09HZ509TxPtQegXad6Uqnrpg==}
 
   emoji-regex@10.6.0:
     resolution: {integrity: sha512-toUI84YS5YmxW219erniWD0CIVOo46xGKColeNQRgOzDorgBi1v4D71/OFzgD9GO2UGKIv1C3Sp8DAn0+j5w7A==}
@@ -5734,28 +5734,28 @@ snapshots:
       - pg-native
       - supports-color
 
-  '@effect/platform-node-shared@4.2.1(effect@4.2.1)':
+  '@effect/platform-node-shared@4.2.2(effect@4.2.2)':
     dependencies:
       '@types/ws': 8.18.2
-      effect: 4.2.1
+      effect: 4.2.2
       ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0(@opentelemetry/api@1.10.0))':
+  '@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.4.0(@opentelemetry/api@1.10.0))':
     dependencies:
-      '@effect/platform-node-shared': 4.2.1(effect@4.2.1)
-      effect: 4.2.1
+      '@effect/platform-node-shared': 4.2.2(effect@4.2.2)
+      effect: 4.2.2
       redis: 6.4.0(@opentelemetry/api@1.10.0)
       undici: 8.14.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@effect/sql-sqlite-node@4.2.1(effect@4.2.1)':
+  '@effect/sql-sqlite-node@4.2.2(effect@4.2.2)':
     dependencies:
-      effect: 4.2.1
+      effect: 4.2.2
 
   '@effect/tsgo-darwin-arm64@0.79.0':
     optional: true
@@ -5788,9 +5788,9 @@ snapshots:
       '@effect/tsgo-win32-arm64': 0.79.0
       '@effect/tsgo-win32-x64': 0.79.0
 
-  '@effect/vitest@4.2.1(effect@4.2.1)(vitest@5.1.2)':
+  '@effect/vitest@4.2.2(effect@4.2.2)(vitest@5.1.2)':
     dependencies:
-      effect: 4.2.1
+      effect: 4.2.2
       vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(jsdom@31.3.0(@noble/hashes@1.8.2))
 
   '@emnapi/core@1.11.1':
@@ -7407,17 +7407,17 @@ snapshots:
       domelementtype: 2.3.0
       domhandler: 4.3.1
 
-  drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@effect/sql-sqlite-node@4.2.1(effect@4.2.1))(@opentelemetry/api@1.10.0)(@types/pg@8.15.6)(better-sqlite3@12.11.1)(effect@4.2.1)(pg@8.23.1)(valibot@1.6.0(typescript@7.1.2))(zod@3.25.76)):
+  drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@effect/sql-sqlite-node@4.2.2(effect@4.2.2))(@opentelemetry/api@1.10.0)(@types/pg@8.15.6)(better-sqlite3@12.11.1)(effect@4.2.2)(pg@8.23.1)(valibot@1.6.0(typescript@7.1.2))(zod@3.25.76)):
     optionalDependencies:
-      drizzle-orm: 1.0.0-rc.6(@effect/sql-sqlite-node@4.2.1(effect@4.2.1))(@opentelemetry/api@1.10.0)(@types/pg@8.15.6)(better-sqlite3@12.11.1)(effect@4.2.1)(pg@8.23.1)(valibot@1.6.0(typescript@7.1.2))(zod@3.25.76)
+      drizzle-orm: 1.0.0-rc.6(@effect/sql-sqlite-node@4.2.2(effect@4.2.2))(@opentelemetry/api@1.10.0)(@types/pg@8.15.6)(better-sqlite3@12.11.1)(effect@4.2.2)(pg@8.23.1)(valibot@1.6.0(typescript@7.1.2))(zod@3.25.76)
 
-  drizzle-orm@1.0.0-rc.6(@effect/sql-sqlite-node@4.2.1(effect@4.2.1))(@opentelemetry/api@1.10.0)(@types/pg@8.15.6)(better-sqlite3@12.11.1)(effect@4.2.1)(pg@8.23.1)(valibot@1.6.0(typescript@7.1.2))(zod@3.25.76):
+  drizzle-orm@1.0.0-rc.6(@effect/sql-sqlite-node@4.2.2(effect@4.2.2))(@opentelemetry/api@1.10.0)(@types/pg@8.15.6)(better-sqlite3@12.11.1)(effect@4.2.2)(pg@8.23.1)(valibot@1.6.0(typescript@7.1.2))(zod@3.25.76):
     optionalDependencies:
-      '@effect/sql-sqlite-node': 4.2.1(effect@4.2.1)
+      '@effect/sql-sqlite-node': 4.2.2(effect@4.2.2)
       '@opentelemetry/api': 1.10.0
       '@types/pg': 8.15.6
       better-sqlite3: 12.11.1
-      effect: 4.2.1
+      effect: 4.2.2
       pg: 8.23.1
       valibot: 1.6.0(typescript@7.1.2)
       zod: 3.25.76
@@ -7430,7 +7430,7 @@ snapshots:
 
   ee-first@1.1.1: {}
 
-  effect@4.2.1: {}
+  effect@4.2.2: {}
 
   emoji-regex@10.6.0: {}
 
