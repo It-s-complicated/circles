@@ -22,7 +22,7 @@ The seed is written during the build too, while the preview from the last push s
 
 ## Data
 
-There is no volume. **Every deployment starts from the seed again**, so accounts and posts made in a preview last until the next push to its pull request. The seeded accounts keep their DIDs. Restarting the container keeps them. Previews share nothing with each other.
+There is no volume. **Every deployment starts from the seed again**, so accounts and posts made in a preview last until the next push to its pull request. Restarting the container keeps them. The seeded accounts have the same DIDs after every push. Previews share nothing with each other.
 
 ## Who can open one
 
