@@ -35,6 +35,7 @@ import { Agents } from './Agents.ts'
 import { attempt, Atproto, type AtprotoError } from './Atproto.ts'
 import { Identities } from './Identities.ts'
 import { Index } from './Index.ts'
+import { logFailure } from './Logs.ts'
 import { type Place, Records } from './Records.ts'
 import { Settings } from './Settings.ts'
 import { SpaceSync } from './SpaceSync.ts'
@@ -131,7 +132,7 @@ export class Circles extends Context.Service<
       const nextKey = Effect.sync(() => RecordKey.make(TID.nextStr()))
       const now = DateTime.now.pipe(Effect.map((date) => l.toDatetimeString(DateTime.toDate(date))))
       const unavailable = (error: AtprotoError) =>
-        Effect.logWarning('A PDS refused or did not answer', error).pipe(
+        logFailure('A PDS refused or did not answer', error).pipe(
           Effect.andThen(new PdsUnavailable()),
         )
 

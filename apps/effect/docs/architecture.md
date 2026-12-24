@@ -52,6 +52,8 @@ A viewer's candidate circles come from `candidate`, which is filled when an owne
 
 Pages are rendered per request with a client that forwards only that request's cookie to the API, so server rendering has no read path of its own. Pages and API responses are `Cache-Control: private, no-store`. The router doesn't save page state in `history.state`. Signing in or out reloads the page, and tabs tell each other which account they show (`src/client/account.ts`), so every other tab reloads too. Private circles and threads have the page title of one that doesn't exist, because browsers keep titles in their history. Every query on an open page runs again each minute, so what someone may no longer read goes away. When there is no answer, because the server or a PDS can't be reached, the page keeps what it shows and says that it's out of date. A refusal is final until the server says yes again: a connection that drops after it brings nothing back (`lastAnswer` in `src/components/states.ts`).
 
+**Logs never contain private addresses.** Whoever reads them would learn that the circle exists. So there is no log line per request, and a failure is logged with `src/server/Logs.ts`: what failed, the names and codes of the errors, and for a bug the place in the code. Never log an error object, because its message, request or response can hold the address. `PublicSync` still does, as it only handles public records. Effect UI logs requests in a build but not in `pnpm dev`, so `tests/browser/logs.spec.ts` in the workspace checks what the builds print.
+
 Spaces are access control, not encryption. The operators of the members' PDSes and of this app can read private circles.
 
 ## Writes

@@ -1,12 +1,13 @@
-import { Context, Effect, Layer, Option } from 'effect'
+import { Context, Effect, Layer, Logger, Option } from 'effect'
 import { SecureRandom } from 'effect/crypto'
 import { Base64Url } from 'effect/encoding'
 import { HttpClient, HttpClientRequest, HttpRouter, HttpServerResponse } from 'effect/http'
-import { Router } from 'effect/ui'
+import { Query, Router } from 'effect/ui'
 import { HtmlServer } from 'effect/ui/html'
 import { document } from 'virtual:effect/ui/document'
 import { App } from '../App.ts'
 import { AppRoute } from '../routes.ts'
+import { logBug } from './Logs.ts'
 import { Sessions } from './Sessions.ts'
 import { Settings } from './Settings.ts'
 
@@ -16,6 +17,9 @@ import { Settings } from './Settings.ts'
  * browser tests fail when an update of Effect changes it.
  */
 const announcerStyle = "'unsafe-hashes' 'sha256-gzr7iuo+1OKHKARuhRbRXVsm9Vo1sd5L4gOzCBRZhNU='"
+
+/** The components in a path like `/App/Comments[at://…]/VoteControl[at://…]`. */
+const namesIn = (path: string) => path.replaceAll(/\[.*?\](?=\/|$)/g, '')
 
 /**
  * Renders the app for one request.
@@ -59,11 +63,24 @@ export const Pages = HttpRouter.use(
         )
         const router = yield* Layer.build(Router.static({ routes: AppRoute, url: request.url }))
         const nonce = Base64Url.encode(yield* randomBytes(16))
+        const problems: Array<string> = []
         const rendered = yield* HtmlServer.renderToHtml(App, Router.props(AppRoute), {
           // Long enough for a private circle that has to be synced first.
           budget: '5 seconds',
           nonce,
-        }).pipe(Effect.provideContext(Context.add(router, HttpClient.HttpClient, client)))
+        }).pipe(
+          Effect.provideContext(Context.add(router, HttpClient.HttpClient, client)),
+          // What Effect UI logs has the keys of components in it, which are the
+          // addresses of what they show. This logs the same without them.
+          Effect.provideService(Logger.CurrentLoggers, new Set()),
+          Effect.provideService(Query.Problems, ({ _tag }) => problems.push(_tag)),
+        )
+        yield* Effect.forEach(
+          rendered.failures,
+          (failure) => logBug(`${namesIn(failure.path)} failed in ${failure.in}`, failure.cause),
+          { concurrency: 1, discard: true },
+        )
+        if (problems.length > 0) yield* Effect.logWarning('Problems with a page', problems)
         return HttpServerResponse.text(document(rendered), {
           status: rendered.model?.isMissing === true ? 404 : 200,
           contentType: 'text/html',

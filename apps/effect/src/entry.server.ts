@@ -3,6 +3,7 @@ import { SecureRandom } from 'effect/crypto'
 import { FetchHttpClient } from 'effect/http'
 import { ApiRoutes } from './server/ApiHandlers.ts'
 import * as Database from './server/Database.ts'
+import { RequestLogs } from './server/Logs.ts'
 import { OAuth } from './server/OAuth.ts'
 import { Pages } from './server/Pages.ts'
 import { SecurityHeaders } from './server/Security.ts'
@@ -29,6 +30,7 @@ export default Layer.mergeAll(
   SignInRoutes,
   Pages,
   SecurityHeaders,
+  RequestLogs,
   dev === undefined ? Layer.empty : dev.DevSignInRoutes,
 ).pipe(
   Layer.provide(Services.layer),

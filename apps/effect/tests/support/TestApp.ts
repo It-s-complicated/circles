@@ -17,6 +17,7 @@ import { Agents } from '#server/Agents'
 import { Atproto, spaceUri } from '#server/Atproto'
 import { ApiRoutes } from '#server/ApiHandlers'
 import * as Database from '#server/Database'
+import { RequestLogs } from '#server/Logs'
 import { SecurityHeaders } from '#server/Security'
 import * as Services from '#server/Services'
 import { Identities } from '#server/Identities'
@@ -135,7 +136,7 @@ export class TestApp extends Context.Service<
             : never
         >()
       const { dispose, handler } = HttpRouter.toWebHandler(
-        Layer.mergeAll(ApiRoutes, Pages, SecurityHeaders).pipe(
+        Layer.mergeAll(ApiRoutes, Pages, SecurityHeaders, RequestLogs).pipe(
           // Pages read the API over HTTP. Here those requests stay in the process.
           Layer.provide(
             FetchHttpClient.layer.pipe(
@@ -148,7 +149,6 @@ export class TestApp extends Context.Service<
           ),
           Layer.provide(Layer.succeedContext(context)),
         ),
-        { disableLogger: true },
       )
       yield* Effect.addFinalizer(() => Effect.promise(() => dispose()))
 
