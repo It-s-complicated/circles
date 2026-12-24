@@ -38,7 +38,7 @@ The rules themselves were the hard part, and no tool helped with those. Both app
 
 | Measured | Solid | Effect |
 | --- | --- | --- |
-| Script for a thread, compressed | 78 kB | 173 kB |
+| Script for a thread, compressed | 78 kB | 181 kB |
 | Files it comes in | 10 | 1 |
 | Reading without JavaScript | works | works |
 | Commenting without JavaScript | works | doesn't work |
