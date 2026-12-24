@@ -119,6 +119,18 @@ describe('pages of a private circle', () => {
     }
   })
 
+  it('only name their kind in the head, which outlives the visit', async () => {
+    const names = ['Circle', 'Circle', 'New thread', 'Members', 'Thread']
+    for (const [index, page] of pages().entries()) {
+      const { html } = await get('odessa', page)
+      // Without the data for the page itself, which only its reader gets.
+      const head = html.split('</head>')[0]!.replaceAll(/<script[\s\S]*?<\/script>/g, '')
+      expect(head).toMatch(new RegExp(`<title[^>]*>${names[index]} · Circles</title>`))
+      expect(head).not.toContain('og:title')
+      for (const secret of [CIRCLE, seeded.threads[0]!.title]) expect(head).not.toContain(secret)
+    }
+  })
+
   it('open for a member, except the member list', async () => {
     expect((await get('juno', thread)).status).toBe(200)
     const members = await get('juno', `${circle}/members`)
@@ -148,6 +160,18 @@ describe('pages of a private circle', () => {
       expect(headers.get('referrer-policy')).toBe('same-origin')
     }
   })
+})
+
+it('names a public circle and its threads, also in previews of links', async () => {
+  const { html: list } = await get(null, '/circles')
+  const [, path] = /href="(\/c\/juno\.test\/[^"]+)"/.exec(list)!
+  const { html } = await get(null, path!)
+  expect(html).toMatch(/<title[^>]*>Night Sky Watchers · Circles<\/title>/)
+  expect(html).toMatch(/<meta[^>]*og:title[^>]*Night Sky Watchers/)
+  expect(html).toMatch(/<meta[^>]*og:description[^>]*Naked eyes/)
+  const [, inside] = /href="(\/c\/juno\.test\/[^"]+\/t\/[^"#]+)"/.exec(html)!
+  const { html: open } = await get(null, inside!)
+  expect(open).toMatch(/<title[^>]*>[^<]+ · Night Sky Watchers<\/title>/)
 })
 
 it('never suggests that a new circle is public', async () => {

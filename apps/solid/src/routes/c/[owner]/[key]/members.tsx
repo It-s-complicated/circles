@@ -2,7 +2,6 @@ import { createMemo, For, Show } from 'solid-js'
 import type { RouteProps } from '@solidjs/router'
 import { useSubmissions } from '@solidjs/router'
 import { defineFileRoute } from '@solidjs/router/fs'
-import { Title } from '@solidjs/meta'
 
 import { BackToCircle } from '@/components/CirclePage.tsx'
 import {
@@ -15,6 +14,7 @@ import {
 } from '@/components/Form.tsx'
 import { createLoaded } from '@/components/Loaded.tsx'
 import { NotFound } from '@/components/Notice.tsx'
+import { PageName } from '@/components/PageName.tsx'
 import { displayName, PersonName } from '@/components/Person.tsx'
 import { isSameAddress } from '@/data/address.ts'
 import type { CircleAddress } from '@/data/address.ts'
@@ -33,7 +33,7 @@ export default function Members(props: RouteProps<typeof route>) {
         <Show when={members()} fallback={<NotFound />}>
           {(people) => (
             <>
-              <Title>Members · {found().circle.name}</Title>
+              <PageName kind="Members" title="Members · Circles" circle={found().circle} />
               <BackToCircle circle={found().circle} />
               <PageTitle>Members</PageTitle>
               <PerAddress address={address()}>
