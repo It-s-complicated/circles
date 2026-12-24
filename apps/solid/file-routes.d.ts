@@ -132,6 +132,12 @@ declare module "virtual:file-routes" {
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/sign-in"), Extract<"default", keyof typeof import("./src/routes/sign-in")>>>;
       $$route?: undefined;
+    },
+    {
+      path: "/solid-and-effect";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/solid-and-effect"), Extract<"default", keyof typeof import("./src/routes/solid-and-effect")>>>;
+      $$route?: undefined;
     }
   ];
   export default routes;
@@ -184,6 +190,14 @@ declare module "virtual:file-routes" {
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/c/[owner]/[key]/index"), Extract<"default", keyof typeof import("./src/routes/c/[owner]/[key]/index")>>>;
       $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/c/[owner]/[key]/index"), Extract<"route", keyof typeof import("./src/routes/c/[owner]/[key]/index")>>>;
+      children?: undefined;
+    },
+    {
+      path: "/solid-and-effect";
+      id: "/solid-and-effect";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/solid-and-effect"), Extract<"default", keyof typeof import("./src/routes/solid-and-effect")>>>;
+      $$route?: undefined;
       children?: undefined;
     },
     {

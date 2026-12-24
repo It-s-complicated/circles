@@ -16,6 +16,7 @@ import { MembersPage } from './pages/MembersPage.ts'
 import { NewCirclePage } from './pages/NewCirclePage.ts'
 import { NewThreadPage } from './pages/NewThreadPage.ts'
 import { SignInPage } from './pages/SignInPage.ts'
+import { SolidAndEffectPage } from './pages/SolidAndEffectPage.ts'
 import { ThreadPage } from './pages/ThreadPage.ts'
 import { AppRoute } from './routes.ts'
 
@@ -146,6 +147,11 @@ const AppNoDeps = Html.component({
                 link(AppRoute.Home.href(), 'Home', route._tag === 'Home'),
                 link(AppRoute.Public.href(), 'Public', route._tag === 'Public'),
                 link(AppRoute.Circles.href(), 'Circles', route._tag === 'Circles'),
+                link(
+                  AppRoute.SolidAndEffect.href(),
+                  'Solid and Effect',
+                  route._tag === 'SolidAndEffect',
+                ),
               ),
             ),
           isSignedIn &&
@@ -224,6 +230,7 @@ const AppNoDeps = Html.component({
                 Circles: () => CirclesPage(h, { key, props: { isSignedIn } }),
                 NewCircle: () =>
                   isSignedIn ? NewCirclePage(h, { key }) : SignInPage(h, { hasFailed: false }),
+                SolidAndEffect: () => SolidAndEffectPage(h, { key }),
                 SignIn: ({ search }) => SignInPage(h, { hasFailed: search.failed !== undefined }),
                 Circle: (route) =>
                   CirclePage(h, { key, props: { route, isSignedIn }, onEmit: missed }),
