@@ -15,7 +15,7 @@ export const getMembers = query(api.loadMembers, 'members')
 export const createCircle = formAction(api.submitCircle)
 export const createThread = formAction(api.submitThread)
 export const createComment = formAction(api.submitComment)
-export const joinCircle = formAction(api.submitJoin)
+export const followCircle = formAction(api.submitFollow)
 export const addMember = formAction(api.submitMember)
 export const removeMember = formAction(api.submitMemberRemoval)
 
@@ -24,7 +24,7 @@ export const actions = [
   createCircle,
   createThread,
   createComment,
-  joinCircle,
+  followCircle,
   addMember,
   removeMember,
 ]

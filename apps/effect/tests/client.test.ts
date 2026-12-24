@@ -3,7 +3,7 @@ import { Effect } from 'effect'
 import { Story } from 'effect/ui/testing'
 import { App, AppMessage } from '#/App'
 import { Reload } from '#client/account'
-import { CreateThread, Vote } from '#client/commands'
+import { CreateCircle, CreateThread, Vote } from '#client/commands'
 import { VoteControl, VoteMessage } from '#components/VoteControl'
 import {
   type Circle,
@@ -12,6 +12,7 @@ import {
   RecordKey,
   type RecordUri,
 } from '#domain/Circle'
+import { NewCircleMessage, NewCirclePage } from '#pages/NewCirclePage'
 import { NewThreadMessage, NewThreadPage } from '#pages/NewThreadPage'
 import { AppRoute } from '#routes'
 
@@ -23,10 +24,10 @@ const circle = (uri: string): Circle => ({
   name: 'Allotment 14',
   description: '',
   isPrivate: true,
-  members: 2,
+  followers: 2,
   threads: 1,
   isOwner: false,
-  isJoined: true,
+  isFollowing: true,
 })
 
 describe('what a page keeps', () => {
@@ -51,10 +52,25 @@ describe('what a page keeps', () => {
     }),
   )
 
+  it.effect('a circle is only created once someone chose who can see it', () =>
+    Effect.gen(function* () {
+      const page = yield* Story.make(NewCirclePage, {})
+      page.send(NewCircleMessage.UpdatedField({ name: 'name', value: 'Night swimmers' }))
+      page.send(NewCircleMessage.SubmittedForm())
+      assert.isEmpty(page.pending)
+      assert.isTrue(page.model.isChoiceMissing)
+      page.send(NewCircleMessage.SelectedVisibility({ isPrivate: true }))
+      assert.isFalse(page.model.isChoiceMissing)
+      page.send(NewCircleMessage.SubmittedForm())
+      page.expectExact(CreateCircle)
+      page.fail(CreateCircle, new PdsUnavailable())
+    }),
+  )
+
   it.effect('another account in this browser reloads the page', () =>
     Effect.gen(function* () {
       const app = yield* Story.make(App, {
-        route: AppRoute.Everything({ search: { sort: 'new', page: 1 } }),
+        route: AppRoute.Public({ search: { sort: 'new', page: 1 } }),
       })
       const session = (handle: string) => ({
         viewer: { did: `did:plc:${handle}` as const, name: `${handle}.test` },

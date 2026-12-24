@@ -114,7 +114,6 @@ const AppNoDeps = Html.component({
             CircleMark(h, circle),
             h.span.class('truncate').children(circle.name),
             circle.isPrivate && h.span.class('sr-only').children(' (private)'),
-            !circle.isJoined && h.span.class('tag').children('New'),
           ),
       )
     }
@@ -145,7 +144,7 @@ const AppNoDeps = Html.component({
             .children(
               h.ul(
                 link(AppRoute.Home.href(), 'Home', route._tag === 'Home'),
-                link(AppRoute.Everything.href(), 'Everything', route._tag === 'Everything'),
+                link(AppRoute.Public.href(), 'Public', route._tag === 'Public'),
                 link(AppRoute.Circles.href(), 'Circles', route._tag === 'Circles'),
               ),
             ),
@@ -218,10 +217,10 @@ const AppNoDeps = Html.component({
                           ),
                         FeedPage(h, {
                           key,
-                          props: { route: { ...route, _tag: 'Everything' }, isSignedIn },
+                          props: { route: { ...route, _tag: 'Public' }, isSignedIn },
                         }),
                       ),
-                Everything: (route) => FeedPage(h, { key, props: { route, isSignedIn } }),
+                Public: (route) => FeedPage(h, { key, props: { route, isSignedIn } }),
                 Circles: () => CirclesPage(h, { key, props: { isSignedIn } }),
                 NewCircle: () =>
                   isSignedIn ? NewCirclePage(h, { key }) : SignInPage(h, { hasFailed: false }),

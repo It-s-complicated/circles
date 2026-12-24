@@ -18,7 +18,8 @@ const excerptLength = 400
 
 export interface ListOptions {
   readonly circle?: FoundCircle
-  readonly scope: FeedScope
+  /** Left out for the threads of one circle. */
+  readonly scope?: FeedScope
   readonly sort: Sort
   readonly page: number
 }
@@ -82,7 +83,7 @@ export class Index extends Context.Service<
           SELECT iif(v.value > 0, 'up', 'down') FROM vote v
           WHERE v.subject = ${sql.literal(subject)}.uri AND v.space = c.space AND v.voter = ${viewer}
         )`
-      const joined = (viewer: Did | null) => sql`EXISTS (
+      const followed = (viewer: Did | null) => sql`EXISTS (
         SELECT 1 FROM subscription s
         WHERE s.circle = c.id AND s.space = c.space AND s.did = ${viewer}
       )`
@@ -96,14 +97,14 @@ export class Index extends Context.Service<
               'owner', ${handle('c.owner')}, 'key', c.key, 'uri', c.id,
               'name', c.name, 'description', c.description,
               'isPrivate', ${bool(sql`c.space <> ''`)},
-              'members', (
+              'followers', (
                 SELECT count(*) FROM subscription s WHERE s.circle = c.id AND s.space = c.space
               ),
               'threads', (
                 SELECT count(*) FROM thread t WHERE t.circle = c.id AND t.space = c.space
               ),
               'isOwner', ${bool(sql`c.owner IS ${visibility.viewer}`)},
-              'isJoined', ${bool(joined(visibility.viewer))}
+              'isFollowing', ${bool(followed(visibility.viewer))}
             ) AS json
             FROM circle c
             WHERE ${sql.and([visible(visibility), ...(id === undefined ? [] : [sql`c.id = ${id}`])])}
@@ -180,7 +181,8 @@ export class Index extends Context.Service<
             visibility,
             [
               ...(circle === undefined ? [] : [sql`c.id = ${circle.id}`]),
-              ...(scope === 'joined' ? [joined(visibility.viewer)] : []),
+              ...(scope === 'followed' ? [followed(visibility.viewer)] : []),
+              ...(scope === 'public' ? [sql`c.space = ''`] : []),
             ],
             // One more than a page, to know whether there is a next one.
             { sort, limit: pageSize + 1, offset: (page - 1) * pageSize, excerpt: true },

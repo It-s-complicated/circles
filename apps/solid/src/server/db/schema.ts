@@ -61,6 +61,7 @@ export const votes = sqliteTable(
   (table) => [index('votes_subject_idx').on(table.subject, table.voterDid)],
 )
 
+/** Who follows which circle. Who may read a private one is up to its space host. */
 export const memberships = sqliteTable(
   'memberships',
   {

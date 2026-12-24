@@ -71,7 +71,7 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('page
       const { app, circle, member, outsider, owner, removed, thread } = yield* makeWorld()
       yield* app.request(owner, 'DELETE', `/api/circles/${circle}/members/${removed.name}`)
 
-      const shared = ['/', '/all', '/all?sort=top', '/circles']
+      const shared = ['/', '/public', '/public?sort=top', '/circles']
       const own = [`/c/${circle}`, `/c/${circle}?sort=top`, `/c/${thread}`]
       const viewers: ReadonlyArray<Person | null> = [owner, outsider, member, null, removed]
       yield* Effect.forEach(
@@ -116,7 +116,10 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('page
         ),
         [`${circle}/members`, ['Add someone', 'Remove page-member.test']],
         [`${circle}/new`, ['Title', 'Post the thread']],
-        ['/new', ['What is it about?', 'Only people you add']],
+        [circle, [' followers, run by ', 'Unfollow', 'Only people you add can see this circle']],
+        ['/public', ['From every public circle']],
+        ['/circles', ['Following']],
+        ['/new', ['What is it about?', 'Only people you add', 'You can’t change this later']],
       ] as const) {
         const { body } = yield* app.request(owner, 'GET', path)
         for (const part of parts) assert.include(body.split('id="state"')[0] ?? '', part, path)

@@ -27,7 +27,7 @@ const circle = { owner: milo, key: 'circle', name: 'Slow Trains', description: '
 
 function makeView(): ThreadView {
   return {
-    circle: { circle, members: 2, isOwner: false, hasJoined: true },
+    circle: { circle, followers: 2, isOwner: false, isFollowing: true },
     thread: {
       uri: 'at://did:plc:milo/garden.msg.thread/thread',
       key: 'thread',

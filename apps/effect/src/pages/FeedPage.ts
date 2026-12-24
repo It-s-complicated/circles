@@ -8,9 +8,9 @@ import { Empty, OutdatedNote } from '#components/states'
 import { SortLinks, Threads } from '#components/threads'
 import { AppRoute } from '#routes'
 
-const FeedRoute = AppRoute.subset(['Home', 'Everything'])
+const FeedRoute = AppRoute.subset(['Home', 'Public'])
 
-/** Home, with the threads of circles the viewer joined, and everything they can see. */
+/** Home, with the threads of the circles the viewer follows, and Public, with those of every public one. */
 const FeedPageNoDeps = Html.component({
   name: 'FeedPage',
   props: Schema.Struct({
@@ -26,7 +26,7 @@ const FeedPageNoDeps = Html.component({
       args: ({ props }) => ({
         query: {
           ...props.route.search,
-          scope: props.route._tag === 'Home' ? ('joined' as const) : ('all' as const),
+          scope: props.route._tag === 'Home' ? ('followed' as const) : ('public' as const),
         },
       }),
     },
@@ -34,7 +34,7 @@ const FeedPageNoDeps = Html.component({
 }).make({
   init: () => ({}),
   update: ($) => $.model,
-  head: ({ props }) => [Head.title(props.route._tag === 'Home' ? 'Home' : 'Everything')],
+  head: ({ props }) => [Head.title(props.route._tag === 'Home' ? 'Home' : 'Public')],
   subscriptions: ({ queries }) => [
     // Going back restores the scroll position once there is something to scroll.
     AsyncResult.isInitial(queries.feed) && Router.unsettled,
@@ -47,10 +47,10 @@ const FeedPageNoDeps = Html.component({
     return h.div(
       h.header.class('page-header').children(
         h.div(
-          h.h1.class('page-title').children(isHome ? 'Home' : 'Everything'),
+          h.h1.class('page-title').children(isHome ? 'Home' : 'Public'),
           h.p
             .class('text-muted')
-            .children(isHome ? 'From the circles you joined' : 'From every circle you can see'),
+            .children(isHome ? 'From the circles you follow' : 'From every public circle'),
         ),
         SortLinks(h, route.search.sort, (sort) => href({ sort, page: 1 })),
       ),
@@ -64,12 +64,12 @@ const FeedPageNoDeps = Html.component({
           isHome
             ? Empty(h, {
                 title: 'Your home page is waiting for its first circle',
-                text: 'Join a circle and its threads show up here. You can also start your own.',
+                text: 'Follow a circle and its threads show up here. You can also start your own.',
                 action: { label: 'Find a circle', href: AppRoute.Circles.href() },
               })
             : Empty(h, {
                 title: 'No threads yet',
-                text: 'Nobody has written anything so far.',
+                text: 'Nobody has written in a public circle so far.',
               }),
       }),
       OutdatedNote(h, h.queries.feed),

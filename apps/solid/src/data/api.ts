@@ -7,7 +7,7 @@ import { isDidString } from '@atproto/lex'
 import * as v from 'valibot'
 
 import type { CircleDetail, CircleSummary, ThreadPage } from '../server/feeds.ts'
-import { describeCircles, joined, listThreads, summarize } from '../server/feeds.ts'
+import { describeCircles, followed, listThreads, summarize } from '../server/feeds.ts'
 import {
   formError,
   parseForm,
@@ -29,7 +29,7 @@ import {
   createThread,
   listMembers,
   removeMember,
-  setJoined,
+  setFollowing,
   setVote,
 } from '../server/write.ts'
 import type { CircleAddress, ThreadAddress } from './address.ts'
@@ -38,7 +38,7 @@ import * as input from './input.ts'
 
 export type Viewer = {
   person: Person
-  /** Circles for the sidebar: joined ones, and every private one they can read. */
+  /** Circles for the sidebar: followed ones, and every private one they can read. */
   circles: CircleSummary[]
 }
 
@@ -54,7 +54,7 @@ export async function loadViewer(): Promise<Viewer | null> {
   return read(async (access) => {
     if (!access.viewerDid) return null
     const privateCircles = await access.privateCircles()
-    const circles = [...joined(access, access.publicCircles()), ...privateCircles]
+    const circles = [...followed(access, access.publicCircles()), ...privateCircles]
     const person = await people([access.viewerDid, ...circles.map(({ ownerDid }) => ownerDid)])
     return {
       person: person(access.viewerDid),
@@ -63,17 +63,17 @@ export async function loadViewer(): Promise<Viewer | null> {
   })
 }
 
-/** Threads from the viewer's circles, or from every public circle. */
+/** Threads from the circles the viewer follows, or from every public one. */
 export async function loadFeed(
-  scope: 'mine' | 'all',
+  scope: 'followed' | 'public',
   sort: string,
   page: number,
 ): Promise<ThreadPage> {
   'use server'
   return read(async (access) => {
     const circles =
-      scope === 'mine'
-        ? joined(access, [...access.publicCircles(), ...(await access.privateCircles())])
+      scope === 'followed'
+        ? followed(access, [...access.publicCircles(), ...(await access.privateCircles())])
         : access.publicCircles()
     return listThreads(access, circles, {
       sort: v.parse(input.Sort, sort),
@@ -194,9 +194,13 @@ export async function submitComment(
   })
 }
 
-export async function submitJoin(address: CircleAddress, shouldJoin: boolean): Promise<void> {
+export async function submitFollow(address: CircleAddress, shouldFollow: boolean): Promise<void> {
   'use server'
-  await setJoined(currentAccess(), await requireCircle(address), v.parse(v.boolean(), shouldJoin))
+  await setFollowing(
+    currentAccess(),
+    await requireCircle(address),
+    v.parse(v.boolean(), shouldFollow),
+  )
 }
 
 /** Votes on a comment, or on the thread itself when `comment` is null. */
