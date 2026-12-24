@@ -4,7 +4,8 @@ import type { Sort, Thread, ThreadPage } from '#domain/Circle'
 import { AppRoute } from '#routes'
 import { CircleMark } from './marks.ts'
 import { Answer, type Loading } from './states.ts'
-import { count, Time } from './text.ts'
+import { count } from './text.ts'
+import { TimeAgo } from './TimeAgo.ts'
 import { VoteControl } from './VoteControl.ts'
 
 export const circleHref = (circle: { readonly owner: string; readonly key: string }) =>
@@ -32,7 +33,7 @@ const ThreadRow = <M>(h: Html.H<M>, thread: Thread, isSignedIn: boolean, showCir
             thread.circle.isPrivate && h.span.class('tag').children('Private'),
           ],
           h.span(thread.author.name),
-          Time(h, thread.createdAt),
+          TimeAgo(h, { key: `time ${thread.uri}`, props: { date: thread.createdAt } }),
         ),
       h.h2.class('text-lg leading-snug font-bold text-balance wrap-anywhere').children(
         // The whole row opens the thread. Other controls sit above this link.

@@ -30,13 +30,15 @@ Try **rngesus.test** with password **circles-dev** in either app. Open the priva
 | `pnpm dev:https` | Run both for other devices in the tailnet |
 | `pnpm reset` | Delete all local networks, so the next start seeds a new one |
 | `pnpm check` | Run format, lint and type checks, including the Effect rules probe |
-| `pnpm test` | Run all test suites on temporary networks |
+| `pnpm test` | Run the test suites of both apps, the parity test and the interop test on temporary networks |
 | `pnpm test:parity` | Check that both apps show the same circles, comments and scores to the same person |
 | `pnpm test:interop` | Use one circle through both apps, up to removing a member |
+| `pnpm test:rules` | Let several people use one circle through both apps in random ways, and check what each of them sees |
+| `pnpm test:browser` | Try the production builds in a browser |
 | `pnpm build` | Build both apps in their respective directories |
 | `pnpm lexicons` | Regenerate all bindings from the [shared definitions](packages/lexicons/README.md) |
 
-Use `pnpm --filter circles-solid test` or `pnpm --filter circles-effect test` to focus on one implementation. The parity and interop tests start their own apps and network, so they never touch your data.
+Use `pnpm --filter circles-solid test` or `pnpm --filter circles-effect test` to focus on one implementation. The [tests for both apps](tests/README.md) start their own apps and network, so they never touch your data.
 
 ## Experiments
 

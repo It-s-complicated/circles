@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 
-import { keyOf, places, scoresIn, startApps } from './support.mjs'
+import { eventually, keyOf, places, scoresIn, startApps } from './support.mjs'
 
 // One circle, used through both apps. Each has its own index, so what one
 // writes only reaches the other through the PDS.
@@ -12,27 +12,18 @@ before(async () => {
 })
 after(() => apps?.stop())
 
-/** The other app follows the firehose, so a public write takes a moment to arrive. */
-async function eventually(check) {
-  const deadline = Date.now() + 15_000
-  for (;;) {
-    try {
-      return await check()
-    } catch (error) {
-      if (Date.now() > deadline) throw error
-      await new Promise((resolve) => setTimeout(resolve, 100))
-    }
-  }
-}
-
 /** Follows Solid's redirect to a new circle, and says where it is in both apps. */
 function placeOf(path) {
-  const [, owner, mark, key] = /^\/c\/([^/]+)\/(!?)([^/]+)$/.exec(new URL(path, 'http://app').pathname)
+  const [, owner, mark, key] = /^\/c\/([^/]+)\/(!?)([^/]+)$/.exec(
+    new URL(path, 'http://app').pathname,
+  )
   return places({ owner, key, isPrivate: mark === '!' })
 }
 
 test('a private circle works across both apps, and closes in both at once', async () => {
-  const [tobias, hal, petra, visitor] = await Promise.all(['tobias', 'hal', 'petra', undefined].map(apps.browser))
+  const [tobias, hal, petra, visitor] = await Promise.all(
+    ['tobias', 'hal', 'petra', undefined].map(apps.browser),
+  )
 
   // Tobias makes it and lets Hal in, both in Solid.
   const name = 'Cable Inventory'
@@ -131,7 +122,11 @@ test('a public conversation continues across both apps', async () => {
   // Changing a vote in the other app replaces it instead of adding one.
   const vote = (direction) =>
     wren.effect.api(`${at.effect}/vote`, 'PUT', { subject: body.uri, direction })
-  for (const [direction, score] of [['up', 1], ['down', -1], [null, 0]]) {
+  for (const [direction, score] of [
+    ['up', 1],
+    ['down', -1],
+    [null, 0],
+  ]) {
     await vote(direction)
     await eventually(async () => {
       const { html } = await priya.solid.page(inSolid)

@@ -6,6 +6,7 @@ import {
   isValidRecordKey,
 } from '@atproto/syntax'
 import { Schema } from 'effect'
+import { isShort, isSmall, type Limit, limits } from './limits.ts'
 
 const isDid = (value: unknown): value is DidString => isValidDid(value)
 const isRecordUri = (value: unknown): value is AtUriString => isValidAtUri(value)
@@ -114,28 +115,29 @@ export const ThreadDetail = Schema.Struct({
 })
 export type ThreadDetail = typeof ThreadDetail.Type
 
-const trimmed = (max: number) =>
-  Schema.Trimmed.pipe(Schema.check(Schema.isNonEmpty(), Schema.isMaxLength(max)))
-
-export const limits = { name: 60, description: 500, title: 200, text: 10_000 } as const
+const upTo = (limit: Limit) =>
+  Schema.Trimmed.pipe(
+    Schema.check(Schema.makeFilter((text) => isShort(text, limit) && isSmall(text, limit))),
+  )
+const trimmed = (limit: Limit) => upTo(limit).pipe(Schema.check(Schema.isNonEmpty()))
 
 export const NewCircle = Schema.Struct({
   name: trimmed(limits.name),
-  description: Schema.Trimmed.pipe(Schema.check(Schema.isMaxLength(limits.description))),
+  description: upTo(limits.description),
   isPrivate: Schema.Boolean,
 })
 export type NewCircle = typeof NewCircle.Type
 
 export const NewThread = Schema.Struct({
   title: trimmed(limits.title),
-  text: trimmed(limits.text),
+  text: trimmed(limits.post),
   /** The `uri` of the circle the writer was looking at. A write that would land elsewhere is refused. */
   circle: Schema.String,
 })
 export type NewThread = typeof NewThread.Type
 
 export const NewComment = Schema.Struct({
-  text: trimmed(limits.text),
+  text: trimmed(limits.comment),
   replyTo: Schema.NullOr(RecordUri),
   /** The thread the writer was looking at, as for `NewThread`. */
   thread: RecordUri,

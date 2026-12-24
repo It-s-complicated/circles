@@ -286,6 +286,22 @@ it('says nothing about a page that was left before its refresh failed', async ()
   expect(screen.queryByText(/Couldn't refresh this page/)).toBeNull()
 })
 
+it('says how much room is left in a long comment, until it is sent', async () => {
+  const main = await openThread()
+  const field = await main.findByLabelText('Your comment')
+  const type = (length: number) => fireEvent.input(field, { target: { value: 'a'.repeat(length) } })
+  type(8_999)
+  expect(field).not.toHaveAccessibleDescription()
+  type(9_999)
+  await vi.waitFor(() => expect(field).toHaveAccessibleDescription('1 character left'))
+  type(10_002)
+  await vi.waitFor(() => expect(field).toHaveAccessibleDescription('2 characters too many'))
+  type(10_000)
+  fireEvent.submit(field.closest('form')!)
+  await vi.waitFor(() => expect(field).toHaveValue(''))
+  await vi.waitFor(() => expect(field).not.toHaveAccessibleDescription())
+})
+
 it('folds branches away, and keeps them and a draft that way in another order', async () => {
   const [comment] = api.view!.comments
   const reply = (key: string, replies: ThreadView['comments'] = []) => ({

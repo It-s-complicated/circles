@@ -25,12 +25,12 @@ function NewCircleForm() {
   return (
     <form class="space-y-5 card p-5 sm:p-6" method="post" action={createCircle}>
       <FormMessage message={issues()['form']} />
-      <Field name="name" label="Name" maxlength={LIMITS.name} required issue={issues()['name']} />
+      <Field name="name" label="Name" limit={LIMITS.name} required issue={issues()['name']} />
       <Field
         name="description"
         label="What is it about?"
         rows={3}
-        maxlength={LIMITS.description}
+        limit={LIMITS.description}
         issue={issues()['description']}
       />
       <fieldset class="space-y-3">

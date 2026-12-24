@@ -1,0 +1,25 @@
+{
+  "name": "@circles/tests",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "vp check",
+    "rules": "vp test run",
+    "browser": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "@tanstack/oracles": "0.0.9",
+    "@types/node": "26.6.12",
+    "fast-check": "4.11.1",
+    "typescript": "7.1.2",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}

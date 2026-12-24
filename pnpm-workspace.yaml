@@ -1,6 +1,7 @@
 packages:
   - 'apps/*'
   - 'packages/network'
+  - 'tests'
 
 allowBuilds:
   # The local PDS stores accounts and repos with it.
@@ -52,6 +53,9 @@ minimumReleaseAgeExclude:
   - '@lucide/solid@1.96.0'
 
 permissions:
+  # Instructions for agents from a young package. Say so here to let them in.
+  '@tanstack/oracles':
+    skills: false
   '@solidjs/diagnostics':
     skills: true
   '@solidjs/web':

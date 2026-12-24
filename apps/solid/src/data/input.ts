@@ -1,14 +1,17 @@
 import * as v from 'valibot'
 
-import { LIMITS } from './limits.ts'
+import type { Limit } from './limits.ts'
+import { LIMITS, MAX_PAGES } from './limits.ts'
 
-const line = (max: number, empty: string) =>
-  v.pipe(
+const upTo = ({ bytes, characters }: Limit) => {
+  return v.pipe(
     v.string(),
     v.trim(),
-    v.nonEmpty(empty),
-    v.maxLength(max, `Keep it under ${max} characters`),
+    v.maxGraphemes(characters, `Use at most ${characters.toLocaleString('en')} characters`),
+    v.maxBytes(bytes, 'This takes up too much space. Use fewer combined accents or emoji'),
   )
+}
+const text = (limit: Limit, empty: string) => v.pipe(upTo(limit), v.nonEmpty(empty))
 
 // Record keys have at most 512 characters, and a private circle's one more in front.
 const segment = v.pipe(v.string(), v.nonEmpty(), v.maxLength(513))
@@ -16,7 +19,7 @@ const segment = v.pipe(v.string(), v.nonEmpty(), v.maxLength(513))
 export const Sort = v.fallback(v.picklist(['new', 'top']), 'new')
 export const CommentSort = v.fallback(v.picklist(['top', 'new', 'old']), 'top')
 export const Page = v.fallback(
-  v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(LIMITS.pages)),
+  v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_PAGES)),
   1,
 )
 
@@ -28,22 +31,20 @@ export const ThreadAddress = v.object({
 })
 
 export const NewCircle = v.object({
-  name: line(LIMITS.name, 'Give the circle a name'),
-  description: v.pipe(
-    v.optional(v.string(), ''),
-    v.trim(),
-    v.maxLength(LIMITS.description, `Keep it under ${LIMITS.description} characters`),
-  ),
+  name: text(LIMITS.name, 'Give the circle a name'),
+  description: v.optional(upTo(LIMITS.description), ''),
   visibility: v.picklist(['public', 'private'], 'Choose who can see it'),
 })
 
 export const NewThread = v.object({
-  title: line(LIMITS.title, 'Give the thread a title'),
-  text: line(LIMITS.text, 'Write something to start it off'),
+  title: text(LIMITS.title, 'Give the thread a title'),
+  text: text(LIMITS.post, 'Write something to start it off'),
 })
 
-export const NewComment = v.object({ text: line(LIMITS.text, 'Write something first') })
+export const NewComment = v.object({ text: text(LIMITS.comment, 'Write something first') })
 
 export const Direction = v.picklist([1, 0, -1])
 
-export const Member = v.object({ handle: line(253, 'Enter a handle') })
+export const Member = v.object({
+  handle: v.pipe(v.string(), v.trim(), v.nonEmpty('Enter a handle'), v.maxLength(253)),
+})

@@ -3,7 +3,7 @@ import 'server-only'
 import type { AtUriString, DidString } from '@atproto/lex'
 import { and, desc, eq, inArray, not, sql } from 'drizzle-orm'
 
-import { LIMITS } from '@/data/limits.ts'
+import { MAX_PAGES } from '@/data/limits.ts'
 
 import type { Access, ReadableCircle } from './access.ts'
 import { db } from './db/client.ts'
@@ -135,7 +135,7 @@ export async function listThreads(
   )
   return {
     number: options.page,
-    hasMore: rows.length > PAGE_SIZE && options.page < LIMITS.pages,
+    hasMore: rows.length > PAGE_SIZE && options.page < MAX_PAGES,
     threads: shown.map(({ thread, circle, ...row }) => ({
       uri: thread.uri,
       key: thread.uri.slice(thread.uri.lastIndexOf('/') + 1),

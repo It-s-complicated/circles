@@ -5,7 +5,8 @@ import { Html } from 'effect/ui/html'
 import { Comment, CommentSort, RecordUri, ThreadRef } from '#domain/Circle'
 import { AppRoute } from '#routes'
 import { ReplyForm } from './ReplyForm.ts'
-import { count, Prose, Time } from './text.ts'
+import { count, Prose } from './text.ts'
+import { TimeAgo } from './TimeAgo.ts'
 import { VoteControl } from './VoteControl.ts'
 
 export const CommentTreeMessage = UiSchema.TaggedEnum({
@@ -88,7 +89,7 @@ export const CommentTree = Html.component({
               .class('flex flex-wrap items-center gap-x-2 text-sm text-muted')
               .children(
                 h.span.class('font-semibold text-ink').children(comment.author.name),
-                Time(h, comment.createdAt),
+                TimeAgo(h, { key: comment.uri, props: { date: comment.createdAt } }),
               ),
             h.div.class('grid gap-2 pt-1').children(
               h.div.class('max-w-prose').children(Prose(h, comment.text)),
