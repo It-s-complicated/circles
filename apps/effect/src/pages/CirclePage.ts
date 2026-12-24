@@ -158,7 +158,11 @@ const CirclePageNoDeps = CirclePageDef.make({
           ),
           h.div.class('flex items-center justify-between pb-4').children(
             h.h2.class('font-bold').children('Threads'),
-            SortLinks(h, route.search.sort, (sort) => href({ sort, page: 1 })),
+            SortLinks(h, {
+              orders: ['new', 'top'],
+              current: route.search.sort,
+              href: (sort) => href({ sort, page: 1 }),
+            }),
           ),
           Threads(h, {
             result: h.queries.threads,

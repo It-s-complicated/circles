@@ -50,7 +50,7 @@ export async function requireOwnPrivateCircle(address: CircleAddress): Promise<R
 export async function requireThread(address: ThreadAddress): Promise<FoundThread> {
   const access = requireViewer()
   const target = v.parse(input.ThreadAddress, address)
-  const found = await access.read(() => findThread(access, target, 'new'))
+  const found = await access.read(() => findThread(access, target, 'top'))
   if (!found) throw notFound()
   return found
 }

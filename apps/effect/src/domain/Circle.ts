@@ -93,6 +93,10 @@ export type Comment = typeof Comment.Type
 export const Sort = Schema.Literals(['new', 'top'])
 export type Sort = typeof Sort.Type
 
+/** The order of a thread's comments, at every level of the conversation. */
+export const CommentSort = Schema.Literals(['top', 'new', 'old'])
+export type CommentSort = typeof CommentSort.Type
+
 /** Whether the feed shows the viewer's own circles or everything they can see. */
 export const FeedScope = Schema.Literals(['joined', 'all'])
 export type FeedScope = typeof FeedScope.Type

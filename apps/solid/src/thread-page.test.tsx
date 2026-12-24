@@ -202,7 +202,7 @@ it('drops a private circle everywhere once a page in it is refused', async () =>
 
   api.view = null
   api.viewer = { person: wren, circles: [] }
-  fireEvent.click(main.getByRole('link', { name: 'Top' }))
+  fireEvent.click(main.getByRole('link', { name: 'New' }))
   expect(await main.findByRole('heading', { name: 'Nothing here for you' })).toBeVisible()
   expect(within(menu).queryByText('Slow Trains')).toBeNull()
 })
@@ -265,7 +265,7 @@ it('never shows one order of comments as another', async () => {
   const main = await openThread()
   await main.findByText('I need to know.')
   api.loadThread.mockRejectedValue(new Error('offline'))
-  fireEvent.click(main.getByRole('link', { name: 'Top' }))
+  fireEvent.click(main.getByRole('link', { name: 'New' }))
   expect(await main.findByRole('heading', { name: "That didn't work" })).toBeVisible()
   expect(main.queryByText('I need to know.')).toBeNull()
 })
@@ -284,4 +284,38 @@ it('says nothing about a page that was left before its refresh failed', async ()
   fail(new Error('offline'))
   await new Promise((resolve) => setTimeout(resolve, 50))
   expect(screen.queryByText(/Couldn't refresh this page/)).toBeNull()
+})
+
+it('folds branches away, and keeps them that way in another order', async () => {
+  const [comment] = api.view!.comments
+  const reply = (key: string, replies: ThreadView['comments'] = []) => ({
+    ...comment!,
+    uri: `at://did:plc:wren/garden.msg.post/${key}` as const,
+    key,
+    content: { ...comment!.content!, text: `Reply ${key}` },
+    replies,
+  })
+  api.view!.comments = [{ ...comment!, replies: [reply('one', [reply('two')]), reply('three')] }]
+  const main = await openThread()
+  const deepest = await main.findByText('Reply two')
+  expect(deepest).toBeVisible()
+
+  fireEvent.click(main.getAllByRole('button', { name: /Hide replies/ })[0]!)
+  const show = await main.findByRole('button', { name: /^Show 3 replies/ })
+  expect(deepest).not.toBeVisible()
+  expect(main.getByText('The one with the blue awning.')).toBeVisible()
+
+  api.view!.comments = structuredClone(api.view!.comments)
+  fireEvent.click(main.getByRole('link', { name: 'Old' }))
+  await vi.waitFor(() => expect(api.loadThread).toHaveBeenLastCalledWith(expect.anything(), 'old'))
+  expect(show).toBeInTheDocument()
+  expect(main.getByText('Reply two')).not.toBeVisible()
+
+  fireEvent.click(main.getByRole('button', { name: 'Expand all' }))
+  await vi.waitFor(() => expect(main.getByText('Reply two')).toBeVisible())
+  fireEvent.click(main.getByRole('button', { name: 'Collapse all' }))
+  await vi.waitFor(() => expect(main.getByText('Reply three')).not.toBeVisible())
+  // Answering opens the branch that the answer will be in.
+  fireEvent.click(main.getAllByRole('button', { name: /^Reply/ })[0]!)
+  await vi.waitFor(() => expect(main.getByText('Reply three')).toBeVisible())
 })

@@ -61,18 +61,31 @@ const ThreadRow = <M>(h: Html.H<M>, thread: Thread, isSignedIn: boolean, showCir
       ),
     )
 
-/** New or top, as links, so they work before any script and can be shared. */
-export const SortLinks = <M>(h: Html.H<M>, current: Sort, href: (sort: Sort) => string) =>
+const sortNames = { new: 'New', top: 'Top', old: 'Old' } as const
+
+/** The possible orders as links, so they work before any script and can be shared. */
+export const SortLinks = <M, S extends keyof typeof sortNames = Sort>(
+  h: Html.H<M>,
+  options: {
+    readonly orders: ReadonlyArray<S>
+    readonly current: S
+    readonly href: (sort: S) => string
+    readonly label?: string
+  },
+) =>
   h.nav
-    .attr('aria-label', 'Order')
+    .attr('aria-label', options.label ?? 'Order')
     .class('flex gap-1')
     .children(
-      (['new', 'top'] as const).map((sort) =>
+      options.orders.map((sort) =>
         h.a
           .key(sort)
-          .attrs({ href: href(sort), 'aria-current': sort === current ? 'true' : undefined })
+          .attrs({
+            href: options.href(sort),
+            'aria-current': sort === options.current ? 'true' : undefined,
+          })
           .class('pill')
-          .children(sort === 'new' ? 'New' : 'Top'),
+          .children(sortNames[sort]),
       ),
     )
 

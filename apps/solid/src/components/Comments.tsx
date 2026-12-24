@@ -19,13 +19,85 @@ type CommentsProps = {
   canReply: boolean
 }
 
-export function Comments(props: CommentsProps) {
+/** Which comments don't show their replies. */
+type Folds = {
+  has: (comment: Comment) => boolean
+  set: (comments: Comment[], isFolded: boolean) => void
+}
+
+/** A thread's comments, where readers can fold branches away. All are open on a new visit. */
+export function Conversation(props: CommentsProps) {
+  const [folded, setFolded] = createSignal<ReadonlySet<string>>(new Set())
+  const folds: Folds = {
+    has: ({ uri }) => folded().has(uri),
+    set: (comments, isFolded) => {
+      const uris = new Set(comments.map(({ uri }) => uri))
+      setFolded((current) => (isFolded ? current.union(uris) : current.difference(uris)))
+    },
+  }
+  const branches = () => props.comments.filter(({ replies }) => replies.length > 0)
+  return (
+    <>
+      <Show when={branches().length > 0}>
+        <div class="flex gap-4 text-sm">
+          <button type="button" class="quiet-link" onClick={() => folds.set(branches(), true)}>
+            Collapse all
+          </button>
+          <button type="button" class="quiet-link" onClick={() => setFolded(new Set<string>())}>
+            Expand all
+          </button>
+        </div>
+      </Show>
+      <Comments
+        comments={props.comments}
+        thread={props.thread}
+        canReply={props.canReply}
+        folds={folds}
+      />
+    </>
+  )
+}
+
+const countReplies = ({ replies }: Comment): number =>
+  replies.reduce((sum, reply) => sum + 1 + countReplies(reply), 0)
+
+/** Shows or hides what is below a comment. */
+function FoldButton(props: { comment: Comment; folds: Folds }) {
+  const isFolded = () => props.folds.has(props.comment)
+  const label = () => {
+    if (!isFolded()) return 'Hide replies'
+    const count = countReplies(props.comment)
+    return count === 1 ? 'Show 1 reply' : `Show ${count} replies`
+  }
+  return (
+    <Show when={props.comment.replies.length > 0}>
+      <button
+        type="button"
+        class="min-h-9 quiet-link px-1 text-sm"
+        aria-expanded={isFolded() ? 'false' : 'true'}
+        onClick={() => props.folds.set([props.comment], !isFolded())}
+      >
+        {label()}
+        <Show when={props.comment.content}>
+          {(content) => <span class="sr-only"> to {displayName(content().author)}</span>}
+        </Show>
+      </button>
+    </Show>
+  )
+}
+
+function Comments(props: CommentsProps & { folds: Folds }) {
   return (
     <ul class="space-y-4">
       <For each={props.comments} keyed={(comment) => comment.uri}>
         {(comment) => (
           <li>
-            <CommentItem comment={comment()} thread={props.thread} canReply={props.canReply} />
+            <CommentItem
+              comment={comment()}
+              thread={props.thread}
+              canReply={props.canReply}
+              folds={props.folds}
+            />
           </li>
         )}
       </For>
@@ -33,18 +105,23 @@ export function Comments(props: CommentsProps) {
   )
 }
 
-function CommentItem(props: { comment: Comment; thread: ThreadAddress; canReply: boolean }) {
+type CommentItemProps = Omit<CommentsProps, 'comments'> & { comment: Comment; folds: Folds }
+
+function CommentItem(props: CommentItemProps) {
   const [isReplying, setReplying] = createSignal(false)
   return (
     <article id={props.comment.key || undefined}>
       <Show
         when={props.comment.content}
         fallback={
-          <p class="text-sm text-soft italic">
-            {props.comment.status === 'hidden'
-              ? "Removed by the circle's owner"
-              : 'Comment unavailable'}
-          </p>
+          <div class="flex flex-wrap items-center gap-3 text-sm text-soft">
+            <p class="italic">
+              {props.comment.status === 'hidden'
+                ? "Removed by the circle's owner"
+                : 'Comment unavailable'}
+            </p>
+            <FoldButton comment={props.comment} folds={props.folds} />
+          </div>
         }
       >
         {(content) => (
@@ -71,12 +148,18 @@ function CommentItem(props: { comment: Comment; thread: ThreadAddress; canReply:
                   type="button"
                   class="min-h-9 quiet-link px-1 text-sm"
                   aria-expanded={isReplying() ? 'true' : 'false'}
-                  onClick={() => setReplying(!isReplying())}
+                  onClick={() => {
+                    const isOpening = !isReplying()
+                    setReplying(isOpening)
+                    // The answer will appear among the replies.
+                    if (isOpening) props.folds.set([props.comment], false)
+                  }}
                 >
                   Reply
                   <span class="sr-only"> to {displayName(content().author)}</span>
                 </button>
               </Show>
+              <FoldButton comment={props.comment} folds={props.folds} />
             </div>
             <Show when={props.canReply && isReplying()}>
               <div class="mt-2">
@@ -93,8 +176,13 @@ function CommentItem(props: { comment: Comment; thread: ThreadAddress; canReply:
         )}
       </Show>
       <Show when={props.comment.replies.length > 0}>
-        <div class="mt-3 border-l-2 border-line pl-3 sm:pl-5">
+        {/* Kept while it's folded, with whatever someone is typing in it. */}
+        <div
+          class="mt-3 border-l-2 border-line pl-3 sm:pl-5"
+          hidden={props.folds.has(props.comment)}
+        >
           <Comments
+            folds={props.folds}
             comments={props.comment.replies}
             thread={props.thread}
             canReply={props.canReply}

@@ -126,7 +126,7 @@ export async function loadThread(address: ThreadAddress, sort: string): Promise<
     const found = await findThread(
       access,
       v.parse(input.ThreadAddress, address),
-      v.parse(input.Sort, sort),
+      v.parse(input.CommentSort, sort),
     )
     if (!found) return null
     const [circle] = await describeCircles(access, [found.circle])
