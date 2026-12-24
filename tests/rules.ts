@@ -71,6 +71,7 @@ export type Plan = {
 }
 
 export type SeenComment = {
+  by: Who
   text: string
   /** Null when it answers the thread, or something that is gone. */
   parent: string | null
@@ -80,6 +81,7 @@ export type SeenComment = {
   isHidden: boolean
 }
 export type SeenThread = {
+  by: Who
   text: string
   score: number
   vote: number
@@ -217,6 +219,8 @@ export class Circle {
         }
         const thread: SeenThread = {
           ...about(name),
+          // Its address says so anyway.
+          by: this.#threads.get(name)!.by,
           text: isRedacted ? '' : this.#threads.get(name)!.text,
           isLocked: this.has('lock', name),
           isPinned: this.has('pin', name),
@@ -226,8 +230,8 @@ export class Circle {
             there
               .filter((comment) => !isSecret(comment))
               .map((comment) => {
-                const { text } = this.#comments.get(comment)!
-                return [comment, { ...about(comment), text, parent: parentOf(comment) }]
+                const { by, text } = this.#comments.get(comment)!
+                return [comment, { ...about(comment), by, text, parent: parentOf(comment) }]
               }),
           ),
           hiddenComments: there

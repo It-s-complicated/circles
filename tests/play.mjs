@@ -252,7 +252,11 @@ export async function play({ bell, browsers }, plan, observe) {
       ),
       hiddenComments: comments
         .filter(isSecret)
-        .map((comment) => parentOf(comment) ?? 'the thread')
+        .map(({ by, text, ...comment }) =>
+          [parentOf(comment) ?? 'the thread', by && `written by ${by}`, text]
+            .filter(Boolean)
+            .join(', '),
+        )
         .toSorted(),
     }
   }
@@ -289,7 +293,9 @@ export async function play({ bell, browsers }, plan, observe) {
       }),
     )
     const found = details.filter(([, { status }]) => status === 200)
-    if (page.status !== 200) return { sent: JSON.stringify(details), seen: withoutCircle(found) }
+    if (page.status !== 200) {
+      return { sent: JSON.stringify([page, details]), seen: withoutCircle(found) }
+    }
     const list = await threadsOf({ effect })
     const seen = found.map(([name, { body }]) => {
       const { comments: count, isLocked, isPinned } = body.thread
@@ -312,6 +318,9 @@ export async function play({ bell, browsers }, plan, observe) {
 
 const isSecret = ({ key }) => key === hidden
 
+const whoIs = (handle) =>
+  Object.keys(handles).find((who) => handle === `${handles[who]}.test`) ?? handle
+
 const titleOf = (name) => `About ${name}`
 
 const withoutCircle = (found) =>
@@ -320,7 +329,8 @@ const withoutCircle = (found) =>
 const secretOr = (uri) => (uri.startsWith('at://hidden.invalid/') ? hidden : keyOf(uri))
 
 /** What Effect's API says about a thread or comment, as the rules put it. */
-const shown = ({ isHidden, score, text, vote }) => ({
+const shown = ({ author, isHidden, score, text, vote }) => ({
+  by: author && whoIs(author.name),
   text: text ?? '',
   isHidden,
   // Its pages show no votes on what is hidden either, but the API tells the owner.
@@ -340,13 +350,14 @@ function readArticles(html) {
   const articles = []
   const around = []
   for (const [tag] of html.matchAll(
-    /<article[^>]*>|<\/article>|<output[^>]*>-?\d+|<p [^>]*whitespace-pre-line[^>]*>[^<]*|aria-label="Vote (?:up|down)" aria-pressed="true"| Hidden<\/span>|Hidden by the circle's owner/g,
+    /<article[^>]*>|<\/article>|<output[^>]*>-?\d+|<p [^>]*whitespace-pre-line[^>]*>[^<]*|aria-label="Vote (?:up|down)" aria-pressed="true"| Hidden<\/span>|title="did:[^"]+">@[^<]+|Hidden by the circle's owner/g,
   )) {
     const current = around.at(-1)
     if (tag.startsWith('<article')) {
       const article = {
         key: / id="([^"]+)"/.exec(tag)?.[1] ?? null,
         parent: current?.key ?? null,
+        by: null,
         text: '',
         score: 0,
         vote: 0,
@@ -358,6 +369,8 @@ function readArticles(html) {
     else if (tag.startsWith('<output')) current.score = Number(tag.split('>')[1])
     else if (tag.startsWith('<p')) current.text = decode(tag.slice(tag.indexOf('>') + 1))
     else if (tag === ' Hidden</span>') current.isHidden = true
+    // The first one. A second one is who they answer.
+    else if (tag.startsWith('title')) current.by ??= whoIs(tag.split('@').at(-1))
     else if (tag.startsWith('Hidden by')) {
       current.isHidden = true
       current.key ??= hidden
