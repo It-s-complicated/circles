@@ -76,7 +76,7 @@ for (const name of [undefined, "juno"]) {
             solid.page(`${at.solid}/t/${author.name}/${rkey}?sort=${sort}`),
             effect.page(`/c/${circle.owner}/${circle.key}/t/${author.name}/${rkey}?sort=${sort}`),
           ]);
-          const [inSolid, inEffect] = pages.map(({ html }) => inOrder(html, comments));
+          const [inSolid, inEffect] = pages.map((shown) => inOrder(shown.html, comments));
           assert.deepEqual(inSolid, inEffect, `${title}, ${sort} first`);
         }
       }
