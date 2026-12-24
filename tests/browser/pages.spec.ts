@@ -1,0 +1,56 @@
+import { AxeBuilder } from '@axe-core/playwright'
+import type { Page } from '@playwright/test'
+
+import { expect, test } from './people.ts'
+
+/** Every kind of page, for Tobias, who owns the circle. */
+const kinds = [
+  'home',
+  'feed',
+  'directory',
+  'circle',
+  'thread',
+  'members',
+  'new thread',
+  'new circle',
+] as const
+
+/** Complaints from the page itself, such as a script that failed or a style that wasn't allowed. */
+function listen(page: Page): string[] {
+  const complaints: string[] = []
+  page.on('pageerror', (error) => complaints.push(String(error)))
+  page.on('console', (message) => {
+    if (['error', 'warning'].includes(message.type())) complaints.push(message.text())
+  })
+  return complaints
+}
+
+for (const kind of kinds) {
+  test(`the ${kind} page works on a small phone, for everyone`, async ({ as, thread, words }) => {
+    const page = await as('tobias')
+    const complaints = listen(page)
+    await page.setViewportSize({ width: 320, height: 640 })
+    const path = {
+      home: '/',
+      feed: words.pages.feed,
+      directory: words.pages.directory,
+      circle: thread.circle,
+      thread: thread.path,
+      members: `${thread.circle}/members`,
+      'new thread': `${thread.circle}/new`,
+      'new circle': words.pages.newCircle,
+    }[kind]
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme })
+      const response = await page.goto(path)
+      expect(response?.status()).toBe(200)
+      await page.waitForLoadState('networkidle')
+      const width = await page.evaluate(() => document.documentElement.scrollWidth)
+      expect(width, 'It scrolls sideways').toBeLessThanOrEqual(320)
+      const { violations } = await new AxeBuilder({ page }).analyze()
+      const found = violations.map(({ help, id, nodes }) => `${id}: ${help} at ${nodes[0]?.html}`)
+      expect(found, `In ${colorScheme} mode`).toEqual([])
+    }
+    expect(complaints).toEqual([])
+  })
+}

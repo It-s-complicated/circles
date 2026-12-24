@@ -14,6 +14,8 @@
     "test:shared": "node --test tests/*.test.mjs",
     "test:parity": "node --test tests/parity.test.mjs",
     "test:interop": "node --test tests/interop.test.mjs",
+    "test:rules": "pnpm --filter @circles/tests rules",
+    "test:browser": "pnpm build && pnpm --filter @circles/tests browser",
     "lexicons": "pnpm -r lexicons"
   },
   "devEngines": {
