@@ -617,6 +617,34 @@ describe('the copy of a member list', () => {
     expect(await questions(() => isOpenTo('milo'))).toBe(0)
   })
 
+  it('goes on being told about changes when a refusal overlaps a visit', async () => {
+    later(10)
+    // Holds back what the outsider asks until a member's visit is over.
+    const asked = Promise.withResolvers<void>()
+    const visited = Promise.withResolvers<void>()
+    const originalFetch = globalThis.fetch
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input)
+      if (url.includes('authorizeSpaceSync')) {
+        spy.mockRestore()
+        asked.resolve()
+        await visited.promise
+      }
+      return originalFetch(input, init)
+    })
+    const outsider = isOpenTo('petra')
+    await asked.promise
+    expect(await isOpenTo('milo')).toBe(true)
+    visited.resolve()
+    expect(await outsider).toBe(false)
+    expect(await questions(() => isOpenTo('milo'))).toBe(0)
+
+    await inAnotherApp('remove', 'milo')
+    await vi.waitFor(async () => expect(await isOpenTo('milo')).toBe(false))
+    await inAnotherApp('add', 'milo')
+    await vi.waitFor(async () => expect(await isOpenTo('milo')).toBe(true))
+  })
+
   it('is out of date for ten minutes at most when the news gets lost', async () => {
     await everythingFor('odessa')
     await everythingFor('milo')
