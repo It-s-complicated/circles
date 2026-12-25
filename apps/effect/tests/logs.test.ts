@@ -2,6 +2,7 @@ import { MemberspacePolicyManager, SpaceManager } from '@atproto/lex-space'
 import { SpaceRef } from '@atproto/syntax'
 import { assert, layer, vi } from '@effect/vitest'
 import { Effect } from 'effect'
+import { HttpClientRequest, HttpClientResponse } from 'effect/http'
 import { SqlClient } from 'effect/sql'
 import { attempt, Atproto, spaceUri } from '#server/Atproto'
 import { logFailure } from '#server/Logs'
@@ -125,6 +126,22 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('logs
         'Refused: AtprotoError SpaceNotFound < XrpcResponseError SpaceNotFound com.atproto.space.authorizeSpaceSync',
       )
       assert.notInclude(printed, key)
+    }),
+  )
+
+  it.effect('a refused request says with which status, but not what was answered', () =>
+    Effect.gen(function* () {
+      const answer = HttpClientResponse.fromWeb(
+        HttpClientRequest.get('http://localhost/secret'),
+        new Response('secret', { status: 503 }),
+      )
+      const printed = yield* printedBy(
+        HttpClientResponse.filterStatusOk(answer).pipe(
+          Effect.catch((error) => logFailure('Refused', error)),
+        ),
+      )
+      assert.include(printed, 'Refused: HttpClientError StatusCodeError 503')
+      assert.notInclude(printed, 'secret')
     }),
   )
 })

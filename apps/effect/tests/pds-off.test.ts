@@ -82,7 +82,11 @@ layer(app, { excludeTestServices: true, timeout: '30 seconds' })('while a PDS is
       const { away } = yield* People
       const records = yield* Records
       assert.deepStrictEqual([...(yield* records.heads('')).keys()], [away])
-      assert.match(logged[0] ?? '', /^Could not list the repos of http:\S+: HttpClientError/)
+      assert.lengthOf(logged, 1)
+      assert.match(
+        logged[0] ?? '',
+        /^Could not list the repos of http:\S+: HttpClientError TransportError/,
+      )
     }),
   )
 })

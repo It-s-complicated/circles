@@ -108,14 +108,16 @@ it('keeps what someone wrote who moved to a PDS that is off, until that one is b
   try {
     publicIndex = await import('./public.ts')
     await publicIndex.publicIndexReady
-    expect(logged).toHaveBeenCalledWith(
-      expect.stringMatching(/^Public circles could not be read, trying again: .*ECONNREFUSED/),
-    )
+    expect(logged).toHaveBeenCalled()
     expect({ zoe: hasOldThread(zoe), gone: hasOldThread(GONE) }).toEqual({ zoe: true, gone: false })
   } finally {
-    logged.mockRestore()
+    // The app tries again every few seconds until it's back.
     await network.second!.start()
   }
+  for (const [line] of logged.mock.calls) {
+    expect(line).toMatch(/^Public circles could not be read, trying again: .*ECONNREFUSED/)
+  }
+  logged.mockRestore()
   // The other PDS has the last word: this thread isn't in her repo.
   await vi.waitFor(() => expect(hasOldThread(zoe)).toBe(false), { timeout: 20_000, interval: 100 })
 }, 40_000)

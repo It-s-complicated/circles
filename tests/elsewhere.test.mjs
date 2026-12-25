@@ -16,20 +16,46 @@ const TENT = 'The Borrowed Tent'
 const LONG_WAY = 'The Long Way Round'
 const seeded = (name) => circlesElsewhere.find((circle) => circle.name === name)
 
-// Two tests turn the second PDS off, and both apps say that they can't reach it.
-const expected = new RegExp(
-  [
-    'Could not list the repos of http://localhost:3352: ',
-    'A repo in a private circle could not be pulled: TimeoutError',
-    'Records in a private circle could not be fetched: .*TimeoutError',
-  ].join('|'),
-)
+// What the apps say when they can't reach the second PDS.
+const UNLISTED =
+  /Could not list the repos of http:\/\/localhost:3352: (HttpClientError TransportError|TimeoutError)/
+const UNANSWERED = {
+  effect: /A repo in a private circle could not be pulled: TimeoutError/,
+  solid: /Records in a private circle could not be fetched: .*TimeoutError/,
+}
 
 let apps
+let isSecondOff = false
+/** The lines about the second PDS while it was off, which aren't printed. */
+const complaints = []
+function isExpected(line) {
+  if (!isSecondOff) return false
+  if (![UNLISTED, ...Object.values(UNANSWERED)].some((expected) => expected.test(line)))
+    return false
+  complaints.push(line)
+  return true
+}
+
 before(async () => {
-  apps = await startApps(5, { secondPdsPort: 3352, expected })
+  apps = await startApps(5, { secondPdsPort: 3352, isExpected })
 })
 after(() => apps?.stop())
+
+/** Turns the second PDS off until `work` is done. */
+async function whileSecondIsOff(work) {
+  complaints.length = 0
+  isSecondOff = true
+  try {
+    await apps.network.second.stop()
+    try {
+      await work()
+    } finally {
+      await apps.network.second.start()
+    }
+  } finally {
+    isSecondOff = false
+  }
+}
 
 /** Where a circle is, and its URI, as someone finds it on the list. */
 async function find({ effect }, name) {
@@ -154,16 +180,13 @@ test('while the second PDS is off the apps go on, and catch up afterwards', asyn
   const [rngesus, milo, zoe] = await Promise.all(['rngesus', 'milo', 'zoe'].map(apps.browser))
   const at = await find(milo, WEATHER)
   const [{ title }] = seeded(WEATHER).threads
-  await apps.network.second.stop()
-  try {
+  await whileSecondIsOff(async () => {
     for (const app of [rngesus.solid, rngesus.effect]) {
       assert.equal((await app.page('/')).status, 200)
     }
     await writeInBoth(milo, rngesus, at, 'While Ines was away')
     assert.ok(decode((await rngesus.solid.page(at.solid)).html).includes(title))
-  } finally {
-    await apps.network.second.start()
-  }
+  })
   await writeInBoth(zoe, rngesus, at, 'Back again')
 })
 
@@ -184,22 +207,30 @@ test('a PDS that never answers does not take a circle down for the others', asyn
     title: 'Peg thirteen',
     text: 'Ha.',
   })
-  await apps.network.second.stop()
-  const connections = new Set()
-  const silence = createServer((socket) => connections.add(socket.on('error', () => {})))
-  silence.listen(3352, '127.0.0.1')
-  await once(silence, 'listening')
-  try {
-    for (const { html, status } of await see()) {
-      assert.equal(status, 200)
-      assert.ok(decode(html).includes(title))
+  await whileSecondIsOff(async () => {
+    const connections = new Set()
+    const silence = createServer((socket) => connections.add(socket.on('error', () => {})))
+    silence.listen(3352, '127.0.0.1')
+    await once(silence, 'listening')
+    try {
+      for (const { html, status } of await see()) {
+        assert.equal(status, 200)
+        assert.ok(decode(html).includes(title))
+      }
+      await eventually(() => {
+        for (const unanswered of Object.values(UNANSWERED)) {
+          assert.ok(
+            complaints.some((line) => unanswered.test(line)),
+            `Nobody said: ${unanswered}`,
+          )
+        }
+      })
+    } finally {
+      for (const socket of connections) socket.destroy()
+      silence.close()
+      await once(silence, 'close')
     }
-  } finally {
-    for (const socket of connections) socket.destroy()
-    silence.close()
-    await once(silence, 'close')
-    await apps.network.second.start()
-  }
+  })
   await eventually(async () => {
     for (const { html } of await see()) {
       for (const peg of ['Peg twelve', 'Peg thirteen']) assert.ok(html.includes(peg))

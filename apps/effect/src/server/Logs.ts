@@ -1,5 +1,5 @@
 import { Cause, Effect, Predicate } from 'effect'
-import { HttpMiddleware, HttpRouter, HttpServerError } from 'effect/http'
+import { HttpClientError, HttpMiddleware, HttpRouter, HttpServerError } from 'effect/http'
 
 /**
  * Logs that something failed and what kind of failure it was, not the error
@@ -54,7 +54,13 @@ const kindOf = (error: unknown): string => {
   // The definition of the XRPC method that was called.
   const method = get('method')
   const nsid = Predicate.hasProperty(method, 'nsid') ? method.nsid : undefined
-  const kind = [error.name, code, nsid].filter(Predicate.isString).join(' ')
+  // Effect's own errors put what happened in a `reason`, like `StatusCodeError` with its response.
+  const reason = get('reason')
+  const tag = Predicate.hasProperty(reason, '_tag') ? reason._tag : undefined
+  const status = HttpClientError.isHttpClientError(error) ? error.response?.status : undefined
+  const kind = [error.name, code, tag, status, nsid]
+    .filter((part) => Predicate.isString(part) || Predicate.isNumber(part))
+    .join(' ')
   const cause = error.cause === undefined ? '' : ` < ${kindOf(error.cause)}`
   return `${kind}${cause}`
 }

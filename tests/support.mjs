@@ -13,13 +13,16 @@ import { handleOf } from '../packages/network/src/world.ts'
  * Test files run at the same time, so each picks its own `slot` of ports:
  * parity 0, interop 1, rules 2, browser 3, at once 4 and elsewhere 5. `isBuilt` runs what
  * `pnpm build` made, which has no development sign-in. `logsDir` keeps what they print.
- * `secondPdsPort` starts a second PDS there, which both apps follow. Lines that are
- * `expected` don't show up in the test's output.
+ * `secondPdsPort` starts a second PDS there, which both apps follow. Lines for which
+ * `isExpected` answers true don't show up in the test's output.
  *
  * @param {number} slot
- * @param {{ isBuilt?: boolean, logsDir?: string, secondPdsPort?: number, expected?: RegExp }} [options]
+ * @param {{ isBuilt?: boolean, logsDir?: string, secondPdsPort?: number, isExpected?: (line: string) => boolean }} [options]
  */
-export async function startApps(slot, { isBuilt = false, logsDir, secondPdsPort, expected } = {}) {
+export async function startApps(
+  slot,
+  { isBuilt = false, logsDir, secondPdsPort, isExpected } = {},
+) {
   const directory = await mkdtemp(join(tmpdir(), 'circles-shared-'))
   const running = await launch({
     dataDir: directory,
@@ -29,7 +32,7 @@ export async function startApps(slot, { isBuilt = false, logsDir, secondPdsPort,
     secondPdsPort,
     isBuilt,
     logsDir,
-    isExpected: expected && ((line) => expected.test(line)),
+    isExpected,
     apps: [
       { name: 'solid', port: 3140 + slot },
       { name: 'effect', port: 3240 + slot },

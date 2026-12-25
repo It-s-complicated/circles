@@ -8,7 +8,9 @@ const FROM_ROUTER = 'RUN_WITH_ANCESTOR_OWNER'
 
 const { warn } = console
 console.warn = (...args: unknown[]) => {
-  if (!String(args[0]).startsWith(`[${FROM_ROUTER}]`)) warn(...args)
+  const isFromRouter =
+    String(args[0]).startsWith(`[${FROM_ROUTER}]`) && new Error().stack?.includes('@solidjs/router')
+  if (!isFromRouter) warn(...args)
 }
 
 // The router scrolls after a navigation. jsdom has no layout, and says so each time.
