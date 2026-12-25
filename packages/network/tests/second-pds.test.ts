@@ -116,9 +116,15 @@ it("keeps members out while the owner's PDS is off, but lets them write", async 
   expect(JSON.stringify(records)).toContain('Written while Zoe was away')
 })
 
-it('keeps both PDSes after a restart', async () => {
-  const dids = [await didOf('milo'), await didOf('zoe')]
+it('keeps both PDSes and what is on them after a restart', async () => {
+  // Zoe's circle is on the second PDS, and has posts from both.
+  const saved = async () => ({
+    dids: [await didOf('milo'), await didOf('zoe')],
+    records: await recordsIn(await openAsOwner(network, circleNamed('The Long Way Round'))),
+  })
+  const before = await saved()
+  expect(Object.keys(before.records).length).toBeGreaterThan(0)
   await network.close()
   network = await startNetwork({ dataDir, ...ports })
-  expect([await didOf('milo'), await didOf('zoe')]).toEqual(dids)
+  expect(await saved()).toEqual(before)
 })
