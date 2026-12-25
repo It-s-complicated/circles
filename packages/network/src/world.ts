@@ -23,7 +23,19 @@ export const people = [
   { name: 'petra', about: 'In no private circle, and must not find out about the surprise' },
 ] as const
 
-export type PersonName = (typeof people)[number]['name']
+/** These live on the second PDS, so they only exist with `pnpm dev:two`. */
+export const peopleElsewhere = [
+  { name: 'zoe', about: 'Owns the private Long Way Round. Is in the private Borrowed Tent' },
+  { name: 'ines', about: 'Owns Windowsill Weather' },
+] as const
+
+export type PersonName = (typeof people | typeof peopleElsewhere)[number]['name']
+
+/** A PDS takes every name with its own ending for one of its accounts, so the second needs another. */
+export const handleOf = (name: PersonName) =>
+  peopleElsewhere.some((person) => person.name === name)
+    ? (`${name}.elsewhere` as const)
+    : (`${name}.test` as const)
 
 /**
  * The account to try everything with. It owns and follows circles, but the seed
@@ -583,6 +595,103 @@ export const circles: SeedCircle[] = [
             author: 'juno',
             text: 'Cake: I am doing the rye. A doorstop with candles.',
             appeal: 0.9,
+          },
+        ],
+      },
+    ],
+  },
+]
+
+/**
+ * Only seeded with a second PDS. There is a circle for each way that two PDSes
+ * can share one: owned on the first, owned on the second, and public.
+ */
+export const circlesElsewhere: SeedCircle[] = [
+  {
+    owner: 'rngesus',
+    name: 'The Borrowed Tent',
+    description: 'One tent, three people, no agreement on who has the pegs.',
+    createdAt: '2026-12-10T17:00:00.000Z',
+    members: ['zoe', 'hal'],
+    followers: ['zoe', 'hal'],
+    threads: [
+      {
+        author: 'zoe',
+        title: 'It is dry again, and I counted the pegs',
+        text: 'It hung over my bath for two days and smells of lake, but it is dry. There are eleven pegs. There used to be fourteen. I am not saying anything, I am just counting.',
+        at: '2026-12-11T18:15:00.000Z',
+        appeal: 0.9,
+        replies: [
+          {
+            author: 'hal',
+            text: 'A tent needs eight. Eleven is a surplus.',
+            appeal: 0.3,
+            replies: [{ author: 'zoe', text: 'Hal has three pegs. Noted.', appeal: 1 }],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    owner: 'zoe',
+    name: 'The Long Way Round',
+    description: 'Planning a week of slow trains and one ferry. Keep it small, the cabins are.',
+    createdAt: '2026-12-12T09:00:00.000Z',
+    members: ['rngesus', 'milo'],
+    followers: ['milo'],
+    threads: [
+      {
+        author: 'milo',
+        title: 'The night ferry has four bunks left',
+        text: 'It leaves at 22:40 and arrives before breakfast, so we save a hotel and lose some sleep. I can hold the bunks until the 28th without paying.',
+        at: '2026-12-13T20:05:00.000Z',
+        appeal: 0.9,
+        pinned: true,
+        replies: [
+          {
+            author: 'zoe',
+            text: 'Hold them. I will sleep in the bunk furthest from the engine and tell you all about it.',
+            appeal: 0.8,
+            replies: [{ author: 'milo', text: 'There is no such bunk. I asked.', appeal: 0.9 }],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    owner: 'ines',
+    name: 'Windowsill Weather',
+    description: 'What it is doing outside your window right now. No forecasts, only witnesses.',
+    createdAt: '2026-12-05T07:30:00.000Z',
+    followers: ['zoe', 'wren', 'petra'],
+    threads: [
+      {
+        author: 'ines',
+        title: 'Fog so thick that the bakery is only a smell',
+        text: 'I can see my own balcony and nothing else. Every few minutes a bicycle bell goes past. What do you have?',
+        at: '2026-12-19T07:10:00.000Z',
+        appeal: 0.9,
+        replies: [
+          {
+            author: 'wren',
+            text: 'Clear and minus four. The basil has moved to the kitchen and is not speaking to me.',
+            appeal: 0.9,
+            replies: [{ author: 'ines', text: 'Tell it that it is worse here.', appeal: 0.7 }],
+          },
+          { author: 'zoe', text: 'Same fog, two streets up. The bell was me.', appeal: 1 },
+        ],
+      },
+      {
+        author: 'petra',
+        title: 'Four kinds of rain between two bus stops',
+        text: 'It started as mist, then the sideways kind, then hail for about ten seconds, and then a perfectly normal drizzle, as if nothing had happened.',
+        at: '2026-12-21T16:40:00.000Z',
+        appeal: 0.8,
+        replies: [
+          {
+            author: 'ines',
+            text: 'I am counting the hail. That is the rule from now on.',
+            appeal: 0.7,
           },
         ],
       },

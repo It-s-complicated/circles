@@ -11,8 +11,17 @@ import {
 
 import * as de from './lexicons/de.ts'
 import * as garden from './lexicons/garden.ts'
+import type { Network } from './network.ts'
 import type { PersonName, SeedCircle, SeedPost } from './world.ts'
-import { circles, devPassword, people, visitor } from './world.ts'
+import {
+  circles,
+  circlesElsewhere,
+  devPassword,
+  handleOf,
+  people,
+  peopleElsewhere,
+  visitor,
+} from './world.ts'
 
 const { group, override, post, recommend, subscription, thread } = garden.msg
 const collections = [group, override, post, recommend, subscription, thread]
@@ -26,15 +35,24 @@ const GROUP_URL = 'https://circles.test'
  * app would. A circle that is already there is left alone, with everything
  * people changed in it, so running it again is safe.
  */
-export async function seed({ pdsUrl }: { pdsUrl: string }): Promise<void> {
-  const accounts = new Map(
-    await Promise.all(people.map(async ({ name }) => [name, await signIn(pdsUrl, name)] as const)),
+export async function seed({ pdsUrl, second }: Pick<Network, 'pdsUrl' | 'second'>): Promise<void> {
+  const accounts = await signInAll(pdsUrl, people)
+  await Promise.all(circles.map((circle) => seedCircle(circle, accounts)))
+  if (!second) return
+  const all = new Map([...accounts, ...(await signInAll(second.pdsUrl, peopleElsewhere))])
+  await Promise.all(circlesElsewhere.map((circle) => seedCircle(circle, all)))
+}
+
+type Accounts = Map<PersonName, Client>
+
+async function signInAll(pdsUrl: string, list: readonly { name: PersonName }[]): Promise<Accounts> {
+  return new Map(
+    await Promise.all(list.map(async ({ name }) => [name, await signIn(pdsUrl, name)] as const)),
   )
-  await Promise.all(circles.map((circle) => seedCircle(circle, (name) => accounts.get(name)!)))
 }
 
 async function signIn(pdsUrl: string, name: PersonName): Promise<Client> {
-  const handle = `${name}.test` as const
+  const handle = handleOf(name)
   const options = { service: pdsUrl }
   const response = await fetch(`${pdsUrl}/xrpc/com.atproto.identity.resolveHandle?handle=${handle}`)
   return new Client(
@@ -57,16 +75,14 @@ type Repo = {
   create(entries: Entry[]): Promise<unknown>
 }
 
-async function seedCircle(
-  circle: SeedCircle,
-  account: (name: PersonName) => Client,
-): Promise<void> {
+async function seedCircle(circle: SeedCircle, accounts: Accounts): Promise<void> {
   const { owner, members } = circle
+  const account = (name: PersonName) => accounts.get(name)!
   const nextKey = keySequence(circle.name)
   const random = randomFrom(circle.name)
   const skey = nextKey(circle.createdAt)
   // Anyone can post and vote in a public circle, following it or not.
-  const everyone: PersonName[] = members ? [owner, ...members] : people.map(({ name }) => name)
+  const everyone: PersonName[] = members ? [owner, ...members] : [...accounts.keys()]
   const repos = new Map(
     everyone.map((name) => [
       name,

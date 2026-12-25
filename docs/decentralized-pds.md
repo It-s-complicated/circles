@@ -10,7 +10,7 @@ A private circle is a **Space** in atproto. The PDS of the circle's owner is its
 - **Read:** it's in the [Spaces proposal](https://github.com/bluesky-social/proposals/blob/9624615ac48b9c77ee1a37967e3dc8c13865dfc9/0016-permissioned-data/README.md) (a beta, December 2026), in someone's code or in a bug report.
 - **Assumed:** it follows from the design, but we haven't tried it.
 
-Our network has only **one PDS**. We tried a few things with a second one in a throwaway script, and say so where we did. Everything else we say about slow, broken or unfriendly servers elsewhere is assumed, or read in other people's reports.
+Our network normally has only **one PDS**, and `pnpm dev:two` adds [a second one](../packages/network/README.md#a-second-pds). We say so where we tried something with two. Everything else we say about slow, broken or unfriendly servers elsewhere is assumed, or read in other people's reports.
 
 ## Who may read
 
@@ -130,12 +130,12 @@ Our network has only **one PDS**. We tried a few things with a second one in a t
 
 - **One database:** a saved post is there for everyone.
 - **With PDSes:** your post is saved on your PDS, which then has to tell the Space host that you wrote something. If that message doesn't arrive, the post exists, but apps don't know to look for it.
-- **In Circles:** both apps ask the Space host who has written something. So they would miss such a post, and nobody would see an error. With our one PDS this can't happen, and between two local ones we didn't see it.
+- **In Circles:** both apps ask the Space host who has written something. So they would miss such a post, and nobody would see an error. With our one PDS this can't happen, and between two local ones we didn't see a post get lost. With the owner's PDS off, a first post went missing for a while, until the writer's PDS tried again. It was listed after 47 seconds.
 - **Elsewhere:** two open reports from the real network, as of December 25, 2026:
   - Between two of Bluesky's own servers, [a write took about 10 seconds](https://github.com/bluesky-social/atproto/issues/6104) and the writer never appeared in the list. A second person saw the missing writer too. Between Bluesky and Eurosky it worked.
   - After an account moved to another PDS, its old one [kept such messages to itself](https://github.com/bluesky-social/atproto/issues/6223). People still on the old PDS could write into the moved account's circles, but the new Space host never heard of it.
 
-*Read: both reports, and the code that the second one blames, which is still in PDS 0.7.3. Assumed: what our apps would do.*
+*Measured: the first post while the owner's PDS was off. Read: both reports, and the code that the second one blames, which is still in PDS 0.7.3. Assumed: what our apps would do.*
 
 ### Every app decides which servers it trusts
 
@@ -145,11 +145,11 @@ Our network has only **one PDS**. We tried a few things with a second one in a t
 
 | | Solid | Effect |
 | --- | --- | --- |
-| Starting to sign in | works | refused |
+| Signing in | works | refused |
 | Their post in a private circle | shown | missing, only noted in the log |
 | Their post in a public circle | missing | missing |
 
-*Measured with both apps and a second local PDS. Read: which servers they talk to outside a local network.*
+*Measured with both apps and a second local PDS. [The experiment](comparison.md#experiment--a-second-pds) has the rest. Read: which servers they talk to outside a local network.*
 
 ### What you just wrote isn't there yet
 
@@ -177,7 +177,7 @@ Our network has only **one PDS**. We tried a few things with a second one in a t
 
 ## Still open
 
-- What our apps do with **more than one PDS**: slow servers, servers that are down, and accounts that move. [The two reports](#between-two-servers-a-post-can-go-missing) are good cases to try first.
+- What our apps do with **more than one PDS**: slow servers, servers that are down for long, and accounts that move. We only know [the basics](comparison.md#experiment--a-second-pds). [The two reports](#between-two-servers-a-post-can-go-missing) are good cases to try first.
 - How an app could learn about an invitation by itself.
 - What a "Leave" button could promise.
 

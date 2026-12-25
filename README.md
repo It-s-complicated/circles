@@ -27,6 +27,7 @@ Try **rngesus.test** with password **circles-dev** in either app. Open the priva
 | `pnpm dev` | Run both apps on one network |
 | `pnpm dev:solid`, `pnpm dev:effect` | Run one app on that same network |
 | `pnpm dev:isolated` | Run both apps, each on a network of its own |
+| `pnpm dev:two` | Run both on a network with a [second PDS](packages/network/README.md#a-second-pds) |
 | `pnpm dev:https` | Run both for other devices in the tailnet |
 | `pnpm reset` | Delete all local networks, so the next start seeds a new one |
 | `pnpm check` | Run format, lint and type checks, including the Effect rules probe |
