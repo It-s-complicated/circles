@@ -41,6 +41,8 @@ export async function stopPublicIndex(): Promise<void> {
 
 import.meta.hot?.dispose(stopPublicIndex)
 
+type FoundRecord = { uri: AtUriString; value: LexMap }
+
 type Follower = {
   ready: Promise<void>
   firehose: Firehose
@@ -193,8 +195,14 @@ function follow(pds: Pds): Follower {
   async function syncRepo(did: DidString): Promise<void> {
     const home = await pdsOf(did)
     const current = home === pds ? await currentRev(did) : null
+    const records = current ? await readRepo(did) : []
+    // They may have moved while this PDS was answering. Then the new one has the last word.
+    if (home === pds && (await pdsOf(did)) !== pds) {
+      await syncRepo(did)
+      return
+    }
     if (current) {
-      await copyRepo(did)
+      replaceRepo(did, records)
       indexedRevs.set(did, current)
     } else {
       indexedRevs.delete(did)
@@ -215,8 +223,8 @@ function follow(pds: Pds): Follower {
     return status.active && status.rev ? status.rev : null
   }
 
-  async function copyRepo(did: DidString): Promise<void> {
-    const records: { uri: AtUriString; value: LexMap }[] = []
+  async function readRepo(did: DidString): Promise<FoundRecord[]> {
+    const records: FoundRecord[] = []
     for (const collection of INDEXED_COLLECTIONS) {
       let cursor: string | undefined
       do {
@@ -230,6 +238,10 @@ function follow(pds: Pds): Follower {
         cursor = body.cursor
       } while (cursor)
     }
+    return records
+  }
+
+  function replaceRepo(did: DidString, records: FoundRecord[]): void {
     // In one step, so that no request sees the repo half replaced.
     db.transaction(() => {
       forgetRepo(did)

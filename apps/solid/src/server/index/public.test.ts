@@ -187,6 +187,36 @@ it('ignores what someone writes on a PDS that they have left', async () => {
   expect(first).toBe('waiting')
 }, 40_000)
 
+it('keeps what someone wrote who moves while their old PDS is answering', async () => {
+  const { didResolver } = await import('../network.ts')
+  const milo = await didOf('milo')
+  const byMilo = () => db.select().from(threads).where(eq(threads.authorDid, milo)).all().length
+  const count = byMilo()
+  expect(count).toBeGreaterThan(0)
+  const before = await didResolver.resolve(milo)
+  const after = JSON.parse(
+    JSON.stringify(before).replaceAll(network.pdsUrl, network.second!.pdsUrl),
+  )
+  const original = didResolver.resolve.bind(didResolver)
+  let lookups = 0
+  vi.spyOn(didResolver, 'resolve').mockImplementation(async (did, options) => {
+    if (did !== milo) return original(did, options)
+    lookups += 1
+    return lookups === 1 ? before : after
+  })
+  // The old PDS says that he's gone, and the first lookup still names it.
+  const session = await signIn('milo')
+  const response = await session.fetchHandler('/xrpc/com.atproto.server.deactivateAccount', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}',
+  })
+  expect(response.status).toBe(200)
+  await caughtUp('After the move')
+  expect(lookups).toBeGreaterThan(0)
+  expect(byMilo()).toBe(count)
+}, 40_000)
+
 it('lets nobody sign in while it is unclear where they are', async () => {
   const { startSignIn } = await import('../auth/sign-in.ts')
   const { didResolver } = await import('../network.ts')
