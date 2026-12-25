@@ -1,5 +1,5 @@
-/** The apps, and the PDS and PLC directory they share. */
-export const ports = { solid: 3100, effect: 3200, pds: 3301, plc: 3302 }
+/** The apps, and what they share. Only `pnpm dev:two` has the second PDS. */
+export const ports = { solid: 3100, effect: 3200, pds: 3301, plc: 3302, secondPds: 3303 }
 
 /** The PDS and PLC directory of an app that has them to itself. */
 export const isolatedPorts = {

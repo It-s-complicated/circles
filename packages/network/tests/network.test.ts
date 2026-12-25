@@ -6,11 +6,7 @@ import type { AddressInfo } from 'node:net'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createDidResolver } from '@atproto-labs/did-resolver'
 import { Client } from '@atproto/lex'
-import { PasswordSession } from '@atproto/lex-password-session'
-import type { SpaceClient } from '@atproto/lex-space'
-import { listSpaces, MemberspacePolicyManager, SpaceManager, Spaces } from '@atproto/lex-space'
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 
 import * as de from '../src/lexicons/de.ts'
@@ -20,7 +16,8 @@ import type { Network } from '../src/network.ts'
 import { startNetwork } from '../src/network.ts'
 import { seed } from '../src/seed.ts'
 import type { PersonName, SeedCircle } from '../src/world.ts'
-import { circles, devPassword, people, visitor } from '../src/world.ts'
+import { circles, circlesElsewhere, people, peopleElsewhere, visitor } from '../src/world.ts'
+import { localSpaces, members, openAsOwner, recordsIn, signIn } from './open.ts'
 
 const ports = { plcPort: 3312, pdsPort: 3311 }
 const circleSpace = de.einzelmensch.circles.circle
@@ -30,15 +27,6 @@ type Did = `did:${string}:${string}`
 
 let dataDir: string
 let network: Network
-
-const signIn = async (name: PersonName) =>
-  new Client(
-    await PasswordSession.login({
-      service: network.pdsUrl,
-      identifier: `${name}.test`,
-      password: devPassword,
-    }),
-  )
 
 /** Every public record of every account, by at-uri. This is all that the outside world can see. */
 async function publicRecords(): Promise<Record<string, unknown>> {
@@ -69,47 +57,6 @@ async function publicRecords(): Promise<Record<string, unknown>> {
   return records
 }
 
-/** Without a resolver of its own, the SDK would ask the real PLC directory. */
-const localSpaces = () =>
-  new Spaces({
-    safeFetch: fetch,
-    didResolver: createDidResolver({ plcDirectoryUrl: network.plcUrl, safeFetch: fetch }),
-  })
-
-/** A private circle as its owner sees it. */
-async function openAsOwner(circle: SeedCircle) {
-  const owner = await signIn(circle.owner)
-  const spaces = localSpaces()
-  const listed = await owner.call(listSpaces, { spaceType: circleSpace.$spaceType })
-  for (const { space: uri } of listed.spaces) {
-    if (!uri.startsWith(`at:space/${owner.assertDid}/`)) continue
-    const space = spaces.openSpace(circleSpace, uri, { agent: owner.agent })
-    const own = await Array.fromAsync(space.records())
-    const found = own.find(({ collection }) => collection === group.$type)
-    if (!found || group.$parse(found.value).name !== circle.name) continue
-    const manager = await SpaceManager.open(owner.agent, uri, {
-      policies: [MemberspacePolicyManager],
-    })
-    return { space, manager, group: found }
-  }
-  throw new Error(`${circle.owner} doesn't own ${circle.name}`)
-}
-
-const members = async ({ manager }: { manager: MemberspacePolicyManager }) =>
-  (await Array.fromAsync(manager.members())).map(({ did }) => did)
-
-/** Everything in a private circle, by collection and key. */
-async function recordsIn({ space }: { space: SpaceClient }): Promise<Record<string, unknown>> {
-  const records: Record<string, unknown> = {}
-  for await (const writer of space.writers()) {
-    if (writer.$type !== 'com.atproto.space.defs#repoWrite') continue
-    for await (const { collection, rkey, value } of space.records({ repo: writer.repo })) {
-      records[`${writer.repo}/${collection}/${rkey}`] = value
-    }
-  }
-  return records
-}
-
 beforeAll(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'circles-network-'))
   network = await startNetwork({ dataDir, ...ports })
@@ -123,8 +70,14 @@ afterAll(async () => {
 
 describe('the seeded world', () => {
   it('only has conversations that could have happened', () => {
-    for (const circle of circles) {
-      const inside = new Set([circle.owner, ...(circle.members ?? people.map(({ name }) => name))])
+    const all = [...people, ...peopleElsewhere].map(({ name }) => name)
+    const names = people.map(({ name }) => name)
+    const worlds = [
+      ...circles.map((circle) => ({ circle, residents: names })),
+      ...circlesElsewhere.map((circle) => ({ circle, residents: all })),
+    ]
+    for (const { circle, residents } of worlds) {
+      const inside = new Set<PersonName>([circle.owner, ...(circle.members ?? residents)])
       const outsiders = circle.followers.filter((name) => !inside.has(name))
       expect([circle.name, outsiders]).toEqual([circle.name, []])
       const authors = (posts: SeedCircle['threads'][number]['replies'] = []): PersonName[] =>
@@ -159,8 +112,8 @@ describe('the seeded world', () => {
 
   it('lets members in whether or not they follow the circle', async () => {
     const surprise = circles.find(({ name }) => name === 'Surprise for Petra')!
-    const opened = await openAsOwner(surprise)
-    const juno = (await signIn('juno')).assertDid
+    const opened = await openAsOwner(network, surprise)
+    const juno = (await signIn(network, 'juno')).assertDid
     expect(await members(opened)).toContain(juno)
     const written = Object.keys(await recordsIn(opened)).filter((key) => key.startsWith(juno))
     expect(written.some((key) => key.includes(post.$type))).toBe(true)
@@ -170,7 +123,7 @@ describe('the seeded world', () => {
 
 describe('seeding again', () => {
   it('keeps what people changed', async () => {
-    const petra = await signIn('petra')
+    const petra = await signIn(network, 'petra')
     const [edited] = (await petra.listRecords(post.$type, { limit: 1 })).body.records
     const value = {
       ...post.$parse(edited!.value),
@@ -180,8 +133,11 @@ describe('seeding again', () => {
     await petra.putRecord(value, edited!.uri.split('/').at(-1)!)
     const [vote] = (await petra.listRecords(recommend.$type, { limit: 1 })).body.records
     await petra.deleteRecord(recommend.$type, vote!.uri.split('/').at(-1)!)
-    const kazoos = await openAsOwner(circles.find(({ name }) => name === 'The Velvet Kazoos')!)
-    await kazoos.manager.removeMembers([(await signIn('hal')).assertDid])
+    const kazoos = await openAsOwner(
+      network,
+      circles.find(({ name }) => name === 'The Velvet Kazoos')!,
+    )
+    await kazoos.manager.removeMembers([(await signIn(network, 'hal')).assertDid])
 
     const before = [await publicRecords(), await members(kazoos), await recordsIn(kazoos)]
     await seed(network)
@@ -190,18 +146,18 @@ describe('seeding again', () => {
 
   it('completes a circle that an interrupted run left halfway', async () => {
     const circle = circles.find(({ name }) => name === 'Maple Street Supper Club')!
-    const opened = await openAsOwner(circle)
+    const opened = await openAsOwner(network, circle)
     const whole = await recordsIn(opened)
     // It got as far as making the space.
     for (const name of circle.members!) {
-      const { agent } = await signIn(name)
-      await localSpaces().openSpace(circleSpace, opened.space.uri, { agent }).clearRecords()
+      const { agent } = await signIn(network, name)
+      await localSpaces(network).openSpace(circleSpace, opened.space.uri, { agent }).clearRecords()
     }
     await opened.space.clearRecords()
     await opened.manager.removeMembers(await members(opened))
     await seed(network)
     expect(await members(opened)).toHaveLength(circle.members!.length)
-    expect(await recordsIn(await openAsOwner(circle))).toEqual(whole)
+    expect(await recordsIn(await openAsOwner(network, circle))).toEqual(whole)
   })
 })
 
@@ -257,7 +213,9 @@ describe('the network', () => {
     const before = await publicRecords()
     await network.close()
     network = await startNetwork({ dataDir, ...ports })
-    expect(await Promise.all(people.map(({ name }) => signIn(name)))).toHaveLength(people.length)
+    expect(await Promise.all(people.map(({ name }) => signIn(network, name)))).toHaveLength(
+      people.length,
+    )
     expect(await publicRecords()).toEqual(before)
   })
 })

@@ -1,15 +1,15 @@
 # Local network
 
-One PLC directory, one PDS with Spaces and one seeded world, for both apps. It never contacts the real atproto network. Plain TypeScript on purpose: neither app's framework belongs in here.
+One PLC directory, one PDS with Spaces and one seeded world, for both apps. A [second PDS](#a-second-pds) is optional. It never contacts the real atproto network. Plain TypeScript on purpose: neither app's framework belongs in here.
 
-| File                                                                         | Holds                                                           |
-| ---------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| [world.ts](src/world.ts)                                                     | The people, circles and conversations. All made up              |
-| [seed.ts](src/seed.ts)                                                       | Writes them through the PDS, as an app would                    |
-| [network.ts](src/network.ts)                                                 | The PLC directory and the PDS, with data that survives restarts |
-| [local-only.ts](src/local-only.ts)                                           | Keeps a process on this machine. Loaded into the apps too       |
-| [launch.ts](src/launch.ts)                                                   | Starts a network, seeds it and runs apps on it                  |
-| [dev.ts](src/dev.ts), [preview.ts](src/preview.ts), [reset.ts](src/reset.ts) | `pnpm dev`, the preview container and `pnpm reset`              |
+| File                                                                         | Holds                                                             |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| [world.ts](src/world.ts)                                                     | The people, circles and conversations. All made up                |
+| [seed.ts](src/seed.ts)                                                       | Writes them through the PDS, as an app would                      |
+| [network.ts](src/network.ts)                                                 | The PLC directory and the PDSes, with data that survives restarts |
+| [local-only.ts](src/local-only.ts)                                           | Keeps a process on this machine. Loaded into the apps too         |
+| [launch.ts](src/launch.ts)                                                   | Starts a network, seeds it and runs apps on it                    |
+| [dev.ts](src/dev.ts), [preview.ts](src/preview.ts), [reset.ts](src/reset.ts) | `pnpm dev`, the preview container and `pnpm reset`                |
 
 ## People
 
@@ -34,6 +34,7 @@ Everyone is `<name>.test` with the password `circles-dev`. Both apps have a deve
 | `pnpm dev`                          | 3100 and 3200              | 3301 / 3302                 | `.data/shared`                   |
 | `pnpm dev:solid`, `pnpm dev:effect` | One of them                | 3301 / 3302                 | `.data/shared`                   |
 | `pnpm dev:isolated`                 | 3100 and 3200              | 3101 / 3102 and 3201 / 3202 | `.data/solid` and `.data/effect` |
+| `pnpm dev:two`                      | 3100 and 3200              | 3301 and 3303 / 3302        | `.data/two`                      |
 | `pnpm dev:https`                    | The same, over the tailnet | 3301 / 3302                 | `.data/shared-https`             |
 
 Each app keeps its own index next to the network's data, so `rm .data/shared/solid.db` makes Solid rebuild its own from the PDS. That also signs you out there.
@@ -41,6 +42,23 @@ Each app keeps its own index next to the network's data, so `rm .data/shared/sol
 `pnpm dev:https` serves the apps at `https://<machine>.<tailnet>.ts.net:13100` and `:13200`, for devices in your tailnet only. It needs `dev-https` on this machine. Accounts remember their PDS's address, so it has a network of its own. Never put it behind a public tunnel: the seeded password is public.
 
 Tests use ports 3110 to 3149, 3220 to 3249 and 3310 to 3349 with temporary directories, so they can run next to `pnpm dev`.
+
+## A second PDS
+
+`pnpm dev:two` starts another PDS next to the first one, to see what the apps do with people from elsewhere. It has data of its own, and works on this machine only. Everyone from above still lives on the first PDS. These two live on the second one, with the same password:
+
+| Person             | Role                                                                              |
+| ------------------ | --------------------------------------------------------------------------------- |
+| **zoe**.elsewhere  | Owns the private Long Way Round. In the private Borrowed Tent, which rngesus owns |
+| **ines**.elsewhere | Owns the public Windowsill Weather, where people from both PDSes write            |
+
+Neither app has them in its development switch, so sign in with the name. Only Solid lets them in so far. [What each app does with them](../../docs/comparison.md#experiment--a-second-pds) is in the comparison.
+
+rngesus and milo are in The Long Way Round. An app may not list it for rngesus, because nobody tells it about the invitation. Its address works: [in Solid](http://127.0.0.1:3100/c/zoe.elsewhere/!3n4hk6d4t23fl) and [in Effect](http://127.0.0.1:3200/c/zoe.elsewhere/3n4hk6d4t23fl).
+
+Both PDSes find the names of both. Real ones ask DNS, which is off here, so [network.ts](src/network.ts) looks in both instead. The names can't end in `.test`, because a PDS takes every name with its own ending for one of its accounts and doesn't ask anyone else.
+
+In a test, `network.second.stop()` turns the second PDS off and `start()` turns it on again. [second-pds.test.ts](tests/second-pds.test.ts) checks what works between the two without the apps.
 
 ## Changing the seed
 

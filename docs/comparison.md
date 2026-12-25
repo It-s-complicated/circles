@@ -50,4 +50,25 @@ Done. Both indexes follow one PDS, and `pnpm dev` runs them that way.
 - **Addresses differ.** Solid puts a `!` before a private circle's key and Effect doesn't, so a link to a private circle only works in the app it came from.
 - **Top-level comments are written differently.** Solid points them at the opening post, and Effect leaves `replyTo` out as the lexicon says. Both read both.
 
-Still open: how an app could learn about an invitation when no member has opened the circle there, whether the two should agree on one address format, and what changes with more than one PDS.
+Still open: how an app could learn about an invitation when no member has opened the circle there, and whether the two should agree on one address format.
+
+## Experiment — a second PDS
+
+`pnpm dev:two` starts [a second PDS](../packages/network/README.md#a-second-pds) with two people on it, Zoe and Ines. So far only the network has changed, and neither app was made for this. On December 25, 2026, with the development servers:
+
+| | Solid | Effect |
+| --- | --- | --- |
+| Zoe signs in | works | refused, "Check the account name" |
+| Her thread in a private circle on the first PDS | shown | missing. The page says "Nothing here yet", and only the log knows more |
+| A private circle that she owns, opened by a member from the first PDS | works | "The server that stores this didn't answer" |
+| A public circle on the second PDS | missing | missing |
+| She writes in a public circle on the first PDS | saved in her repo, but the app never shows it. She ends up on "Nothing here for you" | can't sign in |
+| The owner adds her by name | works | refused, `AccountNotFound` |
+| The owner removes her | works | works, from the list of members |
+| The second PDS is off: rngesus opens Home | loads as usual | loads as usual |
+
+**Between the PDSes themselves everything works**, and [a test](../packages/network/tests/second-pds.test.ts) checks it: finding names, reading, writing and removing. While the owner's PDS is off, nobody gets new access to a circle, but members elsewhere can still write. Someone's first post in a circle then stays out of sight until their PDS tells the owner's again. It does so by itself: when we tried, the post was listed 47 seconds after it was written.
+
+Solid wasn't tried with the second PDS off for longer than its copy of the member list counts, which is ten minutes at most.
+
+Still open: whether both apps should support other PDSes. If so, public circles need another source than the firehose of one PDS, in both apps. After that, a PDS that is slow, and an account that moves.

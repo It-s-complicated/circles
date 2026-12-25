@@ -12,7 +12,7 @@ import { addShortcuts } from './local-only.ts'
 import type { Network } from './network.ts'
 import { startNetwork } from './network.ts'
 import { seed } from './seed.ts'
-import { circles } from './world.ts'
+import { circles, circlesElsewhere } from './world.ts'
 
 export const root = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -34,6 +34,8 @@ export type Launch = {
   plcPort: number
   /** Where browsers reach the PDS, when that is behind an https proxy. */
   pdsOrigin?: string | undefined
+  /** Also starts a second PDS here, with a few people of its own. The apps aren't told about it. */
+  secondPdsPort?: number | undefined
   apps: AppOptions[]
   /** Runs what `pnpm build` made instead of the dev servers. */
   isBuilt?: boolean
@@ -52,8 +54,8 @@ export type Running = {
 }
 
 /**
- * Runs one PLC directory and one PDS with the seeded circles, and the apps on
- * top of it. Aborting `signal` while it starts closes everything and rejects.
+ * Runs one PLC directory and a PDS, or two, with the seeded circles, and the
+ * apps on top of it. Aborting `signal` while it starts closes everything and rejects.
  */
 export async function launch(options: Launch, signal?: AbortSignal): Promise<Running> {
   const { dataDir, pdsOrigin, pdsPort } = options
@@ -108,7 +110,8 @@ async function unlessAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise
 /** Signing in as everyone takes a while, so that only happens when there are circles to add. */
 async function seedOnce(dataDir: string, network: Network): Promise<void> {
   const marker = join(dataDir, 'seeded.json')
-  const names = JSON.stringify(circles.map(({ name }) => name))
+  const expected = network.second ? [...circles, ...circlesElsewhere] : circles
+  const names = JSON.stringify(expected.map(({ name }) => name))
   if (existsSync(marker) && (await readFile(marker, 'utf8')) === names) return
   console.log('Seeding people and circles…')
   await seed(network)
