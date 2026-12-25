@@ -141,15 +141,18 @@ Our network normally has only **one PDS**, and `pnpm dev:two` adds [a second one
 
 - **One database:** your app only talks to your own server.
 - **With PDSes:** someone's name or account can lead your server to any address, even one inside your own network. And whoever you turn away can't take part.
-- **In Circles:** the two apps chose differently. Effect only talks to the one PDS it's set up with. Solid talks to any server on the public internet, but only reads public posts from one PDS. With a member on a second PDS:
-
-| | Solid | Effect |
-| --- | --- | --- |
-| Signing in | works | refused |
-| Their post in a private circle | shown | missing, only noted in the log |
-| Their post in a public circle | missing | missing |
+- **In Circles:** each app has a list of PDSes that it follows. It reads their public posts, and their people can sign in. For private circles, Effect stays with that list, while Solid talks to any server on the public internet. An account's DID document says which PDS may speak for it, so a PDS can't post in the name of somebody else's people.
+- **What went wrong before:** with only one PDS on the list, Solid let people from elsewhere sign in and write in public circles, but never showed what they wrote. Effect turned them away.
 
 *Measured with both apps and a second local PDS. [The experiment](comparison.md#experiment--a-second-pds) has the rest. Read: which servers they talk to outside a local network.*
+
+### A slow server is worse than one that is off
+
+- **One database:** if it's down, everything is down, and you notice.
+- **With PDSes:** a server that is off refuses at once. One that takes the connection and never answers keeps you waiting, and one circle can have people on many servers.
+- **In Circles:** both apps wait two seconds for one person's records and three for a Space host. Then they show what they have. Before that, one member on such a PDS left the circle empty for everyone in Effect.
+
+*Measured with a second PDS that never answered. [A test](../tests/elsewhere.test.mjs) checks it.*
 
 ### What you just wrote isn't there yet
 
@@ -171,13 +174,14 @@ Our network normally has only **one PDS**, and `pnpm dev:two` adds [a second one
 
 - **One database:** you decide whether a name can be used again.
 - **With PDSes:** a handle like `milo.test` can belong to someone else tomorrow. The account behind it has a permanent ID, its DID.
-- **In Circles:** access is given to the DID. When an owner adds someone, the app looks up who has the name right now. A half-written post isn't sent if its page address has come to mean another circle.
+- **In Circles:** when someone moves to another PDS, their posts stay and show the new name. Access is given to the DID. When an owner adds someone, the app looks up who has the name right now. A half-written post isn't sent if its page address has come to mean another circle.
 
-*Read: our own code.*
+*Measured: the move, between our two PDSes. Read: the rest, in our own code.*
 
 ## Still open
 
-- What our apps do with **more than one PDS**: slow servers, servers that are down for long, and accounts that move. We only know [the basics](comparison.md#experiment--a-second-pds). [The two reports](#between-two-servers-a-post-can-go-missing) are good cases to try first.
+- What our apps do when an account that **owns a private circle** moves to another PDS. For people who only wrote in public, moving works. [The two reports](#between-two-servers-a-post-can-go-missing) are good cases to try first.
+- Following the whole network instead of [a list of PDSes](comparison.md#experiment--a-second-pds).
 - How an app could learn about an invitation by itself.
 - What a "Leave" button could promise.
 

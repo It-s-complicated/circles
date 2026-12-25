@@ -19,7 +19,7 @@ import { makeFetch } from './Atproto.ts'
 import { logFailure } from './Logs.ts'
 import { collections } from './Records.ts'
 import { Sessions } from './Sessions.ts'
-import { Settings } from './Settings.ts'
+import { followedPdses, Settings } from './Settings.ts'
 
 /** Sign-in failed at the PDS, or the callback wasn't meant for this browser. */
 export class SignInFailed extends Schema.TaggedError<
@@ -74,7 +74,8 @@ export class OAuth extends Context.Service<
       const sql = yield* SqlClient.SqlClient
       const sessions = yield* Sessions
       const { randomBytes } = yield* SecureRandom.SecureRandom
-      const { pdsUrl, plcUrl, publicUrl } = yield* Settings
+      const { pds, plcUrl, publicUrl } = yield* Settings
+      const pdses = yield* followedPdses
       const safeFetch = yield* makeFetch
       const services = yield* Effect.context<never>()
       const run = Effect.runPromiseWith(services)
@@ -133,10 +134,10 @@ export class OAuth extends Context.Service<
           () =>
             new NodeOAuthClient({
               clientMetadata: metadata,
-              handleResolver: pdsUrl,
+              handleResolver: pds.url,
               plcDirectoryUrl: plcUrl,
               requestLock: requestLocalLock,
-              allowHttp: pdsUrl.startsWith('http:'),
+              allowHttp: pds.url.startsWith('http:'),
               safeFetch,
               stateStore: {
                 get: (key) => run(getState(key)),
@@ -165,7 +166,7 @@ export class OAuth extends Context.Service<
               const url = yield* attempt((signal) =>
                 did === null
                   ? // https://openid.net/specs/openid-connect-prompt-create-1_0.html
-                    client.authorize(pdsUrl, { signal, state: browser, prompt: 'create' })
+                    client.authorize(pds.url, { signal, state: browser, prompt: 'create' })
                   : client.authorize(did, { signal, state: browser }),
               )
               return { url, browser }
@@ -175,10 +176,10 @@ export class OAuth extends Context.Service<
               if (state === null || state !== browser) {
                 return yield* new SignInFailed({ code: 'OtherBrowser' })
               }
-              // Only this PDS is indexed, so an account from elsewhere would
-              // write things that never show up.
+              // An account on a PDS that isn't followed would write things that
+              // never show up.
               const { aud } = yield* attempt(() => session.getTokenInfo())
-              if (new URL(aud).origin !== pdsUrl) {
+              if (!pdses.has(new URL(aud).origin)) {
                 yield* attempt(() => client.revoke(session.did)).pipe(Effect.ignore)
                 return yield* new SignInFailed({ code: 'OtherPds' })
               }

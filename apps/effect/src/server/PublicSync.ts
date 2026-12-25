@@ -1,11 +1,11 @@
 import { type Event, Firehose } from '@atproto/sync'
 import { getAndParseRecord, readCarWithRoot, verifyRepo } from '@atproto/repo'
-import { Context, Effect, Layer, Option, Schedule, Schema, Semaphore, Stream } from 'effect'
+import { Context, Effect, Layer, Option, RcMap, Schedule, Schema, Semaphore, Stream } from 'effect'
 import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
 import { Did } from '#domain/Circle'
 import { Identities } from './Identities.ts'
 import { collections, Records } from './Records.ts'
-import { Settings } from './Settings.ts'
+import { followedPdses, type Pds, Settings } from './Settings.ts'
 
 const RepoList = Schema.Struct({
   cursor: Schema.optionalKey(Schema.String),
@@ -25,18 +25,22 @@ class SyncError extends Schema.TaggedError<SyncError, { readonly brand: unique s
 
 const compareEvery = '10 seconds'
 
+/** How long to wait for one answer. After that, a PDS counts as one that is off. */
+const patience = '10 seconds'
+
 /** What `getRepo` says about an account that isn't active any more. */
 const Refusal = Schema.Struct({ error: Schema.String })
 const inactive = new Set(['RepoNotFound', 'RepoTakendown', 'RepoSuspended', 'RepoDeactivated'])
 
 /**
- * Keeps the index up to date with the public repos on the PDS.
+ * Keeps the index up to date with the public repos on every PDS this app follows.
  *
  * There is one way into the index: fetch a whole repo, verify it and put it in
  * place of what was there, in one transaction. Two things say whose repo to
  * fetch. The firehose makes it quick. Comparing the revision of every repo makes
  * it complete, so nothing an event leaves out, or a failed fetch, is missing for
- * longer than `compareEvery`.
+ * longer than `compareEvery`. A repo always comes from the PDS that its account's
+ * DID document names, whichever one spoke of it.
  */
 export class PublicSync extends Context.Service<
   PublicSync,
@@ -50,16 +54,21 @@ export class PublicSync extends Context.Service<
     Effect.gen(function* () {
       const records = yield* Records
       const identities = yield* Identities
-      const { pdsInternalUrl } = yield* Settings
-      const http = (yield* HttpClient.HttpClient).pipe(
-        HttpClient.mapRequest(HttpClientRequest.prependUrl(`${pdsInternalUrl}/xrpc`)),
-      )
+      const { pds: ownPds } = yield* Settings
+      const pdses = [...(yield* followedPdses).values()]
+      const client = yield* HttpClient.HttpClient
+      const httpOf = ({ internalUrl }: Pds) =>
+        client.pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl(`${internalUrl}/xrpc`)))
       const attempt = <A>(run: () => Promise<A>) =>
         Effect.tryPromise({ try: run, catch: (cause) => new SyncError({ cause }) })
 
       const pull = Effect.fn('PublicSync.pull')(function* (did: Did) {
         const place = { space: '', repo: did } as const
-        const response = yield* http.get('/com.atproto.sync.getRepo', { urlParams: { did } })
+        const home = yield* identities.home(did)
+        if (Option.isNone(home)) return yield* records.removeRepo(place)
+        const response = yield* httpOf(home.value).get('/com.atproto.sync.getRepo', {
+          urlParams: { did },
+        })
         if (response.status === 400) {
           const { error } = yield* HttpClientResponse.schemaBodyJson(Refusal)(response)
           if (inactive.has(error)) return yield* records.removeRepo(place)
@@ -68,8 +77,9 @@ export class PublicSync extends Context.Service<
           Effect.flatMap((ok) => ok.arrayBuffer),
         )
         const { blocks, root } = yield* attempt(() => readCarWithRoot(new Uint8Array(car)))
-        const key = yield* attempt(() => identities.resolver.did.resolveAtprotoKey(did))
-        const repo = yield* attempt(() => verifyRepo(blocks, root, did, key))
+        // Without the signature. This is the PDS that has the account's key, so it
+        // would prove nothing. And after a move it's the old PDS's until the next write.
+        const repo = yield* attempt(() => verifyRepo(blocks, root, did))
         const found = yield* Effect.forEach(
           repo.creates.filter(({ collection }) => collections.includes(collection)),
           (entry) =>
@@ -82,37 +92,70 @@ export class PublicSync extends Context.Service<
         if (found.length > 0) yield* identities.remember([did])
       })
 
-      // One at a time, so a slow answer can't replace what a later one brought.
-      const oneAtATime = yield* Semaphore.make(1)
+      // One at a time for each account, so a slow answer can't replace what a later
+      // one brought. A slow PDS only holds up its own people.
+      const locks = yield* RcMap.make({ lookup: (_did: Did) => Semaphore.make(1) })
       const refresh = (did: Did) =>
-        oneAtATime
-          .withPermit(pull(did))
-          .pipe(
-            Effect.catchCause((cause) =>
-              Effect.logWarning(`Could not read the repo of ${did}`, cause),
-            ),
-          )
-
-      const listRepos = Stream.paginate(Option.none<string>(), (cursor) =>
-        http
-          .get('/com.atproto.sync.listRepos', {
-            urlParams: { limit: 500, cursor: Option.getOrUndefined(cursor) },
-          })
-          .pipe(
-            Effect.flatMap(HttpClientResponse.filterStatusOk),
-            Effect.flatMap(HttpClientResponse.schemaBodyJson(RepoList)),
-            Effect.map((page) => [page.repos, pageAfter(page.cursor)] as const),
+        RcMap.get(locks, did).pipe(
+          Effect.flatMap((lock) => lock.withPermit(pull(did).pipe(Effect.timeout(patience)))),
+          Effect.scoped,
+          Effect.catchCause((cause) =>
+            Effect.logWarning(`Could not read the repo of ${did}`, cause),
           ),
-      )
+        )
+
+      const listRepos = (pds: Pds) =>
+        Stream.paginate(Option.none<string>(), (cursor) =>
+          httpOf(pds)
+            .get('/com.atproto.sync.listRepos', {
+              urlParams: { limit: 500, cursor: Option.getOrUndefined(cursor) },
+            })
+            .pipe(
+              Effect.flatMap(HttpClientResponse.filterStatusOk),
+              Effect.flatMap(HttpClientResponse.schemaBodyJson(RepoList)),
+              Effect.map((page) => [page.repos, pageAfter(page.cursor)] as const),
+              Effect.timeout(patience),
+            ),
+        ).pipe(
+          Stream.runCollect,
+          Effect.map((repos) => repos.filter((repo) => repo.active !== false)),
+        )
       const compare = Effect.gen(function* () {
         const heads = yield* records.heads('')
-        const listed = yield* Stream.runCollect(listRepos)
-        const active = new Map(
-          listed.filter((repo) => repo.active !== false).map(({ did, rev }) => [did, rev]),
+        const lists = yield* Effect.forEach(
+          pdses,
+          (pds) =>
+            listRepos(pds).pipe(
+              Effect.map((repos) => Option.some({ pds, repos })),
+              Effect.catch((error) =>
+                // The app is of no use without its own PDS. Another one joins when it's back.
+                pds === ownPds
+                  ? Effect.fail(error)
+                  : Effect.logWarning(`Could not list the repos of ${pds.url}`, error).pipe(
+                      Effect.as(Option.none()),
+                    ),
+              ),
+            ),
+          { concurrency: 'unbounded' },
         )
-        const changed = [...active.keys()].filter((did) => heads.get(did)?.rev !== active.get(did))
-        const gone = [...heads.keys()].filter((did) => !active.has(did))
-        yield* Effect.forEach([...changed, ...gone], refresh, { concurrency: 1, discard: true })
+        const answers = lists.filter(Option.isSome).map(({ value }) => value)
+        // Nobody is gone just because their PDS didn't answer.
+        const listed = new Set(answers.flatMap(({ repos }) => repos.map(({ did }) => did)))
+        const gone =
+          answers.length < pdses.length ? [] : [...heads.keys()].filter((did) => !listed.has(did))
+        const refreshAll = (dids: ReadonlyArray<Did>) =>
+          Effect.forEach(dids, refresh, { concurrency: 1, discard: true })
+        yield* Effect.forEach(
+          answers,
+          ({ pds, repos }) => {
+            const changed = repos.filter(({ did, rev }) => heads.get(did)?.rev !== rev)
+            const refreshed = refreshAll(changed.map(({ did }) => did))
+            // The app starts after the first time. The next one goes on from there.
+            return pds === ownPds ? refreshed : refreshed.pipe(Effect.timeoutOption(patience))
+          },
+          { concurrency: 'unbounded', discard: true },
+        )
+        yield* refreshAll(gone)
       })
       yield* compare.pipe(Effect.orDie)
       yield* compare.pipe(
@@ -132,13 +175,13 @@ export class PublicSync extends Context.Service<
       })
 
       const services = yield* Effect.context<never>()
-      // Not stored, as comparing covers what happened while the app was off.
-      // What's already indexed is skipped.
-      let cursor = 0
-      yield* Effect.acquireRelease(
+      const follow = ({ internalUrl }: Pds) =>
         Effect.sync(() => {
+          // Not stored, as comparing covers what happened while the app was off.
+          // What's already indexed is skipped.
+          let cursor = 0
           const firehose = new Firehose({
-            service: pdsInternalUrl.replace(/^http/, 'ws'),
+            service: internalUrl.replace(/^http/, 'ws'),
             idResolver: identities.resolver,
             filterCollections: collections,
             // Nothing in an event is used but whose repo to fetch.
@@ -158,8 +201,14 @@ export class PublicSync extends Context.Service<
           })
           void firehose.start()
           return firehose
-        }),
-        (firehose) => Effect.promise(() => firehose.destroy()),
+        })
+      yield* Effect.forEach(
+        pdses,
+        (pds) =>
+          Effect.acquireRelease(follow(pds), (firehose) =>
+            Effect.promise(() => firehose.destroy()),
+          ),
+        { concurrency: 1, discard: true },
       )
       return PublicSync.of({ started: true })
     }),

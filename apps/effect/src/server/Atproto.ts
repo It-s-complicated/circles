@@ -12,7 +12,7 @@ import { createSafeFetch } from '@atproto-labs/fetch-node'
 import { Context, Effect, Layer, Schema } from 'effect'
 import type { Did } from '#domain/Circle'
 import { circle as circleSpace } from '#lexicons/de/einzelmensch/circles'
-import { Settings } from './Settings.ts'
+import { followedPdses, Settings } from './Settings.ts'
 
 /**
  * A call to a PDS failed. `code` is the XRPC error name when the server
@@ -46,12 +46,12 @@ export const attempt = <A>(
 
 /**
  * `fetch` for the atproto SDKs, which ask whatever host a DID document names.
- * Every account here lives on one PDS, so nothing else is let through. That
+ * Only the PDSes this app follows and the PLC directory are let through. That
  * includes redirects.
  */
 export const makeFetch = Effect.gen(function* () {
-  const { pdsUrl, plcUrl } = yield* Settings
-  const allowed = new Set([pdsUrl, plcUrl])
+  const { plcUrl } = yield* Settings
+  const allowed = new Set([plcUrl, ...(yield* followedPdses).keys()])
   return yield* Effect.acquireRelease(
     Effect.sync(() =>
       createSafeFetch({

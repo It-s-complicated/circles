@@ -34,7 +34,7 @@ export type Launch = {
   plcPort: number
   /** Where browsers reach the PDS, when that is behind an https proxy. */
   pdsOrigin?: string | undefined
-  /** Also starts a second PDS here, with a few people of its own. The apps aren't told about it. */
+  /** Also starts a second PDS here, with a few people of its own. */
   secondPdsPort?: number | undefined
   apps: AppOptions[]
   /** Runs what `pnpm build` made instead of the dev servers. */
@@ -132,13 +132,12 @@ function startApp(app: AppOptions, options: Launch, network: Network, shortcuts:
     '--clearScreen=false',
     ...(options.cacheDir ? ['--bypass-lock'] : []),
   ] as const
-  // The apps don't share code, and that includes the names of their settings.
+  // The apps don't share code, and that includes the names of most settings.
   const { built, env } = {
     solid: {
       built: ['node', 'dist/server/node.js'] as const,
       env: {
         APP_ORIGIN: origin,
-        PDS_URL: network.pdsUrl,
         DATABASE_PATH: database,
         LOCAL_NETWORK: 'true',
       },
@@ -147,8 +146,6 @@ function startApp(app: AppOptions, options: Launch, network: Network, shortcuts:
       built: ['node', 'server.ts'] as const,
       env: {
         PUBLIC_URL: origin,
-        PDS_URL: network.pdsPublicUrl,
-        PDS_INTERNAL_URL: network.pdsUrl,
         DATABASE_FILE: database,
         // Vite only answers to names it knows.
         __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: new URL(origin).hostname,
@@ -165,6 +162,13 @@ function startApp(app: AppOptions, options: Launch, network: Network, shortcuts:
       NODE_ENV: options.isBuilt ? 'production' : 'development',
       NODE_OPTIONS: `--import=${new URL('local-only.ts', import.meta.url).href}`,
       PLC_URL: network.plcUrl,
+      PDS_URL: network.pdsPublicUrl,
+      PDS_INTERNAL_URL: network.pdsUrl,
+      ...(network.second && {
+        OTHER_PDS_URLS: network.second.pdsUrl,
+        // Vite only passes on names like this one. The development sign-in lists more people then.
+        VITE_SECOND_PDS: 'true',
+      }),
       PORT: String(port),
       PUBLIC_ORIGINS: JSON.stringify(shortcuts),
       ...env,

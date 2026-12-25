@@ -4,7 +4,7 @@ import type { AtUriString, LexMap } from '@atproto/lex'
 import { isDidString } from '@atproto/lex'
 import type { SpaceRefString } from '@atproto/lex-space'
 import { AtUri, SpaceRef } from '@atproto/syntax'
-import { and, eq, gt, like, lt, or } from 'drizzle-orm'
+import { and, eq, gt, lt, or } from 'drizzle-orm'
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 
 import * as garden from '@/lexicons/garden.ts'
@@ -159,14 +159,6 @@ export function removeAllUnder(prefix: string): void {
   db.delete(circles).where(under(circles.groupUri, prefix)).run()
   for (const table of [threads, posts, votes, memberships, overrides, spaceMembers]) {
     db.delete(table).where(under(table.uri, prefix)).run()
-  }
-}
-
-/** Forgets everything from public repos, and keeps what is in spaces. */
-export function removePublicRecords(): void {
-  db.delete(circles).where(like(circles.groupUri, 'at://%')).run()
-  for (const table of [threads, posts, votes, memberships, overrides]) {
-    db.delete(table).where(like(table.uri, 'at://%')).run()
   }
 }
 

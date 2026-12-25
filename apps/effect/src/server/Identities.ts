@@ -1,11 +1,11 @@
 import { getPds, IdResolver } from '@atproto/identity'
 import { isValidHandle } from '@atproto/syntax'
-import { Array, Context, Effect, Layer, Option, Schema } from 'effect'
+import { Array, Context, Effect, Layer, Option, Predicate, Schema } from 'effect'
 import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
 import { SqlClient, SqlSchema } from 'effect/sql'
 import { Actor, Did } from '#domain/Circle'
 import { attempt, AtprotoError } from './Atproto.ts'
-import { Settings } from './Settings.ts'
+import { followedPdses, type Pds, Settings } from './Settings.ts'
 
 const isDid = Schema.is(Did)
 
@@ -14,9 +14,9 @@ export class Identities extends Context.Service<
   Identities,
   {
     /**
-     * The account a handle or DID names, if it lives on this app's PDS. A
-     * handle's answer may be old. Names come from anyone, so this asks the PDS
-     * and the PLC directory, and never a host the name leads to.
+     * The account a handle or DID names, if it lives on a PDS that this app
+     * follows. A handle's answer may be old. Names come from anyone, so this asks
+     * the app's own PDS and the PLC directory, and never a host the name leads to.
      */
     find(name: string): Effect.Effect<Option.Option<Did>, AtprotoError>
     /**
@@ -30,7 +30,12 @@ export class Identities extends Context.Service<
     actors(dids: ReadonlyArray<Did>): Effect.Effect<ReadonlyArray<Actor>>
     /** Looks an account's handle up again. */
     refresh(did: Did): Effect.Effect<void>
-    /** For the firehose, which checks commit signatures. */
+    /**
+     * The PDS that has an account now, if this app follows it. `None` when the
+     * account is gone or lives elsewhere.
+     */
+    home(did: Did): Effect.Effect<Option.Option<Pds>, AtprotoError>
+    /** For the firehose, which wants one. */
     readonly resolver: IdResolver
   }
 >()('circles-effect/server/Identities') {
@@ -38,9 +43,10 @@ export class Identities extends Context.Service<
     Identities,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
-      const { pdsInternalUrl, pdsUrl, plcUrl } = yield* Settings
+      const { pds, plcUrl } = yield* Settings
+      const pdses = yield* followedPdses
       const http = (yield* HttpClient.HttpClient).pipe(
-        HttpClient.mapRequest(HttpClientRequest.prependUrl(pdsInternalUrl)),
+        HttpClient.mapRequest(HttpClientRequest.prependUrl(pds.internalUrl)),
       )
       const resolver = new IdResolver({ plcUrl })
       // A `did:web` is a host name, which would be asked for the DID document.
@@ -117,14 +123,28 @@ export class Identities extends Context.Service<
           WHERE ${sql.in('did', dids)} ORDER BY name`,
       })
 
+      const home = Effect.fn('Identities.home')(function* (did: Did) {
+        const url = yield* attempt(async () => {
+          const document = await resolver.did.resolve(did)
+          return document === null ? undefined : getPds(document)
+        }).pipe(
+          // A deleted account leaves a tombstone. The resolver only knows "never existed".
+          Effect.catchIf(
+            ({ cause }) => Predicate.hasProperty(cause, 'status') && cause.status === 410,
+            () => Effect.undefined,
+          ),
+        )
+        return url === undefined
+          ? Option.none()
+          : Option.fromUndefinedOr(pdses.get(new URL(url).origin))
+      })
+
       const findNow = Effect.fn('Identities.findNow')(function* (input: string) {
         const name = input.toLowerCase()
         if (!isDid(name) && !isValidHandle(name)) return Option.none()
         const did = isDid(name) ? Option.some(name) : yield* resolveHandle(name)
         if (Option.isNone(did) || !did.value.startsWith('did:plc:')) return Option.none()
-        const document = yield* attempt(() => resolver.did.resolve(did.value))
-        const pds = document === null ? undefined : getPds(document)
-        return pds !== undefined && new URL(pds).origin === pdsUrl ? did : Option.none()
+        return Option.as(yield* home(did.value), did.value)
       })
 
       return Identities.of({
@@ -138,6 +158,7 @@ export class Identities extends Context.Service<
           return Option.isSome(known) ? Option.some(known.value.did) : yield* findNow(input)
         }),
         findNow,
+        home,
       })
     }),
   )

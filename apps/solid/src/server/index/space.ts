@@ -95,16 +95,19 @@ async function copyChanges(
   // Whoever is no longer listed has left the space, and their records with them.
   for (const did of indexed.keys()) if (!revs.has(did)) dropRepo(space, did)
 
+  // All at once, so that several people on a slow PDS take no longer than one.
   let isComplete = true
-  for (const [did, rev] of revs) {
-    if (indexed.get(did) === rev) continue
-    try {
-      await copyRepo(reader, did, AbortSignal.any([signal, AbortSignal.timeout(REPO_TIMEOUT)]))
-    } catch (error) {
-      logFailure('Records in a private circle could not be fetched', error)
-      isComplete = false
-    }
-  }
+  const outdated = [...revs].filter(([did, rev]) => indexed.get(did) !== rev)
+  await Promise.all(
+    outdated.map(async ([did]) => {
+      try {
+        await copyRepo(reader, did, AbortSignal.any([signal, AbortSignal.timeout(REPO_TIMEOUT)]))
+      } catch (error) {
+        logFailure('Records in a private circle could not be fetched', error)
+        isComplete = false
+      }
+    }),
+  )
 
   if (!isComplete) return
   db.insert(spaces)

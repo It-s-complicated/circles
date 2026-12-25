@@ -7,7 +7,7 @@ import { Base64Url } from 'effect/encoding'
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { SqlClient, SqlSchema } from 'effect/sql'
 import type { Did } from '#domain/Circle'
-import { attempt, Atproto, type AtprotoError, type CircleSpace } from './Atproto.ts'
+import { attempt, Atproto, AtprotoError, type CircleSpace } from './Atproto.ts'
 import { Settings } from './Settings.ts'
 
 /**
@@ -15,6 +15,12 @@ import { Settings } from './Settings.ts'
  * ten minutes, and this one starts counting before the host does.
  */
 const trust = Duration.toMillis('9 minutes')
+
+/**
+ * How long to wait for a space host. One that can't reach this server gets asked
+ * twice, and a page has to be able to wait for both.
+ */
+const patience = '3 seconds'
 
 interface Watch {
   /** When the registration at the space host runs out. */
@@ -153,7 +159,12 @@ export class SpaceUpdates extends Context.Service<
               Effect.suspend(() => {
                 register(registration)
                 return attempt((signal) => space.authorize({ ...options, signal }))
-              })
+              }).pipe(
+                Effect.timeout(patience),
+                Effect.catchTag('TimeoutError', (cause) =>
+                  Effect.fail(new AtprotoError({ code: undefined, cause })),
+                ),
+              )
             const token = yield* tokenFor(space.uri, did)
             const credential =
               Math.max(until, retryAt) > askedAt
@@ -165,14 +176,9 @@ export class SpaceUpdates extends Context.Service<
                         watch.registeredBy = did
                       }),
                     ),
-                    // A host that can't reach this server shouldn't use up the time for asking.
-                    Effect.timeoutOption('3 seconds'),
-                    Effect.flatMap(Effect.fromOption(() => 'no answer' as const)),
                     Effect.catch((error) => {
                       const isRefusal =
-                        error !== 'no answer' &&
-                        error.code !== undefined &&
-                        error.code !== 'RegistrationNotConfirmed'
+                        error.code !== undefined && error.code !== 'RegistrationNotConfirmed'
                       if (isRefusal) return Effect.fail(error)
                       watch.retryAt = askedAt + trust
                       return ask()

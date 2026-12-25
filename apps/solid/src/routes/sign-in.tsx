@@ -6,6 +6,8 @@ import { Field, FormMessage, PageTitle } from '@/components/Form.tsx'
 
 const ERRORS: Record<string, string> = {
   'sign-in': "That account's server could not be found. Check the handle, for example wren.test.",
+  elsewhere:
+    "Circles doesn't read that account's server, so nobody would see what you write. Use another account, or create one here.",
   'sign-up': "This app's server can't create accounts right now. Please try again later.",
   callback: 'The sign-in was cancelled or took too long. Please try again.',
 }
