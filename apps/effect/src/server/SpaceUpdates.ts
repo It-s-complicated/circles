@@ -103,6 +103,17 @@ export class SpaceUpdates extends Context.Service<
        */
       const letIn = new Map<Did, number>()
 
+      let sweptAt = 0
+      /** Frees what has run out, now and then. It has no say any more either way. */
+      const sweep = (now: number) => {
+        if (sweptAt + trust > now) return
+        sweptAt = now
+        for (const [did, at] of letIn) if (at + trust <= now) letIn.delete(did)
+        for (const [uri, { retryAt, until }] of watches) {
+          if (Math.max(until, retryAt) <= now) watches.delete(uri)
+        }
+      }
+
       const findReader = SqlSchema.findOneOption({
         Request: Schema.Struct({ uri: Schema.String, did: Schema.String, newest: Schema.String }),
         Result: Schema.Struct({ uri: Schema.String }),
@@ -134,9 +145,10 @@ export class SpaceUpdates extends Context.Service<
         ): Authorize =>
         (options) =>
           Effect.gen(function* () {
+            const askedAt = yield* Clock.currentTimeMillis
+            sweep(askedAt)
             const watch = watchOf(space.uri)
             const { retryAt, until, writes } = watch
-            const askedAt = yield* Clock.currentTimeMillis
             const ask = (registration?: NotifyRegistration) =>
               Effect.suspend(() => {
                 register(registration)

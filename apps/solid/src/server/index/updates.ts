@@ -64,6 +64,19 @@ function watchOf(space: string): Watch {
   return watch
 }
 
+let sweptAt = 0
+
+/** Frees what has run out, now and then. It has no say any more either way. */
+function sweep(): void {
+  const now = Date.now()
+  if (sweptAt + TRUST > now) return
+  sweptAt = now
+  for (const [did, at] of letIn) if (at + TRUST <= now) letIn.delete(did)
+  for (const [space, { retryAt, until }] of watches) {
+    if (Math.max(until, retryAt) <= now) watches.delete(space)
+  }
+}
+
 /** Whether the index is up to date with a space, and lists the account as a reader. */
 export function isKnownReader(space: SpaceRefString, did: DidString): boolean {
   const watch = watches.get(space)
@@ -99,6 +112,7 @@ export function openWatched(space: SpaceRefString, agent: AccountAgent) {
 
   /** Gets a new answer. Returns the space's revision, or throws the refusal. */
   async function authorize(options: { renew: boolean; signal: AbortSignal }): Promise<string> {
+    sweep()
     const watch = watchOf(space)
     const { retryAt, until, writes } = watch
     const askedAt = Date.now()
