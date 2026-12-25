@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout } from 'node:timers/promises'
 import type { AtUriString, DidString } from '@atproto/lex'
 import { Client } from '@atproto/lex'
 import { PasswordSession } from '@atproto/lex-password-session'
@@ -9,9 +10,9 @@ import { startNetwork } from '@circles/network/network'
 import { seed } from '@circles/network/seed'
 import { devPassword, handleOf } from '@circles/network/world'
 import { eq } from 'drizzle-orm'
-import { afterAll, beforeAll, expect, it, vi } from 'vite-plus/test'
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vite-plus/test'
 
-import { publicRepos, threads } from '../db/schema.ts'
+import { posts, publicRepos, threads } from '../db/schema.ts'
 
 // Starts the public index over what an earlier run left behind.
 
@@ -44,6 +45,30 @@ const titles = () =>
     .all()
     .map(({ title }) => title)
 
+const signIn = (name: 'milo' | 'odessa') =>
+  PasswordSession.login({
+    service: network.pdsUrl,
+    identifier: handleOf(name),
+    password: devPassword,
+  })
+
+/** Starts a thread in a circle that doesn't exist, which the index doesn't mind. */
+async function write(name: 'milo' | 'odessa', title: string): Promise<void> {
+  const session = await signIn(name)
+  await new Client(session).createRecord({
+    $type: 'garden.msg.thread',
+    group: `at://${session.did}/garden.msg.group/any`,
+    title,
+    publishedAt: '2026-12-25T10:00:00.000Z',
+  })
+}
+
+/** Events come in order, so once something new is there, all before it was handled. */
+async function caughtUp(marker: string): Promise<void> {
+  await write('odessa', marker)
+  await vi.waitFor(() => expect(titles()).toContain(marker), { timeout: 20_000, interval: 50 })
+}
+
 beforeAll(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'circles-public-'))
   network = await startNetwork({ dataDir, ...ports })
@@ -53,6 +78,8 @@ beforeAll(async () => {
   vi.stubEnv('OTHER_PDS_URLS', network.second!.pdsUrl)
   ;({ db } = await import('../db/client.ts'))
 }, 60_000)
+
+afterEach(() => vi.restoreAllMocks())
 
 afterAll(async () => {
   await publicIndex.stopPublicIndex()
@@ -87,6 +114,54 @@ it('keeps what someone wrote who moved to a PDS that is off, until that one is b
   await vi.waitFor(() => expect(hasOldThread(zoe)).toBe(false), { timeout: 20_000, interval: 100 })
 }, 40_000)
 
+it('counts a commit as indexed once all of its records are', async () => {
+  await caughtUp('Before both')
+  const { didResolver } = await import('../network.ts')
+  const session = await signIn('odessa')
+  const original = didResolver.resolve.bind(didResolver)
+  vi.spyOn(didResolver, 'resolve').mockImplementation(async (did, options) => {
+    if (did === session.did) await setTimeout(200)
+    return original(did, options)
+  })
+  const uri: AtUriString = `at://${session.did}/garden.msg.thread/both`
+  const createdAt = '2026-12-25T10:00:00.000Z'
+  const response = await session.fetchHandler('/xrpc/com.atproto.repo.applyWrites', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      repo: session.did,
+      writes: [
+        {
+          $type: 'com.atproto.repo.applyWrites#create',
+          collection: 'garden.msg.thread',
+          rkey: 'both',
+          value: {
+            $type: 'garden.msg.thread',
+            group: `at://${session.did}/garden.msg.group/any`,
+            title: 'Both or nothing',
+            publishedAt: createdAt,
+          },
+        },
+        {
+          $type: 'com.atproto.repo.applyWrites#create',
+          collection: 'garden.msg.post',
+          rkey: 'both',
+          value: {
+            $type: 'garden.msg.post',
+            thread: uri,
+            textContent: 'The opening post.',
+            createdAt,
+          },
+        },
+      ],
+    }),
+  })
+  const { commit }: { commit: { rev: string } } = await response.json()
+  await publicIndex.commitIndexed(session.did, commit.rev)
+  expect(titles()).toContain('Both or nothing')
+  expect(db.select().from(posts).where(eq(posts.threadUri, uri)).all()).toHaveLength(1)
+}, 40_000)
+
 it('ignores what someone writes on a PDS that they have left', async () => {
   const { didResolver } = await import('../network.ts')
   const milo = await didOf('milo')
@@ -96,37 +171,20 @@ it('ignores what someone writes on a PDS that they have left', async () => {
   )
   const original = didResolver.resolve.bind(didResolver)
   // The cache doesn't know about the move yet.
-  const lookup = vi.spyOn(didResolver, 'resolve').mockImplementation(async (did, options) => {
+  vi.spyOn(didResolver, 'resolve').mockImplementation(async (did, options) => {
     if (did !== milo) return original(did, options)
     return options?.noCache ? after : before
   })
-  const write = async (name: 'milo' | 'odessa') => {
-    const session = await PasswordSession.login({
-      service: network.pdsUrl,
-      identifier: handleOf(name),
-      password: devPassword,
-    })
-    await new Client(session).createRecord({
-      $type: 'garden.msg.thread',
-      group: `at://${milo}/garden.msg.group/any`,
-      title: `By ${name}`,
-      publishedAt: '2026-12-25T10:00:00.000Z',
-    })
-  }
-  await write('milo')
-  // Events come in order, so once this one is there, the other was handled.
-  await write('odessa')
-  await vi.waitFor(() => expect(titles()).toContain('By odessa'), { timeout: 5000 })
+  await write('milo', 'By milo')
+  await caughtUp('After milo')
   expect(titles()).not.toContain('By milo')
-  lookup.mockRestore()
-})
+}, 40_000)
 
 it('lets nobody sign in while it is unclear where they are', async () => {
   const { startSignIn } = await import('../auth/sign-in.ts')
   const { didResolver } = await import('../network.ts')
-  const signIn = async () => (await startSignIn('zoe.elsewhere', '/')).headers.get('location')
-  expect(await signIn()).toMatch(`${network.second!.pdsUrl}/oauth/authorize`)
-  const lookup = vi.spyOn(didResolver, 'resolve').mockRejectedValue(new Error('No answer'))
-  expect(await signIn()).toMatch('/sign-in?error=sign-in')
-  lookup.mockRestore()
+  const start = async () => (await startSignIn('zoe.elsewhere', '/')).headers.get('location')
+  expect(await start()).toMatch(`${network.second!.pdsUrl}/oauth/authorize`)
+  vi.spyOn(didResolver, 'resolve').mockRejectedValue(new Error('No answer'))
+  expect(await start()).toMatch('/sign-in?error=sign-in')
 })

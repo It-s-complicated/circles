@@ -25,8 +25,10 @@ const PDS_TIMEOUT = 10_000
 const RETRY_DELAY = 1000
 const MAX_RETRY_DELAY = 10_000
 
-/** The last commit indexed for each account since the server started. */
+/** The last commit indexed for each account since the server started. Everything before it is too. */
 const indexedRevs = new Map<string, string>()
+
+const isIndexed = (did: string, rev: string) => (indexedRevs.get(did) ?? '') >= rev
 
 const stopping = new AbortController()
 const followers = followedPdses.map(follow)
@@ -51,6 +53,8 @@ function follow(pds: Pds): { ready: Promise<void>; firehose: Firehose } {
   const missed = new Set<DidString>()
   /** One change at a time, so that an old copy of a repo can't replace what came after it. */
   let lastChange = Promise.resolve()
+  /** The commit that the event being handled belongs to. */
+  let rev: string | undefined
 
   const firehose = new Firehose({
     service: pds.internalUrl.replace(/^http/, 'ws'),
@@ -62,15 +66,25 @@ function follow(pds: Pds): { ready: Promise<void>; firehose: Firehose } {
     unauthenticatedHandles: true,
     filterCollections: INDEXED_COLLECTIONS,
     maxReconnectSeconds: MAX_RETRY_DELAY / 1000,
-    getCursor: () => savedPosition()?.cursor ?? 0,
+    runner: {
+      getCursor: () => savedPosition()?.cursor ?? 0,
+      // One commit can hold several records, and `handle` goes through all of them.
+      // It only counts after the last one, or a restart in between would skip the rest.
+      trackEvent: (did: DidString, seq, handle) =>
+        change(did, async () => {
+          // It's still there after a restart, because the position isn't saved.
+          if (stopping.signal.aborted) return
+          rev = undefined
+          await handle()
+          savePosition(seq)
+          if (rev && !isIndexed(did, rev)) indexedRevs.set(did, rev)
+        }),
+    },
     handleEvent: async (event) => {
-      await change(event.did, () => applyEvent(event))
-      // One commit can hold several records, handled one after the other. Record
-      // the position after the last one, or a restart in between would skip the rest.
-      setImmediate(() => {
-        savePosition(event.seq)
-        if ('rev' in event) indexedRevs.set(event.did, event.rev)
-      })
+      if ('rev' in event) rev = event.rev
+      if ('collection' in event && isIndexed(event.did, event.rev)) return
+      // The firehose would only report an error, and go on.
+      await applyEvent(event).catch((error: unknown) => failed(event.did, error))
     },
     onError: (error) => logFailure('The public records of a PDS could not be followed', error),
   })
@@ -98,7 +112,7 @@ function follow(pds: Pds): { ready: Promise<void>; firehose: Firehose } {
     }
     ready.resolve()
     if (stopping.signal.aborted) return
-    // Replaying events that the copy above already covers changes nothing.
+    // It replays events that the copy above already covers. `isIndexed` skips those.
     void firehose.start()
     while (!stopping.signal.aborted) {
       await copyMissedRepos()
@@ -142,11 +156,13 @@ function follow(pds: Pds): { ready: Promise<void>; firehose: Firehose } {
   }
 
   function change(did: DidString, run: () => Promise<void>): Promise<void> {
-    lastChange = lastChange.then(run).catch((error: unknown) => {
-      logFailure('A public repo could not be read, trying again', error)
-      missed.add(did)
-    })
+    lastChange = lastChange.then(run).catch((error: unknown) => failed(did, error))
     return lastChange
+  }
+
+  function failed(did: DidString, error: unknown): void {
+    logFailure('A public repo could not be read, trying again', error)
+    missed.add(did)
   }
 
   async function listRepos(): Promise<DidString[]> {
@@ -169,20 +185,24 @@ function follow(pds: Pds): { ready: Promise<void>; firehose: Firehose } {
   /** Brings the index in line with what this PDS says about an account now. */
   async function syncRepo(did: DidString): Promise<void> {
     const home = await pdsOf(did)
-    if (home === pds && (await isActive(did))) await copyRepo(did)
-    // Whoever moved to another PDS is gone here, and not there. Its records stay.
-    else if (home === pds || home === null) forgetRepo(did)
+    const current = home === pds ? await currentRev(did) : null
+    if (current) {
+      await copyRepo(did)
+      indexedRevs.set(did, current)
+      // Whoever moved to another PDS is gone here, and not there. Its records stay.
+    } else if (home === pds || home === null) forgetRepo(did)
   }
 
-  async function isActive(did: DidString): Promise<boolean> {
+  /** The last commit of an account, or null if it isn't active here. */
+  async function currentRev(did: DidString): Promise<string | null> {
     const response = await fetch(
       `${pds.internalUrl}/xrpc/com.atproto.sync.getRepoStatus?did=${encodeURIComponent(did)}`,
       { signal: AbortSignal.timeout(PDS_TIMEOUT) },
     )
-    const status: { active?: boolean; error?: string } = await response.json()
-    if (status.error === 'RepoNotFound') return false
+    const status: { active?: boolean; rev?: string; error?: string } = await response.json()
+    if (status.error === 'RepoNotFound') return null
     if (!response.ok) throw new Error(`getRepoStatus answered ${response.status}`)
-    return status.active === true
+    return status.active && status.rev ? status.rev : null
   }
 
   async function copyRepo(did: DidString): Promise<void> {
@@ -229,11 +249,12 @@ function follow(pds: Pds): { ready: Promise<void>; firehose: Firehose } {
 
 function forgetRepo(did: DidString): void {
   removeAllUnder(`at://${did}`)
+  indexedRevs.delete(did)
   db.delete(publicRepos).where(eq(publicRepos.did, did)).run()
 }
 
 /** Waits until the index has caught up with a commit, so that people see what they just wrote. */
 export async function commitIndexed(did: string, rev: string): Promise<void> {
   const deadline = Date.now() + COMMIT_TIMEOUT
-  while ((indexedRevs.get(did) ?? '') < rev && Date.now() < deadline) await setTimeout(20)
+  while (!isIndexed(did, rev) && Date.now() < deadline) await setTimeout(20)
 }
