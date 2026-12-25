@@ -161,8 +161,24 @@ const moderation = Effect.gen(function* () {
   yield* sql`DELETE FROM oauth_session`
 })
 
+const members = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient
+
+  // Who may read a private circle, as its owner's PDS published it there. From
+  // anyone else such a record means nothing: they could put themselves on the list.
+  // An index from before this has none, as neither app published the list.
+  yield* sql`CREATE VIEW member AS
+    SELECT r.space, r.rkey AS did FROM record r
+    JOIN space s ON s.uri = r.space AND s.owner = r.repo
+    WHERE r.collection = 'com.atproto.memberspace.member' AND r.value ->> '$.read' = 1`
+})
+
 const migrations = SqliteMigrator.layer({
-  loader: SqliteMigrator.fromRecord({ '0001_index': schema, '0002_moderation': moderation }),
+  loader: SqliteMigrator.fromRecord({
+    '0001_index': schema,
+    '0002_moderation': moderation,
+    '0003_members': members,
+  }),
 })
 
 export const layerMemory = migrations.pipe(

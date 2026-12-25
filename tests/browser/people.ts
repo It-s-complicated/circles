@@ -80,7 +80,7 @@ export const test = base.extend<Fixtures & Options>({
     })
     await Promise.all(contexts.map((context) => context.dispose()))
   },
-  thread: async ({ api, app }, use) => {
+  thread: async ({ api, app, as }, use) => {
     const tobias = await api('tobias')
     const send = async (method: string, path: string, data?: unknown) => {
       const response = await tobias.fetch(`/api${path}`, { method, ...(data ? { data } : {}) })
@@ -109,6 +109,10 @@ export const test = base.extend<Fixtures & Options>({
       path: `${circle}/t/${author}/${rkey}`,
       removeHal: async () => {
         await send('DELETE', `${at.effect}/members/hal.test`)
+        // Solid hears of it from the PDS, a moment later.
+        const { request } = await as('hal')
+        const status = async () => (await request.get(origins[app] + circle)).status()
+        await expect.poll(status).toBe(404)
       },
     })
   },

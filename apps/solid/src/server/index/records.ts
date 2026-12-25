@@ -1,6 +1,7 @@
 import 'server-only'
 
 import type { AtUriString, LexMap } from '@atproto/lex'
+import { isDidString } from '@atproto/lex'
 import type { SpaceRefString } from '@atproto/lex-space'
 import { AtUri, SpaceRef } from '@atproto/syntax'
 import { and, eq, gt, like, lt, or } from 'drizzle-orm'
@@ -9,11 +10,21 @@ import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import * as garden from '@/lexicons/garden.ts'
 
 import { db } from '../db/client.ts'
-import { circles, memberships, overrides, posts, threads, votes } from '../db/schema.ts'
+import {
+  circles,
+  memberships,
+  overrides,
+  posts,
+  spaceMembers,
+  threads,
+  votes,
+} from '../db/schema.ts'
 
 const { group, override, post, recommend, subscription, thread } = garden.msg
+/** A reader or writer of a space, by their DID. Kept by the PDS of the space's owner. */
+const MEMBER = 'com.atproto.memberspace.member'
 
-/** The record types the index understands. */
+/** The record types that people write. */
 export const INDEXED_COLLECTIONS = [group, thread, post, recommend, subscription, override].map(
   ({ $type }) => $type,
 )
@@ -24,6 +35,7 @@ type RecordTable =
   | typeof votes
   | typeof memberships
   | typeof overrides
+  | typeof spaceMembers
 
 const tables: Record<string, RecordTable | undefined> = {
   [thread.$type]: threads,
@@ -31,6 +43,7 @@ const tables: Record<string, RecordTable | undefined> = {
   [recommend.$type]: votes,
   [subscription.$type]: memberships,
   [override.$type]: overrides,
+  [MEMBER]: spaceMembers,
 }
 
 /**
@@ -124,6 +137,10 @@ export function indexRecord(uri: AtUriString, record: LexMap): void {
         createdAt: timestamp(createdAt),
       })
       .run()
+  } else if (collection === MEMBER) {
+    // From anyone but the owner it means nothing: they could put themselves on the list.
+    if (spaceRef?.spaceDid !== authorDid || record.read !== true || !isDidString(rkey)) return
+    db.insert(spaceMembers).values({ uri, space: spaceRef.toString(), did: rkey }).run()
   }
 }
 
@@ -140,7 +157,7 @@ export function removeRecord(uri: AtUriString): void {
  */
 export function removeAllUnder(prefix: string): void {
   db.delete(circles).where(under(circles.groupUri, prefix)).run()
-  for (const table of [threads, posts, votes, memberships, overrides]) {
+  for (const table of [threads, posts, votes, memberships, overrides, spaceMembers]) {
     db.delete(table).where(under(table.uri, prefix)).run()
   }
 }

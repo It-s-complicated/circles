@@ -1,14 +1,18 @@
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- `NodeHttpServer` takes Node's own server
+import { createServer } from 'node:http'
 import { Client } from '@atproto/lex'
 import { PasswordSession } from '@atproto/lex-password-session'
 import { devPassword } from '@circles/network/world'
 import { NodeHttpServer, NodeServices } from '@effect/platform-node'
-import { Context, Effect, Layer, Option, Schedule, Schema } from 'effect'
+import { Config, Context, Effect, Layer, Option, Schedule, Schema } from 'effect'
 import { SecureRandom } from 'effect/crypto'
 import {
   FetchHttpClient,
   HttpClient,
   HttpClientRequest,
   HttpRouter,
+  HttpServer,
+  HttpServerRequest,
   HttpServerResponse,
 } from 'effect/http'
 import { Circle, type Did, SignInRequired } from '#domain/Circle'
@@ -24,9 +28,14 @@ import { Identities } from '#server/Identities'
 import { Pages } from '#server/Pages'
 import { Sessions } from '#server/Sessions'
 import { Settings } from '#server/Settings'
+import { SpaceUpdateRoutes } from '#server/SpaceUpdates'
 import { LocalNetwork } from './LocalNetwork.ts'
 
-export const publicUrl = 'http://127.0.0.1:3299'
+/** One per test worker, as the PDS calls the app there. */
+const publicPort = Config.Int('VITEST_POOL_ID').pipe(
+  Config.withDefault(1),
+  Config.map((worker) => 3290 + (worker % 8)),
+)
 
 export interface Person {
   readonly did: Did
@@ -53,6 +62,7 @@ const settings = Layer.effect(
   Settings,
   Effect.gen(function* () {
     const { pdsUrl, plcUrl } = yield* LocalNetwork
+    const publicUrl = `http://127.0.0.1:${yield* publicPort}`
     return Settings.of({
       publicUrl,
       internalUrl: publicUrl,
@@ -116,6 +126,8 @@ export class TestApp extends Context.Service<
       circlePath: string,
       vote: { readonly subject: string; readonly rkeyOfPublicVoteOn: string },
     ): Effect.Effect<void>
+    /** Whether the PDS can tell the app about changes. It can from the start. */
+    setReachable(isReachable: boolean): Effect.Effect<void>
     /** Every record a person has in their public repo, as the network sees it. */
     publicRecords(person: Person): Effect.Effect<string>
   }
@@ -124,6 +136,7 @@ export class TestApp extends Context.Service<
     TestApp,
     Effect.gen(function* () {
       const { pdsUrl } = yield* LocalNetwork
+      const { publicUrl } = yield* Settings
       const clients = yield* Clients
       const sessions = yield* Sessions
       const identities = yield* Identities
@@ -131,12 +144,12 @@ export class TestApp extends Context.Service<
       const http = yield* HttpClient.HttpClient
       const context =
         yield* Effect.context<
-          Layer.Services<typeof ApiRoutes | typeof Pages> extends infer R
+          Layer.Services<typeof ApiRoutes | typeof SpaceUpdateRoutes | typeof Pages> extends infer R
             ? Exclude<R, HttpRouter.HttpRouter>
             : never
         >()
       const { dispose, handler } = HttpRouter.toWebHandler(
-        Layer.mergeAll(ApiRoutes, Pages, SecurityHeaders, RequestLogs).pipe(
+        Layer.mergeAll(ApiRoutes, SpaceUpdateRoutes, Pages, SecurityHeaders, RequestLogs).pipe(
           // Pages read the API over HTTP. Here those requests stay in the process.
           Layer.provide(
             FetchHttpClient.layer.pipe(
@@ -151,6 +164,20 @@ export class TestApp extends Context.Service<
         ),
       )
       yield* Effect.addFinalizer(() => Effect.promise(() => dispose()))
+
+      // Only the PDS uses this. Requests of people stay in the process.
+      let canBeReached = true
+      yield* HttpServer.serveEffect(
+        HttpServerRequest.HttpServerRequest.pipe(
+          Effect.flatMap(HttpServerRequest.toWeb),
+          Effect.flatMap((web) =>
+            canBeReached
+              ? Effect.promise(() => handler(web))
+              : Effect.succeed(new Response(null, { status: 503 })),
+          ),
+          Effect.map(HttpServerResponse.fromWeb),
+        ),
+      )
 
       const startSession = Effect.fnUntraced(function* (name: string, session: PasswordSession) {
         const client = new Client(session)
@@ -254,6 +281,10 @@ export class TestApp extends Context.Service<
           )
           yield* request(person, 'GET', circlePath)
         }, Effect.orDie),
+        setReachable: (isReachable) =>
+          Effect.sync(() => {
+            canBeReached = isReachable
+          }),
         publicRecords: Effect.fn('TestApp.publicRecords')(function* (person) {
           const get = (method: string, urlParams: Record<string, string>) =>
             http
@@ -288,7 +319,13 @@ export class TestApp extends Context.Service<
         FetchHttpClient.layer,
       ),
     ),
-    Layer.provideMerge(NodeHttpServer.layerHttpServices),
+    Layer.provideMerge(
+      Layer.unwrap(
+        Effect.map(publicPort, (port) =>
+          NodeHttpServer.layer(createServer, { port, host: '127.0.0.1' }),
+        ),
+      ),
+    ),
     Layer.provideMerge(SecureRandom.layerWebCrypto),
     Layer.provide(NodeServices.layer),
     Layer.orDie,

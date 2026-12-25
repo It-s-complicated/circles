@@ -1,14 +1,15 @@
 import type { Client } from '@atproto/lex'
 import { parseCid } from '@atproto/lex'
-import { MemberspacePolicyManager, SpaceManager, type SpaceReader } from '@atproto/lex-space'
+import type { SpaceReader } from '@atproto/lex-space'
 import { SpaceRef } from '@atproto/syntax'
 import { Context, Effect, Layer, Option, RcMap, Schema, Semaphore } from 'effect'
 import { SqlClient, SqlSchema } from 'effect/sql'
 import type { Did } from '#domain/Circle'
-import { attempt, Atproto, type AtprotoError, type CircleSpace } from './Atproto.ts'
+import { attempt, type AtprotoError, type CircleSpace } from './Atproto.ts'
 import { Identities } from './Identities.ts'
 import { logFailure } from './Logs.ts'
 import { Records } from './Records.ts'
+import { SpaceUpdates } from './SpaceUpdates.ts'
 
 /**
  * Brings the index up to date with one private circle, as one viewer.
@@ -20,14 +21,16 @@ export class SpaceSync extends Context.Service<
   SpaceSync,
   {
     /**
-     * Succeeds only when the space host just granted `client` read access. Any
-     * failure means the viewer must not see the circle. Returns the version of
-     * the circle in the index that this answer is good for.
+     * Succeeds only when `client` may read the circle. Any failure means that they
+     * must not see it. Returns the version of the circle in the index that this
+     * answer is good for. Asks the space host, unless the index knows.
      */
+    check(client: Client, uri: string): Effect.Effect<number, AtprotoError>
+    /** Like `check`, but always asks, and so has everything written until now. */
     sync(client: Client, uri: string): Effect.Effect<number, AtprotoError>
     /**
      * Changes before anything new about the circle is written to the index. If
-     * it's still the one `sync` returned, everything read in between was there
+     * it's still the one `check` returned, everything read in between was there
      * when the space host said yes.
      */
     version(uri: string): number
@@ -39,7 +42,7 @@ export class SpaceSync extends Context.Service<
     SpaceSync,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
-      const atproto = yield* Atproto
+      const updates = yield* SpaceUpdates
       const records = yield* Records
       const identities = yield* Identities
       // One sync per space at a time. A slow one can't finish after a newer
@@ -162,42 +165,15 @@ export class SpaceSync extends Context.Service<
           .pipe(Effect.orDie),
       )
 
-      /**
-       * Someone who was added but hasn't written anything can't find out from
-       * their own PDS. The owner's PDS knows, so a visit of the owner brings the
-       * hints back after the index was deleted.
-       */
-      const suggestToMembers = Effect.fn('SpaceSync.suggestToMembers')(
-        function* (client: Client, ref: SpaceRef) {
-          const members = yield* attempt(async (signal) => {
-            const manager = await SpaceManager.open(client.agent, ref, {
-              policies: [MemberspacePolicyManager],
-              signal,
-            })
-            return Array.fromAsync(manager.members({ signal }))
-          })
-          yield* Effect.forEach(
-            members.filter(({ read }) => read),
-            ({ did }) =>
-              sql`INSERT INTO candidate ${sql.insert({ viewer: did, space: ref.toString() })}
-                ON CONFLICT DO NOTHING`,
-            { concurrency: 1, discard: true },
-          )
-        },
-        Effect.catch((error) => logFailure('Could not list the members of a circle', error)),
-      )
-
       const syncLocked = Effect.fnUntraced(function* (client: Client, uri: string) {
-        const space = atproto.openSpace(client, uri)
+        const { authorize, space } = updates.open(client, uri)
         // The access check. It runs inside the lock, so it is never older than
         // the data it opens up.
-        const { spaceRev } = yield* attempt((signal) => space.authorize({ signal })).pipe(
+        const spaceRev = yield* authorize().pipe(
           Effect.tapError((error) => (error.code === 'SpaceDeleted' ? forget(uri) : Effect.void)),
         )
         const known = yield* findRev(uri).pipe(Effect.orDie)
         const rev = Option.getOrUndefined(known)?.rev ?? undefined
-        // Not only when something changed: adding a member doesn't change `spaceRev`.
-        if (client.did === space.ref.spaceDid) yield* suggestToMembers(client, space.ref)
         if (spaceRev !== undefined && spaceRev === rev) return version(uri)
 
         const complete = yield* pull(space)
@@ -211,19 +187,28 @@ export class SpaceSync extends Context.Service<
         yield* sql`INSERT INTO space ${sql.insert(row)}
           ON CONFLICT (uri) DO UPDATE SET rev = excluded.rev`.pipe(Effect.orDie)
         // Pulling takes a while, and the viewer may have been removed meanwhile.
-        yield* attempt((signal) => space.authorize({ renew: true, signal }))
+        yield* authorize({ renew: true })
         return version(uri)
       })
+
+      const sync: SpaceSync['Service']['sync'] = Effect.fn('SpaceSync.sync')((client, uri) =>
+        RcMap.get(locks, uri).pipe(
+          Effect.flatMap((lock) => lock.withPermit(syncLocked(client, uri))),
+          Effect.scoped,
+          Effect.tap(updates.letIn(client.assertDid)),
+        ),
+      )
 
       return SpaceSync.of({
         forget,
         version,
-        sync: Effect.fn('SpaceSync.sync')((client, uri) =>
-          RcMap.get(locks, uri).pipe(
-            Effect.flatMap((lock) => lock.withPermit(syncLocked(client, uri))),
-            Effect.scoped,
-          ),
-        ),
+        sync,
+        check: Effect.fn('SpaceSync.check')(function* (client, uri) {
+          // Before looking, so a change after that is noticed.
+          const current = version(uri)
+          const isReader = yield* updates.isReader(uri, client.assertDid)
+          return isReader ? current : yield* sync(client, uri)
+        }),
       })
     }),
   )

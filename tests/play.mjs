@@ -173,6 +173,7 @@ export async function play({ bell, browsers }, plan, observe) {
   /** Waits until both apps know what was done, and finds what was written. */
   async function settle(done) {
     if (done.some(({ does }) => does !== 'let in' && does !== 'remove')) await catchUp()
+    if (isPrivate) await agree(done)
     for (const { does, name, text, thread } of done) {
       if (does === 'thread') {
         const made = (await threadsOf(owner)).find(({ title }) => title === titleOf(name))
@@ -185,6 +186,27 @@ export async function play({ bell, browsers }, plan, observe) {
         if (made) things.set(name, { uri: made.uri })
       }
     }
+  }
+
+  // The app that something was done in knows at once. The other one hears of it from the
+  // PDS, a few milliseconds later. If they never agree, what they show gets judged.
+  async function agree(done) {
+    const threads = [...things].filter(([, { at }]) => at).map(([name]) => name)
+    const moved = done.flatMap(({ whom }) => (whom ? [browsers[whom]] : []))
+    const isAgreed = eventually(async () => {
+      const [solid, effect] = await Promise.all([
+        Promise.all([
+          seeSolid(owner, threads),
+          ...moved.map((one) => one.solid.page(circle.solid)),
+        ]),
+        Promise.all([
+          seeEffect(owner, threads),
+          ...moved.map((one) => one.effect.api(circle.effect)),
+        ]),
+      ])
+      assert.deepEqual(solid.map(said), effect.map(said))
+    }, 3000)
+    await isAgreed.catch(() => {})
   }
 
   async function threadsOf({ effect }) {
@@ -315,6 +337,9 @@ export async function play({ bell, browsers }, plan, observe) {
     }
   }
 }
+
+/** A page's status, or what someone found in the circle. */
+const said = ({ seen, status }) => status ?? seen
 
 const isSecret = ({ key }) => key === hidden
 

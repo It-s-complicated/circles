@@ -1,5 +1,11 @@
 import { type Client, XrpcResponseError } from '@atproto/lex'
-import { listSpaces, memberspace, type SpaceClient, Spaces } from '@atproto/lex-space'
+import {
+  listSpaces,
+  memberspace,
+  type NotifyRegistration,
+  type SpaceClient,
+  Spaces,
+} from '@atproto/lex-space'
 import { SpaceRef } from '@atproto/syntax'
 import { createDidResolver } from '@atproto-labs/did-resolver'
 import { createSafeFetch } from '@atproto-labs/fetch-node'
@@ -66,9 +72,14 @@ export class Atproto extends Context.Service<
   {
     /**
      * Opens a private circle as one viewer. The reader asks the space host for
-     * a new credential, so open one per request and never share it.
+     * a new credential, so open one per request and never share it. With a
+     * `registration`, it's also asked to tell this app about changes.
      */
-    openSpace(client: Client, uri: string): CircleSpace
+    openSpace(
+      client: Client,
+      uri: string,
+      registration?: () => NotifyRegistration | undefined,
+    ): CircleSpace
     createSpace(client: Client): Effect.Effect<CircleSpace, AtprotoError>
     /** The private circles the viewer owns or has written to. */
     listSpaces(client: Client): Effect.Effect<ReadonlyArray<string>, AtprotoError>
@@ -89,15 +100,27 @@ export class Atproto extends Context.Service<
       })
 
       return Atproto.of({
-        openSpace: (client, uri) =>
-          spaces.openSpace(circleSpace, SpaceRef.parse(uri), { agent: client.agent }),
+        openSpace: (client, uri, registration) =>
+          spaces.openSpace(circleSpace, SpaceRef.parse(uri), {
+            agent: client.agent,
+            ...(registration && {
+              notifyRegistrationProvider: () => Promise.resolve(registration()),
+            }),
+          }),
         createSpace: (client) =>
           attempt((signal) =>
             spaces.createSpace(
               client.agent,
               circleSpace,
-              // Spelled out, because this is what makes the circle private.
-              { policy: memberspace.policy.$build({ publicRead: false, publicWrite: false }) },
+              {
+                policy: memberspace.policy.$build({
+                  // Spelled out, because this is what makes the circle private.
+                  publicRead: false,
+                  publicWrite: false,
+                  // Members can see each other, and the PDS says so when the list changes.
+                  publishMembers: true,
+                }),
+              },
               { signal },
             ),
           ),

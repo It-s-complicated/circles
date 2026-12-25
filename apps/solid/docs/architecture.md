@@ -7,19 +7,20 @@ rebuilds itself.
 ```
 browser ── pages, server functions ── app ── index (SQLite)
                                        ├── firehose + listRecords ── PDS   public circles
-                                       └── space credentials ────── PDS    private circles, per viewer
+                                       ├── space credentials ────── PDS    private circles, per viewer
+                                       └── notifySpaceUpdate ◄───── PDS    "this private circle changed"
 ```
 
-| Path                               | Holds                                                                              |
-| ---------------------------------- | ---------------------------------------------------------------------------------- |
-| `src/routes`, `src/components`     | Pages and UI                                                                       |
-| `src/data/api.ts`                  | Server functions: validate, check access, call `src/server`                        |
-| `src/data/circles.ts`              | The router's queries and actions over them                                         |
-| `src/server/access.ts`             | The only way to get a readable circle                                              |
-| `src/server/feeds.ts`, `thread.ts` | Reads. They take circles that `access.ts` returned                                 |
-| `src/server/index`                 | Fills the index: `records.ts` (rules), `public.ts` (firehose), `space.ts` (spaces) |
-| `src/server/auth`                  | OAuth client, sessions, the development sign-in                                    |
-| `src/atproto`                      | Where a record gets written: a public repo or a space                              |
+| Path                               | Holds                                                                                                                             |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `src/routes`, `src/components`     | Pages and UI                                                                                                                      |
+| `src/data/api.ts`                  | Server functions: validate, check access, call `src/server`                                                                       |
+| `src/data/circles.ts`              | The router's queries and actions over them                                                                                        |
+| `src/server/access.ts`             | The only way to get a readable circle                                                                                             |
+| `src/server/feeds.ts`, `thread.ts` | Reads. They take circles that `access.ts` returned                                                                                |
+| `src/server/index`                 | Fills the index: `records.ts` (rules), `public.ts` (firehose), `space.ts` (spaces). `updates.ts` knows whether a space is current |
+| `src/server/auth`                  | OAuth client, sessions, the development sign-in                                                                                   |
+| `src/atproto`                      | Where a record gets written: a public repo or a space                                                                             |
 
 ## Data contract
 
@@ -46,23 +47,29 @@ Choices the lexicon leaves open:
 
 Spaces give access control, not encryption: PDS operators and this server can read the data.
 
-1. **The space host decides, on every request.** For each private circle a request touches, the app
-   gets a delegation token with the _viewer's own_ session and exchanges it at the space host
-   (`authorizeSpaceSync`). The answer lasts for that request. A space credential that was issued
-   earlier keeps working for about ten minutes after a member is removed, so having one proves
-   nothing.
-2. **It fails closed.** A refusal, a timeout or an unreachable host all mean "not found".
+1. **The space host decides.** For a private circle that a request touches, the app gets a delegation
+   token with the _viewer's own_ session and exchanges it at the space host (`authorizeSpaceSync`).
+   A space credential that was issued earlier keeps working for about ten minutes after a member is
+   removed, so having one proves nothing.
+   **Or the index knows** (`updates.ts`). The owner's PDS publishes the member list inside the space, and
+   the same call asks it to tell this app about every change. The index only answers if all of this is true:
+   the registration is alive, the index has the newest revision it heard of, this app wrote nothing since,
+   the list names the viewer, and the viewer got a yes from a host with their own session in the last nine
+   minutes. That last one is for people who sign this app out at their PDS. The index only ever says yes.
+   Everyone else gets asked about, so an outsider can't tell a known circle from one that doesn't exist.
+2. **It fails closed.** Once the host has to be asked, a refusal, a timeout or an unreachable host all mean
+   "not found". A host that can't reach this app gets asked every time.
 3. **The same call keeps the index fresh.** It returns the space's revision. If the index has another
    one, the app lists the space's writers, copies the repos that changed, drops the ones that are
    gone, and asks for access once more, since copying takes time. A permission only counts for the state
    the index was in when the host was asked: if another request changes it before the page's data is
-   read, the read starts over (`Access.read`). There is no background sync, and one person's session is
-   never used on behalf of another.
+   read, the read starts over (`Access.read`). There is no background sync: news from
+   the host only makes the next request ask. One person's session is never used on behalf of another.
 4. **Reads need proof.** `feeds.ts` and `thread.ts` take a `ReadableCircle`, which only `access.ts`
    can make.
 5. **A list of possible circles is only a hint.** `space_hints` remembers which spaces to ask about
-   for an account (from `listSpaces`, the owner's member list, and visited links). Every hint is
-   checked as in 1, and a refused one is deleted.
+   for an account (from `listSpaces`, members added here, and visited links), and so does every member
+   list in the index. Every one is checked as in 1, and a refused hint is deleted.
 6. **Not found is one answer.** An unknown circle, a private one, a deleted one and a thread that isn't
    in the circle take the same path to the same 404. Pages wait for the answer before the first byte
    (`renderMode: 'async'`), so the status is right too.
@@ -90,8 +97,12 @@ Consequences to know about:
 - A removed member who got a credential from their PDS outside this app can keep reading the space at
   its host until that runs out, about ten minutes. That is how the beta works.
 - A page that is already open keeps showing what it loaded until the next request.
-- A member added outside this app sees the circle after opening its link, or once the owner has
-  signed in here: atproto has no "spaces I was added to" call.
+- A member added outside this app sees the circle after opening its link, or once another member has
+  opened it here: atproto has no "spaces I was added to" call.
+- When news from a space host gets lost, a removed member can read on here for up to nine minutes. If it
+  arrives, that takes milliseconds.
+- Circles whose owner's PDS doesn't publish the member list work, but their members get asked about on
+  every request. That includes all circles made before December 25, 2026.
 - Members can write to their own repo in a space even after they were removed. Nobody sees it, because
   the host no longer lists them.
 
@@ -109,8 +120,8 @@ need a relay or Tap in front of the same `records.ts`.
   this project uses with `ssr: true`: circles are public reading material and should show up before
   JavaScript does.
 - **`eslint-plugin-solid` `v2-strict`**, plus Oxlint's `correctness` and `suspicious`.
-- **No Jetstream for spaces.** The per-request check above already brings the revision, and a
-  second service would hold a copy of every private circle.
+- **No Jetstream for spaces.** The space host already says when something changed, and a second service
+  would hold a copy of every private circle.
 - **Accounts belong to the PDS.** Signing up uses its own OAuth screen (`prompt=create`). The app never
   sees a password, except the seeded one in development.
 - **Moderation hides, it doesn't delete.** Of the owner's `override` records the app knows hide, lock and

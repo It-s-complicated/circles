@@ -57,8 +57,9 @@ const maxAttempts = 5
 const maxCandidates = 100
 
 /**
- * The only way to read a private circle. The circle's space host decides, on
- * every request, with a credential issued to the viewer for that request. If it
+ * The only way to read a private circle. The circle's space host decides, with a
+ * credential issued to the viewer for this request, unless the index has a current
+ * copy of the member list with the viewer on it (see `SpaceUpdates`). If the host
  * says no or doesn't answer, the circle isn't there.
  */
 export class Access extends Context.Service<
@@ -107,7 +108,9 @@ export class Access extends Context.Service<
       const findCandidates = SqlSchema.findAll({
         Request: Did,
         Result: Schema.Struct({ space: Schema.String }),
-        execute: (viewer) => sql`SELECT space FROM candidate WHERE viewer = ${viewer}`,
+        execute: (viewer) => sql`
+          SELECT space FROM candidate WHERE viewer = ${viewer}
+          UNION SELECT space FROM member WHERE did = ${viewer}`,
       })
 
       const suggest = (viewer: Did, space: string) =>
@@ -136,7 +139,7 @@ export class Access extends Context.Service<
         const granted = yield* Effect.forEach(
           [...candidates].slice(0, maxCandidates),
           (space) =>
-            spaceSync.sync(client.value, space).pipe(
+            spaceSync.check(client.value, space).pipe(
               Effect.map((version): ReadonlyArray<Granted> => [{ space, version }]),
               Effect.catch((error) =>
                 (error.code === 'SpaceNotFound' ? dismiss(viewer.did, space) : Effect.void).pipe(
@@ -184,7 +187,7 @@ export class Access extends Context.Service<
           .pipe(Effect.mapError(() => new CircleNotFound()))
 
         const space = spaceUri(owner, ref.key)
-        const version = yield* spaceSync.sync(client, space).pipe(
+        const version = yield* spaceSync.check(client, space).pipe(
           Effect.tapError((error) =>
             error.code === undefined
               ? logFailure('A private circle could not be checked', error)

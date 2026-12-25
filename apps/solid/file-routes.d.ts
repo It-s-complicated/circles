@@ -138,6 +138,18 @@ declare module "virtual:file-routes" {
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/solid-and-effect"), Extract<"default", keyof typeof import("./src/routes/solid-and-effect")>>>;
       $$route?: undefined;
+    },
+    {
+      path: "/xrpc/com.atproto.space.confirmRegistration";
+      page: false;
+      $POST: FileRouteLazyRef<Pick<typeof import("./src/routes/xrpc/com.atproto.space.confirmRegistration"), Extract<"POST", keyof typeof import("./src/routes/xrpc/com.atproto.space.confirmRegistration")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/xrpc/com.atproto.space.notifySpaceUpdate";
+      page: false;
+      $POST: FileRouteLazyRef<Pick<typeof import("./src/routes/xrpc/com.atproto.space.notifySpaceUpdate"), Extract<"POST", keyof typeof import("./src/routes/xrpc/com.atproto.space.notifySpaceUpdate")>>>;
+      $$route?: undefined;
     }
   ];
   export default routes;

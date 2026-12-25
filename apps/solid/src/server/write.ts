@@ -20,6 +20,7 @@ import { memberships, spaceHints, votes } from './db/schema.ts'
 import { hint } from './discover.ts'
 import { commitIndexed } from './index/public.ts'
 import { isSpaceUri } from './index/records.ts'
+import { noteWrite } from './index/updates.ts'
 import { spaces } from './network.ts'
 import type { ThreadDetail } from './thread.ts'
 
@@ -37,6 +38,7 @@ async function write(
     ? spaceRepo(spaces.openSpace(circleSpace, space, { agent }))
     : publicRepo(new Client(agent))
   const { rev } = await repo.write(build(repo))
+  if (space) noteWrite(space)
   if (rev) await commitIndexed(agent.did, rev)
 }
 
@@ -51,7 +53,8 @@ export async function createCircle(
   const agent = await access.agent()
   let space: SpaceRefString | null = null
   if (input.private) {
-    const policy = memberspace.policy.$build({})
+    // Members can see each other, and the PDS says so when the list changes.
+    const policy = memberspace.policy.$build({ publishMembers: true })
     const created = await spaces.createSpace(agent, circleSpace, { skey: key, policy })
     space = created.uri
     hint(agent.did, space)
@@ -232,6 +235,7 @@ export async function addMember(
 ): Promise<void> {
   const manager = await manage(access, circle)
   await manager.putMembers([{ did, read: true, write: true }])
+  noteWrite(requireSpace(circle))
   hint(did, requireSpace(circle))
 }
 
@@ -242,9 +246,11 @@ export async function removeMember(
 ): Promise<void> {
   const manager = await manage(access, circle)
   await manager.removeMembers([did])
+  noteWrite(requireSpace(circle))
   // If they were writing just then, the PDS can still list them as a writer, and
   // everyone else would keep seeing what they wrote.
   await new SpaceManager(manager.agent, manager.ref).removeWriter(did)
+  noteWrite(requireSpace(circle))
   db.delete(spaceHints)
     .where(and(eq(spaceHints.did, did), eq(spaceHints.space, requireSpace(circle))))
     .run()
