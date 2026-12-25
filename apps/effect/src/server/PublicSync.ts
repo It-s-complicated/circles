@@ -147,10 +147,6 @@ export class PublicSync extends Context.Service<
           { concurrency: 'unbounded' },
         )
         const answers = lists.filter(Option.isSome).map(({ value }) => value)
-        // Nobody is gone just because their PDS didn't answer.
-        const listed = new Set(answers.flatMap(({ repos }) => repos.map(({ did }) => did)))
-        const gone =
-          answers.length < pdses.length ? [] : [...heads.keys()].filter((did) => !listed.has(did))
         // The ones that failed go last. Otherwise a repo that never arrives would use up
         // the time of those behind it, every time.
         const refreshAll = (dids: ReadonlyArray<Did>) => {
@@ -168,7 +164,24 @@ export class PublicSync extends Context.Service<
           },
           { concurrency: 'unbounded', discard: true },
         )
-        yield* refreshAll(gone)
+        const listed = new Set(answers.flatMap(({ repos }) => repos.map(({ did }) => did)))
+        const unlisted = [...heads.keys()].filter((did) => !listed.has(did))
+        // Nobody is gone just because their PDS didn't answer, or because it's unclear which it is.
+        const isGone = (did: Did) =>
+          identities.home(did).pipe(
+            Effect.map(
+              Option.match({
+                onNone: () => true,
+                onSome: (home) => answers.some(({ pds }) => pds === home),
+              }),
+            ),
+            Effect.orElseSucceed(() => false),
+          )
+        yield* refreshAll(
+          answers.length === pdses.length
+            ? unlisted
+            : yield* Effect.filter(unlisted, isGone, { concurrency: 8 }),
+        )
       })
       yield* compare.pipe(Effect.orDie)
       yield* compare.pipe(

@@ -48,6 +48,8 @@ export default defineConfig({
     include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
     // The tests talk to a real PDS, which takes a while on a small machine.
     testTimeout: 60_000,
+    // Each worker has ports of its own, and there are eight sets of them.
+    maxWorkers: 8,
   },
   staged: { '*': 'effect-tsgo vp check --fix' },
   fmt: {
