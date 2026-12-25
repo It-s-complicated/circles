@@ -55,7 +55,7 @@ function follow(pds: Pds): { ready: Promise<void>; firehose: Firehose } {
   const firehose = new Firehose({
     service: pds.internalUrl.replace(/^http/, 'ws'),
     idResolver: new IdResolver({ plcUrl: env.PLC_URL }),
-    // Everything comes from the PDS that holds the accounts, which `isHere` makes
+    // Everything comes from the PDS that holds the accounts, which `pdsOf` makes
     // sure of. It has their keys, so signatures would prove nothing more. Events
     // from a relay would need these checks.
     unauthenticatedCommits: true,
@@ -166,17 +166,9 @@ function follow(pds: Pds): { ready: Promise<void>; firehose: Firehose } {
     return dids
   }
 
-  /**
-   * Whether an account lives on this PDS. The answer may be up to an hour old if
-   * it's yes. Whoever moved away can't write here any more, so that does no harm.
-   */
-  async function isHere(did: DidString): Promise<boolean> {
-    return (await pdsOf(did)) === pds || (await pdsOf(did, { noCache: true })) === pds
-  }
-
   /** Brings the index in line with what this PDS says about an account now. */
   async function syncRepo(did: DidString): Promise<void> {
-    const home = await pdsOf(did, { noCache: true })
+    const home = await pdsOf(did)
     if (home === pds && (await isActive(did))) await copyRepo(did)
     // Whoever moved to another PDS is gone here, and not there. Its records stay.
     else if (home === pds || home === null) forgetRepo(did)
@@ -223,7 +215,8 @@ function follow(pds: Pds): { ready: Promise<void>; firehose: Firehose } {
       missed.delete(event.did)
       return
     }
-    if (!(await isHere(event.did))) return
+    // Someone who moved away may still have an account here.
+    if ((await pdsOf(event.did)) !== pds) return
     if (event.event === 'create' || event.event === 'update') {
       indexRecord(event.uri.toString(), event.record)
     } else if (event.event === 'delete') {

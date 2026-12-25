@@ -24,7 +24,7 @@ export async function startSignIn(handle: string, returnTo: string): Promise<Res
   try {
     // Nobody here would see what someone on a PDS that isn't followed writes.
     const { did } = await oauthClient.identityResolver.resolve(handle)
-    if ((await pdsOf(did, { noCache: true })) === null) {
+    if ((await pdsOf(did)) === null) {
       return signInAgain({ error: 'elsewhere', handle }, returnTo)
     }
   } catch (error) {

@@ -36,11 +36,12 @@ export const followedPdses: Pds[] = [
 
 /**
  * The PDS that has an account, if this app follows it. The account's DID document
- * decides, so no PDS can speak for somebody else's people.
+ * decides, so no PDS can speak for somebody else's people. It's looked up each time: the
+ * cache keeps answers for an hour, and people move.
  */
-export async function pdsOf(did: DidString, options = { noCache: false }): Promise<Pds | null> {
+export async function pdsOf(did: DidString): Promise<Pds | null> {
   try {
-    const { pds } = extractAtprotoData(await didResolver.resolve(did, options))
+    const { pds } = extractAtprotoData(await didResolver.resolve(did, { noCache: true }))
     const url = pds?.serviceEndpoint
     const origin = url && URL.canParse(url) ? new URL(url).origin : null
     return followedPdses.find((followed) => followed.url === origin) ?? null
