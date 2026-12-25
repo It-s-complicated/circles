@@ -5,7 +5,9 @@ any change that reads or writes circles.
 
 - Get circles from `currentAccess()` only. Never query `circles`, `threads`, `posts`, `votes` or
   `memberships` for a page without a `ReadableCircle`.
-- Never keep an access decision, or anything that depends on one, beyond the request.
+- Never keep an access decision, or anything that depends on one, beyond the request. The one exception
+  is `isKnownReader` in `updates.ts`, and it may only ever say yes.
+- After writing to a space or changing its members, call `noteWrite`, so that the next request asks.
 - Unknown and forbidden must be the same answer: same status, same text, same work.
 - Resolve every target of a write (thread, parent comment, vote subject) inside a circle that this
   request may read. An address from the browser is not proof of anything.

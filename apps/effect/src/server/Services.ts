@@ -7,6 +7,7 @@ import { Index } from './Index.ts'
 import { PublicSync } from './PublicSync.ts'
 import { Records } from './Records.ts'
 import { SpaceSync } from './SpaceSync.ts'
+import { SpaceUpdates } from './SpaceUpdates.ts'
 
 /**
  * Everything behind the API. Still open are `Agents` (how people sign in),
@@ -15,5 +16,6 @@ import { SpaceSync } from './SpaceSync.ts'
 export const layer = Circles.layer.pipe(
   Layer.provideMerge(Layer.mergeAll(Access.layer, Index.layer, PublicSync.layer)),
   Layer.provideMerge(SpaceSync.layer),
+  Layer.provideMerge(SpaceUpdates.layer),
   Layer.provideMerge(Layer.mergeAll(Records.layer, Identities.layer, Atproto.layer)),
 )

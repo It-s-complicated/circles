@@ -179,7 +179,11 @@ async function seedCircle(
 async function openSpace(owner: Client, skey: string, members: Client[]): Promise<void> {
   try {
     // Spelled out, because this is what makes the circle private.
-    const policy = memberspace.policy.$build({ publicRead: false, publicWrite: false })
+    const policy = memberspace.policy.$build({
+      publicRead: false,
+      publicWrite: false,
+      publishMembers: true,
+    })
     await SpaceClient.createSpace(owner.agent, circleSpace, { skey, policy }, { safeFetch: fetch })
   } catch (error) {
     if (!isCode(error, 'SpaceAlreadyExists')) throw error

@@ -12,7 +12,7 @@ browser ──HTTP──► src/entry.server.ts
    ┌────────────────────┼───────────────────────────┐
    ▼                    ▼                           ▼
  user's PDS ──firehose─► PublicSync ─► index ◄─ SpaceSync ◄─ space host
-                                       (SQLite)    (as the viewer, per request)
+                                       (SQLite)    (as the viewer, when it changed)
 ```
 
 ## Data
@@ -35,20 +35,22 @@ A public account on another PDS can't sign in and isn't indexed. Names in URLs a
 
 ## Access to private circles
 
-The space host is the only authority on who may read. The app never decides from its own data.
+The space host is the only authority on who may read. The app asks it, or answers from a copy of its member list that it knows to be current.
 
-1. `Access` works out, for one request, which private circles the viewer may read. It uses the viewer's own session to get a **new** space credential from the space host for each circle in question. Nothing is cached between requests, so a removed member is refused on their next request. If the host doesn't answer, the answer is no.
+1. `Access` works out, for one request, which private circles the viewer may read. It uses the viewer's own session to get a **new** space credential from the space host for each circle in question. If the host doesn't answer, the answer is no. Circles that `SpaceUpdates` knows to be current are the exception, see below.
 2. With that credential `SpaceSync` pulls what changed in the space since the last read. The app has no background job and no stored credential that can read a private circle while nobody entitled to it is asking.
 3. The result is a `Visibility` value. Only `Access` can make one, and every read on `Index` requires one. The SQL for every read joins `circle` and filters on it.
 4. A private circle the viewer can't read, and a circle that doesn't exist, take the same path and give the same response: `CircleNotFound`, status 404, no hint about which it was. URLs have the same shape for both kinds of circle, and private keys are random enough to say nothing. The time a response takes depends on the space host and can't be made identical. The host also tells anyone who already knows a space's exact URI when it was deleted.
 
 One lock per space covers the access check and the sync, in that order. A slow sync can't finish after a newer one and put back what it removed, and the check is never older than the data. After pulling something the credential is renewed before anything is released, because the viewer may have been removed meanwhile. The index can still change between the check and the read, when someone else's sync brings in something new. So a read runs inside `Access.all` or `Access.circle`, which compare the version of the circle afterwards and start over when it moved. Everything in a response was there when the space host said yes to this viewer.
 
-The guarantee is a fresh check for every request. An open page follows within a minute, or once it reaches the server again. What someone copied can't be taken back.
+The owner's PDS publishes the member list inside the space, where `SpaceSync` copies it like any other record. Each time the app asks for access, it also asks the space host to call `notifySpaceUpdate` when something changes. `SpaceUpdates` then lets the index answer, if all of this is true: the registration is alive, the index has the newest revision the host spoke of, this app wrote nothing since, the list names the viewer, and the viewer got a yes from a host with their own session in the last nine minutes. That last one is for people who sign this app out at their PDS. A notification copies nothing, because that takes someone who may read the circle. It only makes the next request ask. The index only ever says yes. Everyone else gets asked about, so an outsider can't tell a known circle from one that doesn't exist.
+
+So a removal counts at once in this app, and within milliseconds when it was made in another one. If the news gets lost, it counts after nine minutes. A space host that can't reach this app, or that doesn't publish the list, is asked on every request. The latter includes all circles made before December 25, 2026. An open page follows within a minute, or once it reaches the server again. What someone copied can't be taken back.
 
 The sync always reads the full list of writers when the space changed. Whoever is missing from it loses their records here, even when the host forgot the removal (it may after 72 hours). If one writer's PDS is down, their last known records stay and the space is synced again on the next read, so one broken PDS doesn't take the circle away from everyone.
 
-A viewer's candidate circles come from `candidate`, which is filled when an owner adds a member, when a viewer opens a link and is let in, and when an owner opens a circle the index doesn't know. Their own `listSpaces` adds the circles they wrote to. A candidate only means "ask the host about this one", and it's dropped when the host says no. So after deleting the index, a member who never wrote anything sees the circle in lists again once its owner has visited, or they open its link.
+A viewer's candidate circles come from `candidate`, which is filled when an owner adds a member and when a viewer opens a link and is let in, and from the member lists in the index. Their own `listSpaces` adds the circles they wrote to. A candidate only means "ask about this one", and it's dropped when the host says no. So after deleting the index, a member who never wrote anything sees the circle in lists again once another member has visited, or they open its link.
 
 Pages are rendered per request with a client that forwards only that request's cookie to the API, so server rendering has no read path of its own. Pages and API responses are `Cache-Control: private, no-store`. The router doesn't save page state in `history.state`. Signing in or out reloads the page, and tabs tell each other which account they show (`src/client/account.ts`), so every other tab reloads too. Private circles and threads have the page title of one that doesn't exist, because browsers keep titles in their history. Every query on an open page runs again each minute, so what someone may no longer read goes away. When there is no answer, because the server or a PDS can't be reached, the page keeps what it shows and says that it's out of date. A refusal is final until the server says yes again: a connection that drops after it brings nothing back (`lastAnswer` in `src/components/states.ts`).
 

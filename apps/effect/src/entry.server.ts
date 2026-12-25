@@ -11,6 +11,7 @@ import * as Services from './server/Services.ts'
 import { Sessions } from './server/Sessions.ts'
 import { Settings } from './server/Settings.ts'
 import { SignInRoutes } from './server/SignInRoutes.ts'
+import { SpaceUpdateRoutes } from './server/SpaceUpdates.ts'
 
 // The quick switch exists in `pnpm dev` only. A build replaces the
 // condition with false and drops the import with everything behind it.
@@ -28,6 +29,7 @@ const Platform = Layer.mergeAll(
 export default Layer.mergeAll(
   ApiRoutes,
   SignInRoutes,
+  SpaceUpdateRoutes,
   Pages,
   SecurityHeaders,
   RequestLogs,

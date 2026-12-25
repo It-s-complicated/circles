@@ -139,7 +139,7 @@ const NewCirclePageNoDeps = Html.component({
               choice(
                 true,
                 'Private',
-                'Only people you add can see it or find out that it exists. That controls access, it isn’t encryption: whoever runs this app or a member’s server could still read it.',
+                'Only people you add can see it or find out that it exists. They can also find out who else is in it. This controls access, it isn’t encryption: whoever runs this app or a member’s server could still read it.',
               ),
               h.p.class('text-sm text-muted').children('You can’t change this later.'),
             ),

@@ -52,7 +52,11 @@ test('a private circle works across both apps, and closes in both at once', asyn
 
   // Tobias answers the thread in Solid, and Hal answers the answer in Effect.
   await tobias.solid.submit(inSolid, 'submitComment', { text: 'They are labelled.' })
-  const seen = (await hal.effect.api(inEffect)).body
+  const seen = await eventually(async () => {
+    const { body } = await hal.effect.api(inEffect)
+    assert.equal(body.comments.length, 1)
+    return body
+  })
   const [answer] = seen.comments
   assert.equal(seen.thread.text, 'None of them are mine.')
   assert.equal(answer.text, 'They are labelled.')
@@ -61,10 +65,12 @@ test('a private circle works across both apps, and closes in both at once', asyn
   assert.equal((await hal.effect.api(`${inEffect}/comments`, 'POST', reply)).status, 200)
   const vote = { subject: seen.thread.uri, direction: 'up' }
   assert.equal((await tobias.effect.api(`${at.effect}/vote`, 'PUT', vote)).status, 204)
-  const { html } = await tobias.solid.page(inSolid)
-  assert.ok(html.includes('In Klingon.'))
-  assert.equal(Object.keys(scoresIn(html)).length, 2)
-  assert.match(html, /<output[^>]*>1</)
+  await eventually(async () => {
+    const { html } = await tobias.solid.page(inSolid)
+    assert.ok(html.includes('In Klingon.'))
+    assert.equal(Object.keys(scoresIn(html)).length, 2)
+    assert.match(html, /<output[^>]*>1</)
+  })
 
   // Nobody else can tell that it exists.
   for (const outsider of [petra, visitor]) {
@@ -79,8 +85,8 @@ test('a private circle works across both apps, and closes in both at once', asyn
 
   // Tobias removes Hal in Effect. Solid, which let Hal in, notices as well.
   assert.equal((await tobias.effect.api(`${at.effect}/members/hal.test`, 'DELETE')).status, 204)
-  assert.equal((await hal.solid.page(at.solid)).status, 404)
   assert.equal((await hal.effect.api(at.effect)).status, 404)
+  await eventually(async () => assert.equal((await hal.solid.page(at.solid)).status, 404), 2000)
   const left = await tobias.solid.page(at.solid)
   assert.equal(left.status, 200)
   assert.ok(!left.html.includes(title), 'What Hal wrote left with him')
@@ -159,15 +165,19 @@ test('what an owner hides in one app is hidden in the other', async () => {
   }
 
   await moderate('hide')
-  assert.deepEqual(await forWren(), [false, false])
+  await eventually(async () => assert.deepEqual(await forWren(), [false, false]))
   assert.ok((await priya.solid.page(at.solid)).html.includes(title))
   const { uri: subject } = (await priya.effect.api(inEffect)).body.thread
   const restored = { subject, action: 'unhide' }
   assert.equal((await priya.effect.api(`${inEffect}/moderation`, 'PUT', restored)).status, 204)
-  assert.deepEqual(await forWren(), [true, true])
+  await eventually(async () => assert.deepEqual(await forWren(), [true, true]))
 
   await moderate('lock')
   const comment = { text: 'It is raining.', replyTo: null, thread: subject }
+  await eventually(async () => {
+    const { body } = await wren.effect.api(inEffect)
+    assert.equal(body.thread.isLocked, true)
+  })
   assert.equal((await wren.effect.api(`${inEffect}/comments`, 'POST', comment)).status, 403)
   assert.equal((await priya.effect.api(`${inEffect}/comments`, 'POST', comment)).status, 200)
 })

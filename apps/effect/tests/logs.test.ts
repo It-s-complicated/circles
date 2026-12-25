@@ -65,7 +65,10 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('logs
 
   it.effect('a PDS that does not answer is in the logs, the circle asked about is not', () =>
     Effect.gen(function* () {
-      const { app, key, owner, path } = yield* makeCircle('log-offline')
+      const { app, owner } = yield* makeCircle('log-offline')
+      // The app would know about the circle that was just made without asking.
+      const key = '3zzzzzzzzzzz2'
+      const path = `/api/circles/${owner.name}/${key}`
       const offline = vi
         .spyOn(owner.client.agent, 'fetchHandler')
         .mockRejectedValue(new Error(`No answer about ${path}`))

@@ -4,7 +4,7 @@ import type { AccountAgent } from '@atproto/lex-client'
 import type { DidString } from '@atproto/lex'
 import { isRecordKeyString, XrpcResponseError } from '@atproto/lex'
 import type { SpaceRefString } from '@atproto/lex-space'
-import { delegationTokenProviderFor, SpaceRef } from '@atproto/lex-space'
+import { SpaceRef } from '@atproto/lex-space'
 import { and, asc, eq } from 'drizzle-orm'
 
 import { PRIVATE_KEY_PREFIX } from '@/data/address.ts'
@@ -13,11 +13,11 @@ import * as de from '@/lexicons/de.ts'
 import { agentFor } from './auth/agent.ts'
 import type { Session } from './auth/session.ts'
 import { db } from './db/client.ts'
-import { circles, spaceHints } from './db/schema.ts'
+import { circles, spaceHints, spaceMembers } from './db/schema.ts'
 import { hint } from './discover.ts'
 import { forgetSpace, indexVersion, isIndexed, syncSpace } from './index/space.ts'
+import { isKnownReader, noteLetIn, openWatched } from './index/updates.ts'
 import { logFailure } from './log.ts'
-import { spaces } from './network.ts'
 
 const circleSpace = de.einzelmensch.circles.circle
 const CHECK_TIMEOUT = 8000
@@ -102,8 +102,11 @@ export class Access {
   /** Every private circle the viewer can read. */
   async privateCircles(): Promise<ReadableCircle[]> {
     if (!this.viewerDid) return []
-    const hints = db.select().from(spaceHints).where(eq(spaceHints.did, this.viewerDid)).all()
-    const found = await Promise.all(hints.map(({ space }) => this.#private(space)))
+    const candidates = [spaceHints, spaceMembers].flatMap((table) =>
+      db.select({ space: table.space }).from(table).where(eq(table.did, this.viewerDid!)).all(),
+    )
+    const spacesToCheck = new Set(candidates.map(({ space }) => space))
+    const found = await Promise.all([...spacesToCheck].map((space) => this.#private(space)))
     return found
       .filter((circle) => circle !== null)
       .toSorted((a, b) => a.name.localeCompare(b.name))
@@ -133,26 +136,33 @@ export class Access {
   }
 
   /**
-   * Asks the space host whether it lets the viewer in right now, and brings the
-   * index up to date if it does. A credential from an earlier request would
+   * Whether the viewer may read a space. The index knows as long as the space host
+   * tells this app about changes. Otherwise the host decides, and the index is
+   * brought up to date if it says yes. A credential from an earlier request would
    * still work after the viewer was removed, so each check gets a new one.
    */
   async #ask(space: SpaceRefString, answers: Answers): Promise<boolean> {
     const signal = AbortSignal.timeout(CHECK_TIMEOUT)
     try {
-      const reader = spaces.openReader(circleSpace, space, {
-        delegationTokenProvider: delegationTokenProviderFor(await this.agent()),
-      })
+      // First, because it notices when the sign-in is over.
+      const agent = await this.agent()
+      const { did } = agent
+      if (isKnownReader(space, did)) {
+        answers.versions.set(space, indexVersion(space))
+        return true
+      }
+      const { authorize, reader } = openWatched(space, agent)
       let copied: string | undefined
       for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
         const version = indexVersion(space)
-        const { spaceRev = '' } = await reader.authorize({ signal, renew: attempt > 0 })
+        const spaceRev = await authorize({ signal, renew: attempt > 0 })
         // The answer may be older than what another request indexed meanwhile.
         if (indexVersion(space) !== version) continue
         // Even if someone's records couldn't be copied, whoever left is gone.
         if (isIndexed(space, spaceRev) || copied === spaceRev) {
           answers.versions.set(space, version)
-          hint(this.viewerDid!, space)
+          noteLetIn(did)
+          hint(did, space)
           return true
         }
         await syncSpace(reader, spaceRev, signal)

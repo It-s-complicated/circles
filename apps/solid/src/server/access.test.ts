@@ -1,8 +1,12 @@
 import { mkdtemp, rm } from 'node:fs/promises'
+import type { Server } from 'node:http'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { json } from 'node:stream/consumers'
 import type { DidString } from '@atproto/lex'
 import { Client } from '@atproto/lex'
+import { MemberspacePolicyManager, SpaceManager } from '@atproto/lex-space'
 import { SpaceRef } from '@atproto/syntax'
 import type { Network } from '@circles/network/network'
 import { startNetwork } from '@circles/network/network'
@@ -11,7 +15,7 @@ import type { PersonName } from '@circles/network/world'
 import { circles } from '@circles/network/world'
 import { createRequestEvent } from '@solidjs/web'
 import { provideRequestEvent } from '@solidjs/web/storage'
-import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vite-plus/test'
 
 import { addressKey } from '../data/address.ts'
 import type { CircleAddress, ThreadAddress } from '../data/address.ts'
@@ -25,6 +29,8 @@ const secrets = [CIRCLE, seeded.description, ...seeded.threads.map(({ title }) =
 
 let dataDir: string
 let network: Network
+/** Where the PDS tells the app that a circle changed. */
+let updates: Server
 // These read from the PDS as soon as they are imported, so it has to run first.
 let data: typeof import('../data/api.ts')
 let access: typeof import('./access.ts')
@@ -87,6 +93,49 @@ function form(fields: Record<string, string>): FormData {
   return body
 }
 
+/** Changes the member list on the PDS, as another app would. */
+async function inAnotherApp(change: 'add' | 'remove', user: PersonName): Promise<void> {
+  const space = new SpaceRef(circle.owner, 'de.einzelmensch.circles.circle', circle.key.slice(1))
+  const manager = await SpaceManager.open(await dev.devAgent(circle.owner), space, {
+    policies: [MemberspacePolicyManager],
+  })
+  const did = dids.get(user)!
+  if (change === 'add') await manager.putMembers([{ did, read: true, write: true }])
+  else await manager.removeMembers([did])
+}
+
+/** How often space hosts were asked for access meanwhile. */
+async function questions(run: () => Promise<unknown>): Promise<number> {
+  const spy = vi.spyOn(globalThis, 'fetch')
+  await run()
+  const asked = spy.mock.calls.filter(([input]) => {
+    const url = input instanceof Request ? input.url : String(input)
+    return url.includes('authorizeSpaceSync')
+  })
+  spy.mockRestore()
+  return asked.length
+}
+
+const post = (body: unknown) =>
+  new Request('http://app', { method: 'POST', body: JSON.stringify(body) })
+
+const isOpenTo = async (user: PersonName) =>
+  (await as(user, () => data.loadCircle(circle))) !== null
+
+async function listenForUpdates(): Promise<void> {
+  const { confirmRegistration, receiveUpdate } = await import('./index/updates.ts')
+  const methods = { confirmRegistration, notifySpaceUpdate: receiveUpdate }
+  updates = createServer(async (incoming, outgoing) => {
+    const method = Object.entries(methods).find(([name]) => incoming.url!.endsWith(`.${name}`))!
+    const response = await method[1](post(await json(incoming)))
+    outgoing.writeHead(response.status, { 'content-type': 'application/json' })
+    outgoing.end(await response.text())
+  })
+  await new Promise<void>((resolve) => {
+    updates.listen(3120, resolve)
+  })
+}
+
 beforeAll(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'circles-access-'))
   network = await startNetwork({ dataDir, plcPort: 3122, pdsPort: 3121 })
@@ -94,6 +143,7 @@ beforeAll(async () => {
   data = await import('../data/api.ts')
   access = await import('./access.ts')
   dev = await import('./auth/dev.ts')
+  await listenForUpdates()
   const { publicIndexReady } = await import('./index/public.ts')
   const { discoverSpaces } = await import('./discover.ts')
   await publicIndexReady
@@ -116,6 +166,8 @@ beforeAll(async () => {
 afterAll(async () => {
   const { stopPublicIndex } = await import('./index/public.ts')
   await stopPublicIndex()
+  updates.closeAllConnections()
+  updates.close()
   await network.close()
   await rm(dataDir, { recursive: true })
 })
@@ -478,4 +530,147 @@ it('orders the comments of a thread the same way at every level', async () => {
     ['nonsense', 'top'].map((sort) => as('juno', () => data.loadThread(address, sort))),
   )
   expect(nonsense).toEqual(best)
+})
+
+// Last, because the PDS refuses what seems to come from the future once time is back.
+describe('the copy of a member list', () => {
+  const MINUTE = 60_000
+  const later = (minutes: number) =>
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + minutes * MINUTE })
+
+  beforeAll(async () => {
+    // Someone who never wrote anything here.
+    await inAnotherApp('add', 'petra')
+  })
+  afterAll(() => {
+    vi.useRealTimers()
+  })
+
+  it('answers while nothing changes, for whoever is on it', async () => {
+    for (const user of ['odessa', 'milo', 'petra'] as const) await everythingFor(user)
+    for (const user of ['odessa', 'milo', 'petra'] as const) {
+      expect(await questions(() => everythingFor(user))).toBe(0)
+      expect(await everythingFor(user)).toContain(CIRCLE)
+    }
+  })
+
+  it('leads someone to a circle they were added to in another app', async () => {
+    await inAnotherApp('remove', 'petra')
+    await vi.waitFor(async () => expect(await isOpenTo('petra')).toBe(false))
+    await inAnotherApp('add', 'petra')
+    await vi.waitFor(async () => {
+      await everythingFor('odessa')
+      const viewer = await as('petra', () => data.loadViewer())
+      expect(viewer!.circles.map(({ name }) => name)).toContain(CIRCLE)
+    })
+  })
+
+  it('never says no by itself, so that nobody learns that there is one', async () => {
+    await inAnotherApp('remove', 'petra')
+    await vi.waitFor(async () => expect(await isOpenTo('petra')).toBe(false))
+    await everythingFor('odessa')
+    const unknown = { ...circle, key: '!3zzzzzzzzzzz2' }
+    for (const address of [circle, unknown]) {
+      expect(await questions(() => as('petra', () => data.loadCircle(address)))).toBe(1)
+    }
+  })
+
+  it('goes on being told about changes after someone was refused', async () => {
+    await everythingFor('odessa')
+    await everythingFor('milo')
+    expect(await isOpenTo('petra')).toBe(false)
+    await inAnotherApp('remove', 'milo')
+    await vi.waitFor(async () => expect(await isOpenTo('milo')).toBe(false))
+    await inAnotherApp('add', 'milo')
+    await vi.waitFor(async () => expect(await isOpenTo('milo')).toBe(true))
+  })
+
+  it('takes news only from the space host, and answers strangers all the same', async () => {
+    const { confirmRegistration, receiveUpdate } = await import('./index/updates.ts')
+    const key = circle.key.slice(1)
+    const answers = [key, '3zzzzzzzzzzz2'].flatMap((skey) => {
+      const space = new SpaceRef(circle.owner, 'de.einzelmensch.circles.circle', skey).toString()
+      const token = `${circle.owner} guessed`
+      const update = { $type: 'com.atproto.space.notifySpaceUpdate#spaceDeleted' }
+      return [
+        confirmRegistration(post({ space, token, challenge: 'x' })),
+        receiveUpdate(post({ space, token, update })),
+        receiveUpdate(post('nonsense')),
+      ]
+    })
+    const texts = (await Promise.all(answers)).map(async (one) => [one.status, await one.text()])
+    expect(new Set((await Promise.all(texts)).map(String)).size).toBe(1)
+    expect(await questions(() => everythingFor('odessa'))).toBe(0)
+  })
+
+  it('makes everyone ask again after ten minutes, whoever else is around', async () => {
+    await everythingFor('odessa')
+    await everythingFor('milo')
+    later(8)
+    expect(await questions(() => isOpenTo('milo'))).toBe(0)
+    // Keeps the copy alive for the others.
+    await as('odessa', () => data.submitVote(thread, null, 1))
+    await as('odessa', () => data.submitVote(thread, null, 0))
+    later(2)
+    expect(await questions(() => isOpenTo('odessa'))).toBeGreaterThan(0)
+    expect(await questions(() => isOpenTo('milo'))).toBe(1)
+    expect(await questions(() => isOpenTo('milo'))).toBe(0)
+  })
+
+  it('goes on being told about changes when a refusal overlaps a visit', async () => {
+    later(10)
+    // Holds back what the outsider asks until a member's visit is over.
+    const asked = Promise.withResolvers<void>()
+    const visited = Promise.withResolvers<void>()
+    const originalFetch = globalThis.fetch
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input)
+      if (url.includes('authorizeSpaceSync')) {
+        spy.mockRestore()
+        asked.resolve()
+        await visited.promise
+      }
+      return originalFetch(input, init)
+    })
+    const outsider = isOpenTo('petra')
+    await asked.promise
+    expect(await isOpenTo('milo')).toBe(true)
+    visited.resolve()
+    expect(await outsider).toBe(false)
+    expect(await questions(() => isOpenTo('milo'))).toBe(0)
+
+    await inAnotherApp('remove', 'milo')
+    await vi.waitFor(async () => expect(await isOpenTo('milo')).toBe(false))
+    await inAnotherApp('add', 'milo')
+    await vi.waitFor(async () => expect(await isOpenTo('milo')).toBe(true))
+  })
+
+  it('is out of date for ten minutes at most when the news gets lost', async () => {
+    await everythingFor('odessa')
+    await everythingFor('milo')
+    updates.closeAllConnections()
+    await new Promise((resolve) => {
+      updates.close(resolve)
+    })
+    await inAnotherApp('remove', 'milo')
+    later(10)
+    expect(await isOpenTo('milo')).toBe(false)
+    expect(await isOpenTo('odessa')).toBe(true)
+    await inAnotherApp('add', 'milo')
+
+    // The PDS doesn't accept a registration for a circle it can't confirm.
+    const name = 'Out of reach'
+    await answer('milo', () =>
+      data.submitCircle(form({ name, description: '', visibility: 'private' })),
+    )
+    const mine = await as('milo', () => data.loadCircles())
+    const found = mine.find((one) => one.circle.name === name)!.circle
+    const address = { owner: found.owner.did, key: addressKey(found) }
+    expect(await questions(() => as('milo', () => data.loadCircle(address)))).toBe(1)
+
+    await listenForUpdates()
+    later(10)
+    expect(await isOpenTo('milo')).toBe(true)
+    expect(await questions(() => isOpenTo('milo'))).toBe(0)
+  })
 })
