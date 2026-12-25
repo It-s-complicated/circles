@@ -104,13 +104,20 @@ it('keeps what someone wrote who moved to a PDS that is off, until that one is b
       .run()
   }
   await network.second!.stop()
+  const logged = vi.spyOn(console, 'error').mockReturnValue()
   try {
     publicIndex = await import('./public.ts')
     await publicIndex.publicIndexReady
+    expect(logged).toHaveBeenCalled()
     expect({ zoe: hasOldThread(zoe), gone: hasOldThread(GONE) }).toEqual({ zoe: true, gone: false })
   } finally {
+    // The app tries again every few seconds until it's back.
     await network.second!.start()
   }
+  for (const [line] of logged.mock.calls) {
+    expect(line).toMatch(/^Public circles could not be read, trying again: .*ECONNREFUSED/)
+  }
+  logged.mockRestore()
   // The other PDS has the last word: this thread isn't in her repo.
   await vi.waitFor(() => expect(hasOldThread(zoe)).toBe(false), { timeout: 20_000, interval: 100 })
 }, 40_000)
@@ -223,5 +230,9 @@ it('lets nobody sign in while it is unclear where they are', async () => {
   const start = async () => (await startSignIn('zoe.elsewhere', '/')).headers.get('location')
   expect(await start()).toMatch(`${network.second!.pdsUrl}/oauth/authorize`)
   vi.spyOn(didResolver, 'resolve').mockRejectedValue(new Error('No answer'))
+  const logged = vi.spyOn(console, 'error').mockReturnValue()
   expect(await start()).toMatch('/sign-in?error=sign-in')
+  expect(logged.mock.calls).toEqual([
+    ['An account that wants to sign in could not be looked up: Error'],
+  ])
 })
