@@ -6,7 +6,7 @@ rebuilds itself.
 
 ```
 browser ── pages, server functions ── app ── index (SQLite)
-                                       ├── firehose + listRecords ── PDS   public circles
+                                       ├── firehose + listRecords ── PDSes public circles
                                        ├── space credentials ────── PDS    private circles, per viewer
                                        └── notifySpaceUpdate ◄───── PDS    "this private circle changed"
 ```
@@ -58,7 +58,7 @@ Spaces give access control, not encryption: PDS operators and this server can re
    minutes. That last one is for people who sign this app out at their PDS. The index only ever says yes.
    Everyone else gets asked about, so an outsider can't tell a known circle from one that doesn't exist.
 2. **It fails closed.** Once the host has to be asked, a refusal, a timeout or an unreachable host all mean
-   "not found". A host that can't reach this app gets asked every time.
+   "not found". A host that can't reach this app gets asked every time. Each question waits three seconds at most.
 3. **The same call keeps the index fresh.** It returns the space's revision. If the index has another
    one, the app lists the space's writers, copies the repos that changed, drops the ones that are
    gone, and asks for access once more, since copying takes time. A permission only counts for the state
@@ -108,9 +108,22 @@ Consequences to know about:
 
 ## Public index
 
-On an empty index the app lists every repo on the PDS and reads its `garden.msg.*` records, then
-follows `subscribeRepos` from the saved cursor. After a write the app waits for that commit to
-arrive, so people see their own changes. It indexes one PDS. Following the whole network would
+The app follows a list of PDSes: its own (`PDS_URL`) and the ones in `OTHER_PDS_URLS`. On an empty
+index it lists every repo on each PDS and reads its `garden.msg.*` records, then follows
+`subscribeRepos` from the saved cursor of that PDS. After a write the app waits for that commit to
+arrive, so people see their own changes.
+
+- **A PDS only speaks for its own accounts.** Before anything is indexed, the account's DID document
+  has to name that PDS (`pdsOf`). So the old PDS of someone who moved can't delete their posts, and no
+  PDS can write as somebody else's people.
+- **The app starts without the others.** It waits for its own PDS, and ten seconds at most for another one.
+  One that is off joins when it's back, and until then the index keeps what it has of its people.
+- **What failed is tried again.** An account whose repo couldn't be read is copied again every ten
+  seconds. Until that works the cursor isn't saved, so a restart doesn't skip it.
+- **People from any other PDS can't sign in**, because nobody would see what they write in public. Private
+  circles do work with any PDS: an owner can add someone from there, who then needs another app.
+
+To stop following a PDS, take it off the list and delete the index. Following the whole network would
 need a relay or Tap in front of the same `records.ts`.
 
 ## Decisions

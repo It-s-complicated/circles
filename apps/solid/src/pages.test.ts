@@ -59,7 +59,8 @@ let thread: string
 
 beforeAll(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'circles-pages-'))
-  network = await startNetwork({ dataDir, plcPort: 3132, pdsPort: 3131 })
+  // The app isn't told about the second one.
+  network = await startNetwork({ dataDir, plcPort: 3132, pdsPort: 3131, secondPdsPort: 3133 })
   await seed(network)
   // Next to a running `pnpm dev`, so with a cache of its own.
   const flags = ['--host', '127.0.0.1', '--port', '3130', '--strictPort', '--bypass-lock']
@@ -209,6 +210,13 @@ describe('sign-in', () => {
       const elsewhere = await post('/oauth/dev', { user: 'petra', returnTo })
       expect([returnTo, elsewhere.headers.get('location')]).toEqual([returnTo, '/'])
     }
+  })
+
+  it('refuses people from a PDS that the app does not follow', async () => {
+    const response = await post('/oauth/sign-in', { handle: 'zoe.elsewhere', returnTo: '/' })
+    const location = response.headers.get('location')
+    expect(location).toMatch('/sign-in?error=elsewhere')
+    expect((await get(null, location!)).html).toContain('t read that account')
   })
 
   it('explains when a handle does not exist', async () => {

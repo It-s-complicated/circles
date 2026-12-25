@@ -35,14 +35,14 @@ For other devices in your tailnet, run `pnpm dev:https` at the root.
 
 ## Commands
 
-| Command            |                                                                        |
-| ------------------ | ---------------------------------------------------------------------- |
-| `pnpm check`       | Format, lint (with Effect's type-aware rules) and types. `--fix` fixes |
-| `pnpm check:rules` | Proves that the Effect rules really run                                |
-| `pnpm test`        | Tests against a real PLC directory and PDS                             |
-| `pnpm build`       | Production build in `dist`                                             |
-| `pnpm start`       | Runs the build. Needs `PDS_URL` and `PLC_URL`                          |
-| `pnpm preview`     | The build with a local, seeded network, like the pull request previews |
+| Command            |                                                                             |
+| ------------------ | --------------------------------------------------------------------------- |
+| `pnpm check`       | Format, lint (with Effect's type-aware rules) and types. `--fix` fixes      |
+| `pnpm check:rules` | Proves that the Effect rules really run                                     |
+| `pnpm test`        | Tests against a real PLC directory and PDS                                  |
+| `pnpm build`       | Production build in `dist`                                                  |
+| `pnpm start`       | Runs the build. Needs `PDS_URL` and `PLC_URL`. `OTHER_PDS_URLS` is optional |
+| `pnpm preview`     | The build with a local, seeded network, like the pull request previews      |
 
 ## Read on
 

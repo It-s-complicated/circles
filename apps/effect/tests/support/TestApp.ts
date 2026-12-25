@@ -66,8 +66,8 @@ const settings = Layer.effect(
     return Settings.of({
       publicUrl,
       internalUrl: publicUrl,
-      pdsUrl,
-      pdsInternalUrl: pdsUrl,
+      pds: { url: pdsUrl, internalUrl: pdsUrl },
+      otherPdses: [],
       plcUrl,
     })
   }),

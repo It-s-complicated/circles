@@ -94,11 +94,17 @@ export const handles = sqliteTable('handles', {
   resolvedAt: integer('resolved_at').notNull(),
 })
 
-/** The firehose position. One row. */
-export const publicCursor = sqliteTable('public_cursor', {
-  id: integer().primaryKey(),
+/** The position in the firehose of each PDS. */
+export const publicCursors = sqliteTable('public_cursors', {
+  pds: text().primaryKey(),
   cursor: integer().notNull(),
   savedAt: integer('saved_at').notNull(),
+})
+
+/** The accounts whose public repos are indexed, and the PDS that each one was read from. */
+export const publicRepos = sqliteTable('public_repos', {
+  did: text().$type<DidString>().primaryKey(),
+  pds: text().notNull(),
 })
 
 /** Private circles' spaces, and the revision each one is indexed at. */

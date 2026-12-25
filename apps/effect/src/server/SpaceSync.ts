@@ -137,8 +137,9 @@ export class SpaceSync extends Context.Service<
             if (head?.rev === rev) return Effect.succeed(true)
             return pullRepo(space, repo, head as SpaceReader.RepoHead | undefined).pipe(
               Effect.as(true),
-              // One member's PDS being down must not take the circle down for
+              // One member's PDS being down or slow must not take the circle down for
               // everyone else. Their last known records stay until it's back.
+              Effect.timeout('2 seconds'),
               Effect.catch((error) =>
                 logFailure('A repo in a private circle could not be pulled', error).pipe(
                   Effect.as(false),
@@ -146,7 +147,7 @@ export class SpaceSync extends Context.Service<
               ),
             )
           },
-          { concurrency: 4 },
+          { concurrency: 16 },
         )
         yield* identities.remember([space.ref.spaceDid, ...writers.keys()])
         return pulled.every(Boolean)

@@ -23,6 +23,7 @@ These are decisions for both apps. [What to build next](https://github.com/It-s-
 9. **Thread titles, posts and comments.** When writing, allow 200 graphemes for a thread title, 40,000 for an opening post and 10,000 for a comment or reply. Show the remaining count as each field approaches its limit. When reading, accept valid records up to the shared lexicon limits of 500 graphemes for [titles](../packages/lexicons/definitions/garden/msg/thread.json) and 100,000 for [opening posts, comments and replies](../packages/lexicons/definitions/garden/msg/post.json).
 10. **Private page titles and link previews.** Use generic, branded browser titles such as “Thread · Circles” and “Members · Circles” on private pages, even for signed-in members. Keep private circle names and thread titles out of URLs. Use generic metadata and link previews that reveal neither private content nor whether the resource exists. Keep public page titles descriptive.
 11. **Following and leaving.** Use Follow and Unfollow for Home feed subscriptions in both public and private circles. Explain that unfollowing preserves access. Reserve membership for private Space access. The goal is a separate Leave circle action for non-owner members, even when they already unfollowed. Ask for confirmation and explain what happens to their contributions and that only the owner can grant access again. Until the Space host supports voluntary departure, offer Follow and Unfollow only and explain that the owner can remove members.
+12. **People from other PDSes.** Each app has a list of the PDSes that it follows, its own first. People from all of them can sign in, and their public posts and circles are there for everyone. Someone from any other PDS can't sign in, because nobody would see what they write. A PDS that is off or slow only holds back what its own people write. The [test](../tests/elsewhere.test.mjs) uses both apps with two PDSes.
 
 ## Next experiment — real-time updates
 
@@ -54,21 +55,25 @@ Still open: how an app could learn about an invitation when no member has opened
 
 ## Experiment — a second PDS
 
-`pnpm dev:two` starts [a second PDS](../packages/network/README.md#a-second-pds) with two people on it, Zoe and Ines. So far only the network has changed, and neither app was made for this. On December 25, 2026, with the development servers:
+`pnpm dev:two` starts [a second PDS](../packages/network/README.md#a-second-pds) with two people on it, Zoe and Ines. Both apps knew only one PDS at first. On December 25, 2026 we tried what happens with two, and then made both apps follow a list of them:
 
-| | Solid | Effect |
-| --- | --- | --- |
-| Zoe signs in | works | refused, "Check the account name" |
-| Her thread in a private circle on the first PDS | shown | missing. The page says "Nothing here yet", and only the log knows more |
-| A private circle that she owns, opened by a member from the first PDS | works | "The server that stores this didn't answer" |
-| A public circle on the second PDS | missing | missing |
-| She writes in a public circle on the first PDS | saved in her repo, but the app never shows it. She ends up on "Nothing here for you" | can't sign in |
-| The owner adds her by name | works | refused, `AccountNotFound` |
-| The owner removes her | works | works, from the list of members |
-| The second PDS is off: rngesus opens Home | loads as usual | loads as usual |
+| | Solid before | Effect before | Both now |
+| --- | --- | --- | --- |
+| Zoe signs in | works | refused | works |
+| Her thread in a private circle on the first PDS | shown | missing. The page said "Nothing here yet" | shown |
+| A private circle that she owns, opened by a member from the first PDS | works | "The server that stores this didn't answer" | works |
+| A public circle on the second PDS | missing | missing | shown |
+| She writes in a public circle on the first PDS | saved in her repo, but never shown | can't sign in | shown |
+| The owner adds her by name | works | refused | works |
 
-**Between the PDSes themselves everything works**, and [a test](../packages/network/tests/second-pds.test.ts) checks it: finding names, reading, writing and removing. While the owner's PDS is off, nobody gets new access to a circle, but members elsewhere can still write. Someone's first post in a circle then stays out of sight until their PDS tells the owner's again. It does so by itself: when we tried, the post was listed 47 seconds after it was written.
+**Between the PDSes themselves everything worked from the start**, and [a test](../packages/network/tests/second-pds.test.ts) checks it: finding names, reading, writing and removing. While the owner's PDS is off, nobody gets new access to a circle, but members elsewhere can still write. Someone's first post in a circle then stays out of sight until their PDS tells the owner's again. It does so by itself: when we tried, the post was listed 47 seconds after it was written.
 
-Solid wasn't tried with the second PDS off for longer than its copy of the member list counts, which is ten minutes at most.
+What we learned while building it:
 
-Still open: whether both apps should support other PDSes. If so, public circles need another source than the firehose of one PDS, in both apps. After that, a PDS that is slow, and an account that moves.
+- **Slow is worse than off.** A PDS that is off refuses at once. One that takes the connection and never answers makes everyone wait. In Effect, one member on such a PDS left the whole circle and Home empty for everybody in it. Both apps now wait two seconds for one person's records and three for a Space host. After that they show what they have.
+- **It still costs time.** While a PDS hangs, pages with a private circle that one of its people just wrote in took about 2 seconds in Solid and 4 to 6 in Effect, whose pages ask several times. Public pages stayed as fast as ever.
+- **Several PDSes can speak of one account.** After a move the old PDS says that the account is switched off, and an app that believes it deletes everything the person wrote. So both apps ask the PLC directory where an account lives and only listen to that PDS.
+- **A moved repo has an old signature.** The new PDS can't sign the last commit again, so it stays signed with the old key until the person writes something. Effect checked signatures and refused such a repo. It no longer does, since it reads each repo from the PDS that has the key anyway.
+- **The two still notice changes differently.** Solid follows the firehose of each PDS and remembers how far it got. Effect also compares all repos every ten seconds, so it needs no memory. When a PDS comes back, both catch up by themselves.
+
+Still open: following the whole network instead of a list. That needs a relay, which passes on the events of every PDS, and then Effect couldn't compare all repos any more.

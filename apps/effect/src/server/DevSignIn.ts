@@ -4,7 +4,7 @@ import { Effect, Layer, Schema } from 'effect'
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { AppRoute } from '#routes'
 import type { Did } from '#domain/Circle'
-import { devPassword, people } from '@circles/network/world'
+import { devPassword, handleOf, people, peopleElsewhere } from '@circles/network/world'
 import { Agents } from './Agents.ts'
 import { Identities } from './Identities.ts'
 import { SignInFailed } from './OAuth.ts'
@@ -40,23 +40,29 @@ export const DevAgents = Layer.effect(
 )
 
 const PersonForm = Schema.Struct({
-  handle: Schema.Literals(people.map(({ name }) => `${name}.test` as const)),
+  handle: Schema.Literals([...people, ...peopleElsewhere].map(({ name }) => handleOf(name))),
 })
 
 export const DevSignInRoutes = HttpRouter.use(
   Effect.fnUntraced(function* (router) {
     const sessions = yield* Sessions
     const identities = yield* Identities
-    const { pdsUrl, publicUrl } = yield* Settings
+    const { publicUrl } = yield* Settings
     yield* router.add(
       'POST',
       '/dev/sign-in',
       Effect.gen(function* () {
         yield* formIsFrom(publicUrl)
         const { handle } = yield* HttpServerRequest.schemaBodyUrlParams(PersonForm)
+        const did = yield* identities.findNow(handle).pipe(Effect.flatMap(Effect.fromOption))
+        const pds = yield* identities.home(did).pipe(Effect.flatMap(Effect.fromOption))
         const session = yield* Effect.tryPromise({
           try: () =>
-            PasswordSession.login({ service: pdsUrl, identifier: handle, password: devPassword }),
+            PasswordSession.login({
+              service: pds.internalUrl,
+              identifier: handle,
+              password: devPassword,
+            }),
           catch: (cause) => new SignInFailed({ cause }),
         })
         clients.set(session.did, new Client(session))

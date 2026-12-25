@@ -10,17 +10,27 @@ import { env } from 'virtual:solid-env/server'
 
 import { discoverSpaces } from '../discover.ts'
 import { logFailure } from '../log.ts'
+import { ownPds, pdsOf } from '../network.ts'
 import { clientMetadata, oauthClient } from './oauth.ts'
 import type { Session } from './session.ts'
 import { cookieOptions, createSession, endSession, SESSION_COOKIE } from './session.ts'
 
 const STATE_COOKIE = 'circles_solid_sign_in'
-const PDS_TIMEOUT = 8000
 
 const AppState = v.object({ browser: v.string(), returnTo: v.string() })
 
 /** Sends the browser to the account's PDS to approve the sign-in. */
-export function startSignIn(handle: string, returnTo: string): Promise<Response> {
+export async function startSignIn(handle: string, returnTo: string): Promise<Response> {
+  try {
+    // Nobody here would see what someone on a PDS that isn't followed writes.
+    const { did } = await oauthClient.identityResolver.resolve(handle)
+    if ((await pdsOf(did)) === null) {
+      return signInAgain({ error: 'elsewhere', handle }, returnTo)
+    }
+  } catch (error) {
+    logFailure('An account that wants to sign in could not be looked up', error)
+    return signInAgain({ error: 'sign-in', handle }, returnTo)
+  }
   return startAuthorization(returnTo, { error: 'sign-in', handle }, (options) =>
     oauthClient.authorize(handle, options),
   )
@@ -28,17 +38,15 @@ export function startSignIn(handle: string, returnTo: string): Promise<Response>
 
 /** Sends the browser to the app's own PDS to create an account, and sign in with it. */
 export function startSignUp(returnTo: string): Promise<Response> {
-  return startAuthorization(returnTo, { error: 'sign-up' }, async (options) =>
-    oauthClient.authorize(await publicPdsUrl(), { ...options, prompt: 'create' }),
+  return startAuthorization(returnTo, { error: 'sign-up' }, (options) =>
+    oauthClient.authorize(ownPds.url, { ...options, prompt: 'create' }),
   )
 }
 
-/** Where browsers reach the PDS. `PDS_URL` is where this server does, which can be another address. */
-async function publicPdsUrl(): Promise<string> {
-  const response = await fetch(`${env.PDS_URL}/.well-known/oauth-protected-resource`, {
-    signal: AbortSignal.timeout(PDS_TIMEOUT),
-  })
-  return v.parse(v.object({ resource: v.string() }), await response.json()).resource
+/** Shows the sign-in page with a message. */
+function signInAgain(problem: { error: string; handle?: string }, returnTo: string): Response {
+  const query = new URLSearchParams({ ...problem, returnTo: safePath(returnTo) })
+  return redirect(`/sign-in?${query.toString()}`)
 }
 
 async function startAuthorization(
@@ -57,8 +65,7 @@ async function startAuthorization(
     })
   } catch (error) {
     logFailure('Sign-in could not start', error)
-    const query = new URLSearchParams({ ...onFailure, returnTo: safePath(returnTo) })
-    return redirect(`/sign-in?${query.toString()}`)
+    return signInAgain(onFailure, returnTo)
   }
   return redirect(url.href, [
     serializeCookie(STATE_COOKIE, browser, { ...cookieOptions, maxAge: 3600 }),

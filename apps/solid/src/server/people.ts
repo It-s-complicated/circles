@@ -37,9 +37,20 @@ export async function people(dids: Iterable<DidString>): Promise<(did: DidString
 export async function findPerson(identifier: string): Promise<Person | null> {
   const known = db.select().from(handles).where(eq(handles.handle, identifier)).get()
   if (known && known.resolvedAt > Date.now() - MAX_AGE) return known
+  return lookUp(identifier, { noCache: false })
+}
+
+/** Looks someone's handle up again, once their PDS says that it changed. */
+export async function refreshPerson(did: DidString): Promise<void> {
+  db.delete(handles).where(eq(handles.did, did)).run()
+  await lookUp(did, { noCache: true })
+}
+
+/** The OAuth client has a cache of its own, where answers stay for an hour. */
+async function lookUp(identifier: string, options: { noCache: boolean }): Promise<Person | null> {
   if (!isDidString(identifier) && !isHandleString(identifier)) return null
   try {
-    const { did, handle } = await oauthClient.identityResolver.resolve(identifier)
+    const { did, handle } = await oauthClient.identityResolver.resolve(identifier, options)
     if (handle === 'handle.invalid') return { did, handle: null }
     const row = { did, handle, resolvedAt: Date.now() }
     db.insert(handles).values(row).onConflictDoUpdate({ target: handles.did, set: row }).run()

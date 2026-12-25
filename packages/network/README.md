@@ -41,7 +41,7 @@ Each app keeps its own index next to the network's data, so `rm .data/shared/sol
 
 `pnpm dev:https` serves the apps at `https://<machine>.<tailnet>.ts.net:13100` and `:13200`, for devices in your tailnet only. It needs `dev-https` on this machine. Accounts remember their PDS's address, so it has a network of its own. Never put it behind a public tunnel: the seeded password is public.
 
-Tests use ports 3110 to 3149, 3220 to 3249 and 3310 to 3349 with temporary directories, so they can run next to `pnpm dev`.
+Tests use ports 3110 to 3149, 3220 to 3249 and 3310 to 3352 with temporary directories, so they can run next to `pnpm dev`.
 
 ## A second PDS
 
@@ -52,7 +52,7 @@ Tests use ports 3110 to 3149, 3220 to 3249 and 3310 to 3349 with temporary direc
 | **zoe**.elsewhere  | Owns the private Long Way Round. In the private Borrowed Tent, which rngesus owns |
 | **ines**.elsewhere | Owns the public Windowsill Weather, where people from both PDSes write            |
 
-Neither app has them in its development switch, so sign in with the name. Only Solid lets them in so far. [What each app does with them](../../docs/comparison.md#experiment--a-second-pds) is in the comparison.
+Both apps follow both PDSes, and have these two in their development switch. [What that took](../../docs/comparison.md#experiment--a-second-pds) is in the comparison.
 
 rngesus and milo are in The Long Way Round. An app may not list it for rngesus, because nobody tells it about the invitation. Its address works: [in Solid](http://127.0.0.1:3100/c/zoe.elsewhere/!3n4hk6d4t23fl) and [in Effect](http://127.0.0.1:3200/c/zoe.elsewhere/3n4hk6d4t23fl).
 

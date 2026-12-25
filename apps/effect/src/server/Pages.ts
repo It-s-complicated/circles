@@ -9,7 +9,7 @@ import { App } from '../App.ts'
 import { AppRoute } from '../routes.ts'
 import { logBug } from './Logs.ts'
 import { Sessions } from './Sessions.ts'
-import { Settings } from './Settings.ts'
+import { followedPdses, Settings } from './Settings.ts'
 
 /**
  * Effect UI tells screen readers about a new page in an element that it hides
@@ -34,7 +34,8 @@ export const Pages = HttpRouter.use(
     const http = yield* HttpClient.HttpClient
     const { cookieName } = yield* Sessions
     const { randomBytes } = yield* SecureRandom.SecureRandom
-    const { internalUrl, pdsUrl, publicUrl } = yield* Settings
+    const { internalUrl, publicUrl } = yield* Settings
+    const pdsUrls = [...(yield* followedPdses).keys()].join(' ')
     const publicHost = new URL(publicUrl).host
 
     yield* router.add('GET', '*', (request) =>
@@ -65,8 +66,9 @@ export const Pages = HttpRouter.use(
         const nonce = Base64Url.encode(yield* randomBytes(16))
         const problems: Array<string> = []
         const rendered = yield* HtmlServer.renderToHtml(App, Router.props(AppRoute), {
-          // Long enough for a private circle that has to be synced first.
-          budget: '5 seconds',
+          // Long enough for a private circle that has to be synced first, and for a
+          // space host that doesn't answer.
+          budget: '8 seconds',
           nonce,
         }).pipe(
           Effect.provideContext(Context.add(router, HttpClient.HttpClient, client)),
@@ -93,8 +95,8 @@ export const Pages = HttpRouter.use(
               "font-src 'self' data:",
               "img-src 'self' data:",
               `connect-src 'self' ${import.meta.env.DEV ? 'ws:' : ''}`,
-              // Signing in is a form that ends up on the PDS.
-              `form-action 'self' ${pdsUrl}`,
+              // Signing in is a form that ends up on someone's PDS.
+              `form-action 'self' ${pdsUrls}`,
               ...(import.meta.env.DEV ? ['worker-src blob:'] : []),
               "base-uri 'none'",
               "frame-ancestors 'none'",

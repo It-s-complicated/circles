@@ -26,8 +26,11 @@ import { spaces as readers } from '../network.ts'
  * ten minutes, and this one starts counting before the host does.
  */
 const TRUST = 9 * 60 * 1000
-/** A host that can't reach this server shouldn't use up the time for asking. */
-const REGISTRATION_TIMEOUT = 3000
+/**
+ * For one answer of a space host. One that can't reach this server gets asked
+ * twice, and every page waits for all the circles of the viewer.
+ */
+const HOST_TIMEOUT = 3000
 
 const circleSpace = de.einzelmensch.circles.circle
 
@@ -119,11 +122,13 @@ export function openWatched(space: SpaceRefString, agent: AccountAgent) {
     registration =
       Math.max(until, retryAt) > askedAt ? undefined : { endpoint, token: tokenFor(space, did) }
     const isRegistering = registration !== undefined
+    const ask = () => {
+      const signal = AbortSignal.any([options.signal, AbortSignal.timeout(HOST_TIMEOUT)])
+      return reader.authorize({ ...options, signal })
+    }
     let credential
     try {
-      const timeouts = isRegistering ? [AbortSignal.timeout(REGISTRATION_TIMEOUT)] : []
-      const signal = AbortSignal.any([options.signal, ...timeouts])
-      credential = await reader.authorize({ ...options, signal })
+      credential = await ask()
       if (isRegistering) {
         watch.until = Math.min(credential.renewAt * 1000, askedAt + TRUST)
         watch.registeredBy = did
@@ -138,7 +143,7 @@ export function openWatched(space: SpaceRefString, agent: AccountAgent) {
       if (!isRegistering) throw error
       watch.retryAt = Date.now() + TRUST
       registration = undefined
-      credential = await reader.authorize(options)
+      credential = await ask()
     }
     const { spaceRev = '' } = credential
     if (spaceRev > watch.newest) watch.newest = spaceRev

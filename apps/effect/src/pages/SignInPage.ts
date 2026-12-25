@@ -1,5 +1,5 @@
 import type { Html } from 'effect/ui/html'
-import { people } from '@circles/network/world'
+import { handleOf, people, peopleElsewhere } from '@circles/network/world'
 
 /**
  * Plain forms that the server answers with a redirect to the PDS. The password
@@ -25,7 +25,7 @@ export const SignInPage = <M>(h: Html.H<M>, options: { readonly hasFailed: boole
             h.p
               .attr('id', 'handle-hint')
               .class('text-sm text-muted')
-              .children('Your full name on this server, like odessa.test'),
+              .children('Your full name with the ending, like odessa.test'),
             h.input
               .attrs({
                 id: 'handle',
@@ -61,13 +61,16 @@ export const SignInPage = <M>(h: Html.H<M>, options: { readonly hasFailed: boole
         h.h2.class('text-xl font-bold').children('Development'),
         h.p.class('text-muted').children('Switch to a seeded person without a password.'),
         h.div.class('flex flex-wrap gap-2').children(
-          people.map(({ name }) =>
+          (import.meta.env['VITE_SECOND_PDS'] === undefined
+            ? people
+            : [...people, ...peopleElsewhere]
+          ).map(({ name }) =>
             h.form
               .key(name)
               .attrs({ method: 'post', action: '/dev/sign-in' })
               .children(
                 h.button
-                  .attrs({ type: 'submit', name: 'handle', value: `${name}.test` })
+                  .attrs({ type: 'submit', name: 'handle', value: handleOf(name) })
                   .class('button')
                   .children(name),
               ),
