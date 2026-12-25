@@ -155,4 +155,11 @@ Our network has only **one PDS**. So everything about slow, broken or unfriendly
 - How an app could learn about an invitation by itself.
 - What a "Leave" button could promise.
 
+## Follow what changes
+
+The links above go to the versions we read, so they won't show anything newer. These do:
+
+- [Flock's list of requests](https://github.com/atproto-sandbox/atprotocol-slack-clone/tree/main/.ai/upstream) for the makers of atproto, with what is solved and what is still open. They are drafts: Flock says that none has been posted yet (December 2026).
+- [The Spaces proposal](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data) itself.
+
 Found another one? Add it here, with how you know.
