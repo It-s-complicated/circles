@@ -8,6 +8,7 @@ ENV COOLIFY_URL= COOLIFY_FQDN=
 RUN npm install --global pnpm@12.30.1
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches patches
 COPY packages/lexicons/definitions packages/lexicons/definitions
 COPY packages/network/package.json packages/network/
 COPY apps/solid/package.json apps/solid/

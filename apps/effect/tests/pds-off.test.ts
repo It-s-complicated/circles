@@ -4,7 +4,7 @@ import { PasswordSession } from '@atproto/lex-password-session'
 import { devPassword } from '@circles/network/world'
 import { NodeHttpServer, NodeServices } from '@effect/platform-node'
 import { assert, layer } from '@effect/vitest'
-import { Context, Effect, Layer } from 'effect'
+import { Context, Effect, Layer, Logger } from 'effect'
 import { FetchHttpClient, HttpServer, HttpServerResponse } from 'effect/http'
 import { Did } from '#domain/Circle'
 import * as Database from '#server/Database'
@@ -56,6 +56,12 @@ class People extends Context.Service<People, { readonly away: Did; readonly gone
   )
 }
 
+/** What the app logs while it starts. */
+const logged: string[] = []
+const logger = Logger.make<unknown, void>(({ message }) => {
+  logged.push(String(message))
+})
+
 const app = PublicSync.layer.pipe(
   Layer.provideMerge(People.layer),
   Layer.provideMerge(Layer.mergeAll(Records.layer, Identities.layer)),
@@ -66,7 +72,7 @@ const app = PublicSync.layer.pipe(
     LocalNetwork.layer,
     FetchHttpClient.layer,
   ]),
-  Layer.provide(NodeServices.layer),
+  Layer.provide([NodeServices.layer, Logger.layer([logger])]),
   Layer.orDie,
 )
 
@@ -76,6 +82,11 @@ layer(app, { excludeTestServices: true, timeout: '30 seconds' })('while a PDS is
       const { away } = yield* People
       const records = yield* Records
       assert.deepStrictEqual([...(yield* records.heads('')).keys()], [away])
+      assert.lengthOf(logged, 1)
+      assert.match(
+        logged[0] ?? '',
+        /^Could not list the repos of http:\S+: HttpClientError TransportError/,
+      )
     }),
   )
 })

@@ -4,6 +4,7 @@ import { Context, Effect, Layer, Option, RcMap, Schedule, Schema, Semaphore, Str
 import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
 import { Did } from '#domain/Circle'
 import { Identities } from './Identities.ts'
+import { logFailure } from './Logs.ts'
 import { collections, Records } from './Records.ts'
 import { followedPdses, type Pds, Settings } from './Settings.ts'
 
@@ -139,7 +140,7 @@ export class PublicSync extends Context.Service<
                 // The app is of no use without its own PDS. Another one joins when it's back.
                 pds === ownPds
                   ? Effect.fail(error)
-                  : Effect.logWarning(`Could not list the repos of ${pds.url}`, error).pipe(
+                  : logFailure(`Could not list the repos of ${pds.url}`, error).pipe(
                       Effect.as(Option.none()),
                     ),
               ),
@@ -185,7 +186,7 @@ export class PublicSync extends Context.Service<
       })
       yield* compare.pipe(Effect.orDie)
       yield* compare.pipe(
-        Effect.catch((error) => Effect.logWarning('Could not list the repos of the PDS', error)),
+        Effect.catch((error) => logFailure('Could not list the repos of the PDS', error)),
         Effect.schedule(Schedule.spaced(compareEvery)),
         Effect.forkScoped,
       )

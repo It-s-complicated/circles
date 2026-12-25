@@ -43,6 +43,8 @@ export type Launch = {
   cacheDir?: string
   /** Also keeps what each app prints here, in a file like `effect.log`. */
   logsDir?: string
+  /** Whether to leave out a line that an app prints, because a test makes it say that. */
+  isExpected?: ((line: string) => boolean) | undefined
 }
 
 export type Running = {
@@ -182,7 +184,7 @@ function startApp(app: AppOptions, options: Launch, network: Network, shortcuts:
     [child.stderr, process.stderr],
   ] as const) {
     createInterface(from).on('line', (line) => {
-      to.write(`${name.padEnd(6)} │ ${line}\n`)
+      if (!options.isExpected?.(line)) to.write(`${name.padEnd(6)} │ ${line}\n`)
       if (log) log.write(`${line}\n`)
     })
   }

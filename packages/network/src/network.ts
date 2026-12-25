@@ -1,3 +1,5 @@
+import './no-web-storage.ts'
+
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { glob, mkdir, readFile, writeFile } from 'node:fs/promises'

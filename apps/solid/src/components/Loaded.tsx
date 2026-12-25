@@ -66,6 +66,9 @@ export function createLoaded<Args extends [] | unknown[], T>(
   return createMemo(() => {
     const key = load.keyFor(...args())
     const loading = load(...args())
+    // The server loads everything once, so it has nothing older to show. Solid also sees from
+    // the router's own promise when it started, and doesn't take it for a request that had to wait.
+    if (isServer) return loading
     latest = loading
     return loading.then(
       (value) => {
