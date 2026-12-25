@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os'
 import { strict } from '@effect/tsgo/oxlint-presets'
 import tailwindcss from '@tailwindcss/vite'
 import { plugin as effectUi } from 'effect/ui/html/HtmlServerVite'
@@ -48,8 +49,8 @@ export default defineConfig({
     include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
     // The tests talk to a real PDS, which takes a while on a small machine.
     testTimeout: 60_000,
-    // Each worker has ports of its own, and there are eight sets of them.
-    maxWorkers: 8,
+    // Each worker has ports of its own, and there are eight sets of them. Otherwise the default.
+    maxWorkers: Math.min(8, Math.max(1, availableParallelism() - 1)),
   },
   staged: { '*': 'effect-tsgo vp check --fix' },
   fmt: {

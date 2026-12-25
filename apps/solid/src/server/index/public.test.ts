@@ -53,14 +53,15 @@ const signIn = (name: 'milo' | 'odessa') =>
   })
 
 /** Starts a thread in a circle that doesn't exist, which the index doesn't mind. */
-async function write(name: 'milo' | 'odessa', title: string): Promise<void> {
+async function write(name: 'milo' | 'odessa', title: string): Promise<string> {
   const session = await signIn(name)
-  await new Client(session).createRecord({
+  const { body } = await new Client(session).createRecord({
     $type: 'garden.msg.thread',
     group: `at://${session.did}/garden.msg.group/any`,
     title,
     publishedAt: '2026-12-25T10:00:00.000Z',
   })
+  return body.commit!.rev
 }
 
 /** Events come in order, so once something new is there, all before it was handled. */
@@ -175,9 +176,15 @@ it('ignores what someone writes on a PDS that they have left', async () => {
     if (did !== milo) return original(did, options)
     return options?.noCache ? after : before
   })
-  await write('milo', 'By milo')
+  const rev = await write('milo', 'By milo')
   await caughtUp('After milo')
   expect(titles()).not.toContain('By milo')
+  // It doesn't count as indexed either, or what comes from the new PDS could be skipped.
+  const first = await Promise.race([
+    publicIndex.commitIndexed(milo, rev).then(() => 'indexed'),
+    setTimeout(500, 'waiting'),
+  ])
+  expect(first).toBe('waiting')
 }, 40_000)
 
 it('lets nobody sign in while it is unclear where they are', async () => {

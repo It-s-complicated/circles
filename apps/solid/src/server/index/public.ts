@@ -25,11 +25,6 @@ const PDS_TIMEOUT = 10_000
 const RETRY_DELAY = 1000
 const MAX_RETRY_DELAY = 10_000
 
-/** The last commit indexed for each account since the server started. Everything before it is too. */
-const indexedRevs = new Map<string, string>()
-
-const isIndexed = (did: string, rev: string) => (indexedRevs.get(did) ?? '') >= rev
-
 const stopping = new AbortController()
 const followers = followedPdses.map(follow)
 
@@ -46,14 +41,27 @@ export async function stopPublicIndex(): Promise<void> {
 
 import.meta.hot?.dispose(stopPublicIndex)
 
+type Follower = {
+  ready: Promise<void>
+  firehose: Firehose
+  /** Whether a commit from this PDS has been indexed. */
+  isIndexed: (did: string, rev: string) => boolean
+}
+
 /** Keeps the index up to date with the public repos of the accounts on one PDS. */
-function follow(pds: Pds): { ready: Promise<void>; firehose: Firehose } {
+function follow(pds: Pds): Follower {
   const host = new Client({ service: pds.internalUrl })
   /** Accounts whose repo has to be copied again, because reading it failed. */
   const missed = new Set<DidString>()
   /** One change at a time, so that an old copy of a repo can't replace what came after it. */
   let lastChange = Promise.resolve()
-  /** The commit that the event being handled belongs to. */
+  /**
+   * The last commit from here that was indexed for each account since the server started.
+   * Everything before it is too. Each PDS counts for itself, as an account may have two for a while.
+   */
+  const indexedRevs = new Map<string, string>()
+  const isIndexed = (did: string, rev: string) => (indexedRevs.get(did) ?? '') >= rev
+  /** The commit that is being indexed. */
   let rev: string | undefined
 
   const firehose = new Firehose({
@@ -77,11 +85,10 @@ function follow(pds: Pds): { ready: Promise<void>; firehose: Firehose } {
           rev = undefined
           await handle()
           savePosition(seq)
-          if (rev && !isIndexed(did, rev)) indexedRevs.set(did, rev)
+          if (rev) indexedRevs.set(did, rev)
         }),
     },
     handleEvent: async (event) => {
-      if ('rev' in event) rev = event.rev
       if ('collection' in event && isIndexed(event.did, event.rev)) return
       // The firehose would only report an error, and go on.
       await applyEvent(event).catch((error: unknown) => failed(event.did, error))
@@ -92,7 +99,7 @@ function follow(pds: Pds): { ready: Promise<void>; firehose: Firehose } {
   const ready = Promise.withResolvers<void>()
   if (pds !== ownPds) void setTimeout(PDS_TIMEOUT).then(ready.resolve)
   void start()
-  return { ready: ready.promise, firehose }
+  return { ready: ready.promise, firehose, isIndexed }
 
   async function start(): Promise<void> {
     // The PDS may be starting or restarting. Without its records there is nothing to show.
@@ -189,8 +196,11 @@ function follow(pds: Pds): { ready: Promise<void>; firehose: Firehose } {
     if (current) {
       await copyRepo(did)
       indexedRevs.set(did, current)
+    } else {
+      indexedRevs.delete(did)
       // Whoever moved to another PDS is gone here, and not there. Its records stay.
-    } else if (home === pds || home === null) forgetRepo(did)
+      if (home === pds || home === null) forgetRepo(did)
+    }
   }
 
   /** The last commit of an account, or null if it isn't active here. */
@@ -237,24 +247,24 @@ function follow(pds: Pds): { ready: Promise<void>; firehose: Firehose } {
     }
     // Someone who moved away may still have an account here.
     if ((await pdsOf(event.did)) !== pds) return
-    if (event.event === 'create' || event.event === 'update') {
-      indexRecord(event.uri.toString(), event.record)
-    } else if (event.event === 'delete') {
-      removeRecord(event.uri.toString())
-    } else {
+    if (event.event === 'identity') {
       await refreshPerson(event.did)
+      return
     }
+    if (event.event === 'delete') removeRecord(event.uri.toString())
+    else indexRecord(event.uri.toString(), event.record)
+    ;({ rev } = event)
   }
 }
 
 function forgetRepo(did: DidString): void {
   removeAllUnder(`at://${did}`)
-  indexedRevs.delete(did)
   db.delete(publicRepos).where(eq(publicRepos.did, did)).run()
 }
 
 /** Waits until the index has caught up with a commit, so that people see what they just wrote. */
 export async function commitIndexed(did: string, rev: string): Promise<void> {
   const deadline = Date.now() + COMMIT_TIMEOUT
-  while (!isIndexed(did, rev) && Date.now() < deadline) await setTimeout(20)
+  const isIndexed = () => followers.some((follower) => follower.isIndexed(did, rev))
+  while (!isIndexed() && Date.now() < deadline) await setTimeout(20)
 }
