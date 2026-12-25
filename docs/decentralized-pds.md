@@ -7,10 +7,10 @@ A private circle is a **Space** in atproto. The PDS of the circle's owner is its
 **How sure are we?** Each point ends with where it comes from:
 
 - **Measured:** we saw it on our local network with `@atproto/pds` 0.7.3.
-- **Read:** it's in the [Spaces proposal](https://github.com/bluesky-social/proposals/blob/9624615ac48b9c77ee1a37967e3dc8c13865dfc9/0016-permissioned-data/README.md) (a beta, December 2026) or in someone's code.
+- **Read:** it's in the [Spaces proposal](https://github.com/bluesky-social/proposals/blob/9624615ac48b9c77ee1a37967e3dc8c13865dfc9/0016-permissioned-data/README.md) (a beta, December 2026), in someone's code or in a bug report.
 - **Assumed:** it follows from the design, but we haven't tried it.
 
-Our network has only **one PDS**. So everything about slow, broken or unfriendly servers elsewhere is assumed.
+Our network has only **one PDS**. So what we say about slow, broken or unfriendly servers elsewhere is assumed, or read in other people's reports.
 
 ## Who may read
 
@@ -125,6 +125,17 @@ Our network has only **one PDS**. So everything about slow, broken or unfriendly
 
 *Measured on the PDS alone: it went wrong in 19 of 400 tries, and in 0 of 400 with the extra call ([PR 23](https://github.com/It-s-complicated/circles/pull/23)). This one is a gap in PDS 0.7.3 and could be fixed there. [A test](../tests/at-once.test.ts) watches for it.*
 
+### Between two servers, a post can go missing
+
+- **One database:** a saved post is there for everyone.
+- **With PDSes:** your post is saved on your PDS, which then has to tell the Space host that you wrote something. If that message doesn't arrive, the post exists, but apps don't know to look for it.
+- **In Circles:** both apps ask the Space host who has written something. So they would miss such a post, and nobody would see an error. With our one PDS this can't happen.
+- **Elsewhere:** two open reports from the real network, as of December 25, 2026:
+  - Between two of Bluesky's own servers, [a write took about 10 seconds](https://github.com/bluesky-social/atproto/issues/6104) and the writer never appeared in the list. A second person saw the missing writer too. Between Bluesky and Eurosky it worked.
+  - After an account moved to another PDS, its old one [kept such messages to itself](https://github.com/bluesky-social/atproto/issues/6223). People still on the old PDS could write into the moved account's circles, but the new Space host never heard of it.
+
+*Read: both reports, and the code that the second one blames, which is still in PDS 0.7.3. Assumed: what our apps would do.*
+
 ### What you just wrote isn't there yet
 
 - **One database:** save, reload, there it is.
@@ -151,7 +162,7 @@ Our network has only **one PDS**. So everything about slow, broken or unfriendly
 
 ## Still open
 
-- What changes with **more than one PDS**: slow servers, servers that are down, and accounts that move.
+- What our apps do with **more than one PDS**: slow servers, servers that are down, and accounts that move. [The two reports](#between-two-servers-a-post-can-go-missing) are good cases to try first.
 - How an app could learn about an invitation by itself.
 - What a "Leave" button could promise.
 
@@ -161,5 +172,7 @@ The links above go to the versions we read, so they won't show anything newer. T
 
 - [Flock's list of requests](https://github.com/atproto-sandbox/atprotocol-slack-clone/tree/main/.ai/upstream) for the makers of atproto, with what is solved and what is still open. They are drafts: Flock says that none has been posted yet (December 2026).
 - [The Spaces proposal](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data) itself.
+- [Issues and pull requests about Spaces](https://github.com/bluesky-social/atproto/issues?q=space+in%3Atitle+sort%3Aupdated-desc) in the atproto repository, for what is being fixed.
+- [The atproto roadmap for the first half of 2027](https://atproto.com/blog/atproto-roadmap-2027). It is about stability and names no new features for Spaces, so we shouldn't wait for a list of your circles or a way to leave one.
 
 Found another one? Add it here, with how you know.
