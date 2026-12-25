@@ -21,23 +21,19 @@ const AppState = v.object({ browser: v.string(), returnTo: v.string() })
 
 /** Sends the browser to the account's PDS to approve the sign-in. */
 export async function startSignIn(handle: string, returnTo: string): Promise<Response> {
-  if (await isFromElsewhere(handle)) {
-    return signInAgain({ error: 'elsewhere', handle }, returnTo)
+  try {
+    // Nobody here would see what someone on a PDS that isn't followed writes.
+    const { did } = await oauthClient.identityResolver.resolve(handle)
+    if ((await pdsOf(did, { noCache: true })) === null) {
+      return signInAgain({ error: 'elsewhere', handle }, returnTo)
+    }
+  } catch (error) {
+    logFailure('An account that wants to sign in could not be looked up', error)
+    return signInAgain({ error: 'sign-in', handle }, returnTo)
   }
   return startAuthorization(returnTo, { error: 'sign-in', handle }, (options) =>
     oauthClient.authorize(handle, options),
   )
-}
-
-/** Whether an account is on a PDS that isn't followed: nobody here would see what it writes. */
-async function isFromElsewhere(handle: string): Promise<boolean> {
-  try {
-    const { did } = await oauthClient.identityResolver.resolve(handle)
-    return (await pdsOf(did, { noCache: true })) === null
-  } catch {
-    // Starting the sign-in fails for the same reason, and says so.
-    return false
-  }
 }
 
 /** Sends the browser to the app's own PDS to create an account, and sign in with it. */

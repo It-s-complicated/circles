@@ -124,11 +124,10 @@ function follow(pds: Pds): { ready: Promise<void>; firehose: Firehose } {
     const position = savedPosition()
     if (position && position.savedAt > Date.now() - MAX_CURSOR_AGE) return
     db.delete(publicCursors).where(eq(publicCursors.pds, pds.url)).run()
-    const listed = new Set(await listRepos())
+    for (const did of await listRepos()) missed.add(did)
     // Accounts that went away in the meantime aren't listed any more.
     const indexed = db.select().from(publicRepos).where(eq(publicRepos.pds, pds.url)).all()
-    for (const { did } of indexed) if (!listed.has(did)) forgetRepo(did)
-    for (const did of listed) missed.add(did)
+    for (const { did } of indexed) missed.add(did)
     await copyMissedRepos()
   }
 
@@ -136,7 +135,7 @@ function follow(pds: Pds): { ready: Promise<void>; firehose: Firehose } {
   async function copyMissedRepos(): Promise<void> {
     for (const did of missed) {
       await change(did, async () => {
-        if (await isHere(did)) await copyRepo(did)
+        await syncRepo(did)
         missed.delete(did)
       })
     }
@@ -175,6 +174,25 @@ function follow(pds: Pds): { ready: Promise<void>; firehose: Firehose } {
     return (await pdsOf(did)) === pds || (await pdsOf(did, { noCache: true })) === pds
   }
 
+  /** Brings the index in line with what this PDS says about an account now. */
+  async function syncRepo(did: DidString): Promise<void> {
+    const home = await pdsOf(did, { noCache: true })
+    if (home === pds && (await isActive(did))) await copyRepo(did)
+    // Whoever moved to another PDS is gone here, and not there. Its records stay.
+    else if (home === pds || home === null) forgetRepo(did)
+  }
+
+  async function isActive(did: DidString): Promise<boolean> {
+    const response = await fetch(
+      `${pds.internalUrl}/xrpc/com.atproto.sync.getRepoStatus?did=${encodeURIComponent(did)}`,
+      { signal: AbortSignal.timeout(PDS_TIMEOUT) },
+    )
+    const status: { active?: boolean; error?: string } = await response.json()
+    if (status.error === 'RepoNotFound') return false
+    if (!response.ok) throw new Error(`getRepoStatus answered ${response.status}`)
+    return status.active === true
+  }
+
   async function copyRepo(did: DidString): Promise<void> {
     const records: { uri: AtUriString; value: LexMap }[] = []
     for (const collection of INDEXED_COLLECTIONS) {
@@ -199,10 +217,9 @@ function follow(pds: Pds): { ready: Promise<void>; firehose: Firehose } {
   }
 
   async function applyEvent(event: RepoEvent): Promise<void> {
-    if (event.event === 'account' && !event.active) {
-      const current = await pdsOf(event.did, { noCache: true })
-      // Whoever moved from here to another PDS is switched off here, and not there.
-      if (current === null || current === pds) forgetRepo(event.did)
+    if (event.event === 'account' || event.event === 'sync') {
+      // An account came here, came back or went away, or its history was replaced.
+      await syncRepo(event.did)
       missed.delete(event.did)
       return
     }
@@ -211,11 +228,8 @@ function follow(pds: Pds): { ready: Promise<void>; firehose: Firehose } {
       indexRecord(event.uri.toString(), event.record)
     } else if (event.event === 'delete') {
       removeRecord(event.uri.toString())
-    } else if (event.event === 'identity') {
-      await refreshPerson(event.did)
     } else {
-      // An account came here or came back, or its history was replaced.
-      await copyRepo(event.did)
+      await refreshPerson(event.did)
     }
   }
 }

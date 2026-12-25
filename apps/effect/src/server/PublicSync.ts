@@ -28,6 +28,9 @@ const compareEvery = '10 seconds'
 /** How long to wait for one answer. After that, a PDS counts as one that is off. */
 const patience = '10 seconds'
 
+/** How long one comparison may fetch from another PDS. Longer than `patience`, so each gets further. */
+const patienceForAll = '15 seconds'
+
 /** What `getRepo` says about an account that isn't active any more. */
 const Refusal = Schema.Struct({ error: Schema.String })
 const inactive = new Set(['RepoNotFound', 'RepoTakendown', 'RepoSuspended', 'RepoDeactivated'])
@@ -95,13 +98,18 @@ export class PublicSync extends Context.Service<
       // One at a time for each account, so a slow answer can't replace what a later
       // one brought. A slow PDS only holds up its own people.
       const locks = yield* RcMap.make({ lookup: (_did: Did) => Semaphore.make(1) })
+      /** Repos that could not be read, the one that was tried the longest ago first. */
+      const failed = new Set<Did>()
       const refresh = (did: Did) =>
         RcMap.get(locks, did).pipe(
           Effect.flatMap((lock) => lock.withPermit(pull(did).pipe(Effect.timeout(patience)))),
           Effect.scoped,
-          Effect.catchCause((cause) =>
-            Effect.logWarning(`Could not read the repo of ${did}`, cause),
-          ),
+          Effect.tap(() => Effect.sync(() => failed.delete(did))),
+          Effect.catchCause((cause) => {
+            failed.delete(did)
+            failed.add(did)
+            return Effect.logWarning(`Could not read the repo of ${did}`, cause)
+          }),
         )
 
       const listRepos = (pds: Pds) =>
@@ -143,15 +151,20 @@ export class PublicSync extends Context.Service<
         const listed = new Set(answers.flatMap(({ repos }) => repos.map(({ did }) => did)))
         const gone =
           answers.length < pdses.length ? [] : [...heads.keys()].filter((did) => !listed.has(did))
-        const refreshAll = (dids: ReadonlyArray<Did>) =>
-          Effect.forEach(dids, refresh, { concurrency: 1, discard: true })
+        // The ones that failed go last. Otherwise a repo that never arrives would use up
+        // the time of those behind it, every time.
+        const refreshAll = (dids: ReadonlyArray<Did>) => {
+          const wanted = new Set(dids)
+          for (const did of failed) if (wanted.delete(did)) wanted.add(did)
+          return Effect.forEach([...wanted], refresh, { concurrency: 1, discard: true })
+        }
         yield* Effect.forEach(
           answers,
           ({ pds, repos }) => {
             const changed = repos.filter(({ did, rev }) => heads.get(did)?.rev !== rev)
             const refreshed = refreshAll(changed.map(({ did }) => did))
             // The app starts after the first time. The next one goes on from there.
-            return pds === ownPds ? refreshed : refreshed.pipe(Effect.timeoutOption(patience))
+            return pds === ownPds ? refreshed : refreshed.pipe(Effect.timeoutOption(patienceForAll))
           },
           { concurrency: 'unbounded', discard: true },
         )
