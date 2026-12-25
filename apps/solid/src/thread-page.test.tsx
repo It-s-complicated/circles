@@ -293,10 +293,14 @@ it('never brings back what was refused when the server is out of reach after tha
 it('never shows one order of comments as another', async () => {
   const main = await openThread()
   await main.findByText('I need to know.')
-  api.loadThread.mockRejectedValue(new Error('offline'))
+  const offline = new Error('offline')
+  api.loadThread.mockRejectedValue(offline)
+  const logged = vi.spyOn(console, 'error').mockReturnValue()
   fireEvent.click(main.getByRole('link', { name: 'New' }))
   expect(await main.findByRole('heading', { name: "That didn't work" })).toBeVisible()
   expect(main.queryByText('I need to know.')).toBeNull()
+  expect(logged).toHaveBeenCalledWith(offline)
+  logged.mockRestore()
 })
 
 it('says nothing about a page that was left before its refresh failed', async () => {

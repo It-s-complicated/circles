@@ -1,6 +1,7 @@
 import { assert, layer } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
+import { printedBy } from './support/printedBy.ts'
 import { type Person, TestApp } from './support/TestApp.ts'
 
 const Ref = Schema.fromJsonString(Schema.Struct({ owner: Schema.String, key: Schema.String }))
@@ -29,15 +30,19 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('publ
       yield* sql`CREATE TRIGGER break_posts BEFORE INSERT ON record
         WHEN NEW.collection = 'garden.msg.post' AND EXISTS (SELECT 1 FROM broken)
         BEGIN SELECT RAISE(ABORT, 'disk trouble'); END`
-      yield* app.request(ana, 'POST', threads, {
-        title: 'Cumulus',
-        text: 'Like cotton',
-        circle: uri,
-      })
-      const without = yield* app.request(ana, 'GET', threads)
-      assert.notInclude(without.body, 'Like cotton')
-
-      yield* sql`DELETE FROM broken`
+      const printed = yield* printedBy(
+        Effect.gen(function* () {
+          yield* app.request(ana, 'POST', threads, {
+            title: 'Cumulus',
+            text: 'Like cotton',
+            circle: uri,
+          })
+          const without = yield* app.request(ana, 'GET', threads)
+          assert.notInclude(without.body, 'Like cotton')
+          yield* sql`DELETE FROM broken`
+        }),
+      )
+      assert.include(printed, `Could not read the repo of ${ana.did}`)
       const healed = yield* app.eventually(ana, threads, ({ body }) => body.includes('Like cotton'))
       assert.include(healed.body, 'Cumulus')
     }),

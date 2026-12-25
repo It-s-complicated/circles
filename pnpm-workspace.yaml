@@ -64,3 +64,7 @@ permissions:
     skills: true
   solid-js:
     skills: [reactivity-diagnostics, solid-2.0, solid-2.0-cheatsheet]
+
+patchedDependencies:
+  # A sign-in takes at least 350 ms. After a slower one, it asked Node to wait a negative time.
+  '@atproto/pds@0.7.3': patches/@atproto__pds@0.7.3.patch

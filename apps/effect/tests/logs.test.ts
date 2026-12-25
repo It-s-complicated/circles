@@ -5,15 +5,8 @@ import { Effect } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { attempt, Atproto, spaceUri } from '#server/Atproto'
 import { logFailure } from '#server/Logs'
+import { printedBy } from './support/printedBy.ts'
 import { TestApp } from './support/TestApp.ts'
-
-/** What the server prints while `effect` runs. */
-const printedBy = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.acquireUseRelease(
-    Effect.sync(() => vi.spyOn(console, 'log').mockImplementation(() => {})),
-    (log) => effect.pipe(Effect.map(() => log.mock.calls.flat().map(String).join('\n'))),
-    (log) => Effect.sync(() => log.mockRestore()),
-  )
 
 const makeCircle = Effect.fnUntraced(function* (name: string) {
   const app = yield* TestApp

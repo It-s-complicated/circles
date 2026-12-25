@@ -16,9 +16,18 @@ const TENT = 'The Borrowed Tent'
 const LONG_WAY = 'The Long Way Round'
 const seeded = (name) => circlesElsewhere.find((circle) => circle.name === name)
 
+// Two tests turn the second PDS off, and both apps say that they can't reach it.
+const expected = new RegExp(
+  [
+    'Could not list the repos of http://localhost:3352: ',
+    'A repo in a private circle could not be pulled: TimeoutError',
+    'Records in a private circle could not be fetched: .*TimeoutError',
+  ].join('|'),
+)
+
 let apps
 before(async () => {
-  apps = await startApps(5, { secondPdsPort: 3352 })
+  apps = await startApps(5, { secondPdsPort: 3352, expected })
 })
 after(() => apps?.stop())
 
