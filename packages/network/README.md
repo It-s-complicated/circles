@@ -13,7 +13,9 @@ One PLC directory, one PDS with Spaces and one seeded world, for both apps. A [s
 
 ## People
 
-Everyone is `<name>.test` with the password `circles-dev`. Both apps have a development switch that needs no password: in the footer of Solid, on the sign-in page of Effect.
+Sign in as **`rngesus.test`** with the password **`circles-dev`**, or use any `<name>.test` below with the same password. In a PR preview, sign in separately to each app with the same account.
+
+In development you can switch accounts without a password in the footer of Solid or on the sign-in page of Effect. Previews use production builds without the switcher.
 
 | Person      | Role                                                                                                                                                              |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -52,7 +54,7 @@ Tests use ports 3110 to 3149, 3220 to 3249 and 3310 to 3352 with temporary direc
 | **zoe**.elsewhere  | Owns the private Long Way Round. In the private Borrowed Tent, which rngesus owns |
 | **ines**.elsewhere | Owns the public Windowsill Weather, where people from both PDSes write            |
 
-Both apps follow both PDSes, and have these two in their development switch. [What that took](../../docs/comparison.md#experiment--a-second-pds) is in the comparison.
+Both apps follow both PDSes and include Zoe and Ines in the development account switcher.
 
 rngesus and milo are in The Long Way Round. An app may not list it for rngesus, because nobody tells it about the invitation. Its address works: [in Solid](http://127.0.0.1:3100/c/zoe.elsewhere/!3n4hk6d4t23fl) and [in Effect](http://127.0.0.1:3200/c/zoe.elsewhere/3n4hk6d4t23fl).
 

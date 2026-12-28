@@ -41,14 +41,9 @@ Try **rngesus.test** with password **circles-dev** in either app. Open the priva
 
 Use `pnpm --filter circles-solid test` or `pnpm --filter circles-effect test` to focus on one implementation. The [tests for both apps](tests/README.md) start their own apps and network, so they never touch your data.
 
-## Experiments
+## How the apps compare
 
-Start with the [behavior comparison](docs/comparison.md). [Solid and Effect](docs/solid-and-effect.md) says how the two differ to build with, and both apps show it. For a new feature, describe one concrete scenario, try it in either framework, and record anything surprising. Add a shared test when we want both to keep the same behavior. The apps can progress independently.
-
-- [What decentralized PDSes change](docs/decentralized-pds.md). What surprised us because everyone's data lives on their own server
-- [Solid architecture](apps/solid/docs/architecture.md) and [Effect architecture](apps/effect/docs/architecture.md)
-- [Pull request previews](docs/previews.md). Coolify runs both apps on one network for every pull request. Only the home network and tailnet can reach them.
-
-## History
-
-The initial import preserves the full ancestry of both preview branches, including their main branches. Solid came from [4c76f85](https://github.com/It-s-complicated/circles-solid/commit/4c76f85647c44724c46e7fc4ba3363b8a805d7b3) and Effect from [712a374](https://github.com/It-s-complicated/circles-effect/commit/712a374a7a5dfd0fe348959fcd4f6882dc194dc9). Use `git log --follow -- apps/effect/src/App.ts` to follow a file across the move.
+- [Shared behavior and differences](docs/comparison.md) covers what you can do in each app and how they share data.
+- [Solid and Effect](docs/solid-and-effect.md) compares how the two frameworks handle the same features.
+- [What decentralized PDSes change](docs/decentralized-pds.md) explains how access and synchronization work across servers.
+- The [Solid architecture](apps/solid/docs/architecture.md) and [Effect architecture](apps/effect/docs/architecture.md) describe each implementation.

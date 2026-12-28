@@ -1,5 +1,5 @@
 # A pull request preview: both production builds on one seeded PLC directory and
-# PDS. See docs/previews.md.
+# PDS.
 FROM node:26-bookworm-slim AS workspace
 # Coolify declares these two as build arguments after every FROM. They hold the
 # preview's own addresses, so unless every stage empties them, no pull request
