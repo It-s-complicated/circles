@@ -74,7 +74,7 @@ Our network normally has only **one PDS**, and `pnpm dev:two` adds [a second one
 - **In Circles:** you can unfollow a circle, which keeps your access. Our page says that only the owner can remove you.
 - **Elsewhere:** the group server that Flock runs [has a call for leaving](https://github.com/atproto-sandbox/atprotocol-slack-clone/blob/86c4b3b4fca1bb17fd5261384975a537cfa7fe70/.ai/upstream/U1-writer-eviction.md). Circles on a normal PDS don't.
 
-*Measured: removing yourself is answered with `NotAuthorized`. Read: Flock's notes. More in [the experiment](comparison.md#experiment--voluntary-departure-from-a-private-space).*
+*Measured: removing yourself is answered with `NotAuthorized`. Read: Flock's notes.*
 
 ## Whose data it is
 
@@ -142,9 +142,8 @@ Our network normally has only **one PDS**, and `pnpm dev:two` adds [a second one
 - **One database:** your app only talks to your own server.
 - **With PDSes:** someone's name or account can lead your server to any address, even one inside your own network. And whoever you turn away can't take part.
 - **In Circles:** each app has a list of PDSes that it follows. It reads their public posts, and their people can sign in. For private circles, Effect stays with that list, while Solid talks to any server on the public internet. An account's DID document says which PDS may speak for it, so a PDS can't post in the name of somebody else's people.
-- **What went wrong before:** with only one PDS on the list, Solid let people from elsewhere sign in and write in public circles, but never showed what they wrote. Effect turned them away.
 
-*Measured with both apps and a second local PDS. [The experiment](comparison.md#experiment--a-second-pds) has the rest. Read: which servers they talk to outside a local network.*
+*Measured with both apps and a second local PDS. Read: which servers they talk to outside a local network.*
 
 ### A slow server is worse than one that is off
 
@@ -166,7 +165,7 @@ Our network normally has only **one PDS**, and `pnpm dev:two` adds [a second one
 
 - **One database:** only your code writes to it.
 - **With PDSes:** what you write in Solid shows up in Effect. That's the point, but every small choice becomes something the other one has to understand.
-- **In Circles:** Solid says that a top-level comment answers the opening post, and Effect leaves that out. Both read both. Page addresses aren't shared at all, so a link to a private circle only works in the app it came from. More in [the experiment](comparison.md#experiment--one-network-for-both-apps).
+- **In Circles:** Solid says that a top-level comment answers the opening post, and Effect leaves that out. Both read both. Page addresses aren't shared at all, so a link to a private circle only works in the app it came from.
 
 *Measured: the [parity](../tests/parity.test.mjs) and [interop](../tests/interop.test.mjs) tests compare both apps.*
 
@@ -181,7 +180,7 @@ Our network normally has only **one PDS**, and `pnpm dev:two` adds [a second one
 ## Still open
 
 - What our apps do when an account that **owns a private circle** moves to another PDS. For people who only wrote in public, moving works. [The two reports](#between-two-servers-a-post-can-go-missing) are good cases to try first.
-- Following the whole network instead of [a list of PDSes](comparison.md#experiment--a-second-pds).
+- Following the whole network instead of [a list of PDSes](#every-app-decides-which-servers-it-trusts).
 - How an app could learn about an invitation by itself.
 - What a "Leave" button could promise.
 

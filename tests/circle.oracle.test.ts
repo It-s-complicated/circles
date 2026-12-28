@@ -136,8 +136,7 @@ oracleProperty<History, Map<number, SeenByAll>, Plan>({
   law: {
     statement:
       'A private circle is there for its owner and its members only. Whoever may read a circle finds the same threads, comments, answers and votes in both apps. What a removed member wrote leaves with them, and is back once they have been let in again and written something. Only the owner hides, locks and pins. Of what is hidden, others learn no more than that. Nobody adds to it, and only the owner to what is locked.',
-    authority:
-      'docs/comparison.md, "Shared behavior", decision 6 in "Agreed behavior", and the experiments "voluntary departure from a private Space" and "one network for both apps"',
+    authority: 'docs/comparison.md, "Shared behavior" and decision 6 in "Agreed behavior"',
     limits:
       'One PDS, and one action at a time: at-once.test.ts has more. Not whether the directory lists a circle for someone who was just let in, how an answer to something that is gone is marked, or an opening post hidden by itself, which neither app offers. Solid takes votes from a script, so all votes here go through Effect.',
   },

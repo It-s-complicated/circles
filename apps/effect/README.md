@@ -42,10 +42,8 @@ For other devices in your tailnet, run `pnpm dev:https` at the root.
 | `pnpm test`        | Tests against a real PLC directory and PDS                                  |
 | `pnpm build`       | Production build in `dist`                                                  |
 | `pnpm start`       | Runs the build. Needs `PDS_URL` and `PLC_URL`. `OTHER_PDS_URLS` is optional |
-| `pnpm preview`     | The build with a local, seeded network, like the pull request previews      |
+| `pnpm preview`     | Run the build on a local, seeded network                                    |
 
 ## Read on
 
-[Architecture](docs/architecture.md), above all how access to private circles works, [lexicons](docs/lexicons.md), [pull request previews](../../docs/previews.md) and [decisions](docs/decisions.md).
-
-Created in [T3 Code](https://t3.codes).
+[Architecture and private circle access](docs/architecture.md), [lexicons](docs/lexicons.md) and [implementation decisions](docs/decisions.md).
