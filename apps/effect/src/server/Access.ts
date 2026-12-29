@@ -50,9 +50,9 @@ export interface CircleAccess {
 const maxAttempts = 5
 
 /**
- * How many private circles one request asks space hosts about, at most. Anyone
- * can add anyone to a circle, so without a limit they could make every page of
- * someone else slow. Circles the viewer joined come before mere invitations.
+ * How many private circles to check per attempt. Anyone can add anyone to a
+ * circle, so without a limit they could make every page of someone else slow.
+ * The viewer's listSpaces results come first, even for circles they unfollowed.
  */
 const maxCandidates = 100
 

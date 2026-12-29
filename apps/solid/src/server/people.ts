@@ -26,18 +26,11 @@ export async function people(dids: Iterable<DidString>): Promise<(did: DidString
     wanted
       .filter((did) => !known.has(did))
       .map(async (did) => {
-        const person = await findPerson(did)
+        const person = await lookUp(did, { noCache: false })
         if (person?.handle) known.set(did, person.handle)
       }),
   )
   return (did) => ({ did, handle: known.get(did) ?? null })
-}
-
-/** Finds an account by handle or DID. */
-export async function findPerson(identifier: string): Promise<Person | null> {
-  const known = db.select().from(handles).where(eq(handles.handle, identifier)).get()
-  if (known && known.resolvedAt > Date.now() - MAX_AGE) return known
-  return lookUp(identifier, { noCache: false })
 }
 
 /** Looks someone's handle up again, once their PDS says that it changed. */
@@ -77,6 +70,8 @@ export async function currentDid(handle: string): Promise<DidString | null> {
 /** The account a URL names, by handle or DID. */
 export async function didFromUrl(identifier: string): Promise<DidString | null> {
   if (isDidString(identifier)) return identifier
-  const person = await findPerson(identifier)
+  const known = db.select().from(handles).where(eq(handles.handle, identifier)).get()
+  if (known && known.resolvedAt > Date.now() - MAX_AGE) return known.did
+  const person = await lookUp(identifier, { noCache: false })
   return person && person.did
 }
