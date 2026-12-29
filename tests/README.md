@@ -12,6 +12,10 @@ Everything here starts a temporary network and both apps, uses them from the out
 
 `pnpm test` runs the first three. CI runs them all. For the browser tests run `pnpm --filter @circles/tests exec playwright install chromium-headless-shell` once.
 
+When changing a test parser, check that the test catches a fault in the raw response. For example, put private text in a 404 body and check that the test fails. A correct status alone won't catch the leak.
+
+When silencing an expected error, match only that failure during the operation that causes it. Check what was captured and restore normal output even if an assertion fails.
+
 ## The rules
 
 [rules.ts](rules.ts) is a third description of what the apps should do, and it judges both. Change it when [docs/comparison.md](../docs/comparison.md) changes, never because an app does something else. [play.mjs](play.mjs) turns its actions into clicks and requests.

@@ -173,7 +173,8 @@ Our network normally has only **one PDS**, and `pnpm dev:two` adds [a second one
 
 - **One database:** you decide whether a name can be used again.
 - **With PDSes:** a handle like `milo.test` can belong to someone else tomorrow. The account behind it has a permanent ID, its DID.
-- **In Circles:** when someone moves to another PDS, their posts stay and show the new name. Access is given to the DID. When an owner adds someone, the app looks up who has the name right now. A half-written post isn't sent if its page address has come to mean another circle.
+- **In Circles:** when someone moves to another PDS, their posts stay and show the new name. Access is given to the DID. When an owner adds someone, the app looks up who has the name right now.
+- **Drafts:** a draft must stay with its original circle. Effect checks the circle URI before posting a thread. Solid distinguishes public and private keys, but we haven't verified what happens if the handle changes hands and the new owner uses the same key for another private circle.
 
 *Measured: the move, between our two PDSes. Read: the rest, in our own code.*
 
