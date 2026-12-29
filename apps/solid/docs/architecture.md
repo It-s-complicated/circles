@@ -116,6 +116,9 @@ arrive, so people see their own changes.
 - **A PDS only speaks for its own accounts.** Before anything is indexed, the account's DID document
   has to name that PDS (`pdsOf`). So the old PDS of someone who moved can't delete their posts, and no
   PDS can write as somebody else's people.
+- **A commit can contain several records.** Don't advance the cursor between a thread and its
+  opening post: a restart would skip the rest. An event rejected from a former PDS must not
+  advance the account's indexed revision either.
 - **The app starts without the others.** It waits for its own PDS, and ten seconds at most for another one.
   One that is off joins when it's back, and until then the index keeps what it has of its people.
 - **What failed is tried again.** An account whose repo couldn't be read is copied again every ten

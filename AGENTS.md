@@ -12,4 +12,9 @@ This is a learning project with two independent implementations. Read the releva
 
 For read-only reviews and before marking a change ready, use
 [evidence-review](.agents/skills/evidence-review/SKILL.md) for separate
-correctness and simplicity passes. Read the relevant app instructions for each affected consumer, including both apps for shared behavior. Check that drafts stay bound to the intended circle across identity or visibility changes. Review observable parity, not identical framework code.
+correctness and simplicity passes. Read the relevant app instructions for each affected consumer, including both apps for shared behavior. Review observable parity, not identical framework code.
+
+- **Forms and navigation:** Try Back, an account switch or a reassigned handle with the same circle key. Check that a draft can only be sent by its original account to its intended circle and thread. Inspect where any record actually lands. The URL and visibility can both stay the same while the destination changes.
+- **Access and refresh:** Remove a member during a read or write. Inspect the pending response, not just the next request. Once access is refused, neither a late answer from before removal nor a failed refresh may bring private content back.
+- **Discovery and indexing:** Try a move while the old PDS is still answering, an unrelated PDS that is down or hangs, and a restart mid-sync. Check that healthy accounts keep updating, an outage isn't mistaken for deletion and missing updates are recovered.
+- **Privacy and logging:** Check response bodies, embedded page state, metadata and [production logs](tests/browser/logs.spec.ts), including refusals and failures. Look for private identifiers as well as text. Keep useful failure codes without logging requests or raw errors from private operations.

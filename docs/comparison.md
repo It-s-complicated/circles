@@ -31,4 +31,6 @@ These decisions apply to both apps. [Implementation status](https://github.com/I
 
 - **Private circle links.** Solid prefixes the circle key with `!`. Effect uses the key alone. Open a private circle link in the app that created the link.
 - **Top-level comments.** Solid sets `replyTo` to the opening post. Effect omits it. Both apps read either form.
+- **Votes on opening posts.** Both apps vote on the thread. When another app votes on the opening post instead, Solid counts it toward the thread score and Effect ignores it.
+- **Private circles on other PDSes.** Effect only contacts PDSes it follows. Solid can also contact other public servers for private circles. [Which servers to trust](https://github.com/It-s-complicated/circles/issues/31) is still open.
 - **Public records.** Solid resumes each PDS firehose from a saved cursor. Effect follows the firehose and also checks repository revisions every ten seconds.
