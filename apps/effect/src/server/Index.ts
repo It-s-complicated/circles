@@ -17,7 +17,7 @@ import type { FoundCircle, Visibility } from './Access.ts'
 const pageSize = 20
 const excerptLength = 400
 
-export interface ListOptions {
+interface ListOptions {
   readonly circle?: FoundCircle
   /** Left out for the threads of one circle. */
   readonly scope?: FeedScope
@@ -114,7 +114,8 @@ export class Index extends Context.Service<
               'name', c.name, 'description', c.description,
               'isPrivate', ${bool(sql`c.space <> ''`)},
               'followers', (
-                SELECT count(*) FROM subscription s WHERE s.circle = c.id AND s.space = c.space
+                SELECT count(DISTINCT s.did) FROM subscription s
+                WHERE s.circle = c.id AND s.space = c.space
               ),
               'threads', (
                 SELECT count(*) FROM thread t

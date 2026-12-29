@@ -117,6 +117,33 @@ test('a public circle from the second PDS is there for everyone', async () => {
   }
 })
 
+test('two subscriptions from the same account on another PDS count as one follower', async () => {
+  const milo = await apps.browser('milo')
+  const at = await find(milo, WEATHER)
+  const { pdsUrl } = apps.network
+  const { accessJwt, did } = await call(pdsUrl, 'server.createSession', {
+    body: { identifier: 'milo.test', password: devPassword },
+  })
+  const collection = 'garden.msg.subscription'
+  const value = { $type: collection, group: at.uri, createdAt: new Date().toISOString() }
+  const follow = { $type: 'com.atproto.repo.applyWrites#create', collection, value }
+  const { results } = await call(pdsUrl, 'repo.applyWrites', {
+    token: accessJwt,
+    body: { repo: did, writes: [follow, follow] },
+  })
+  assert.notEqual(results[0].uri, results[1].uri)
+
+  const followers = seeded(WEATHER).followers.length + 2 // The owner and Milo also follow.
+  await eventually(async () => {
+    const { body } = await milo.effect.api(at.effect)
+    assert.equal(body.followers, followers)
+    assert.equal(body.isFollowing, true)
+    const { html } = await milo.solid.page(at.solid)
+    assert.ok(html.includes(`${followers} followers`))
+    assert.ok(html.includes('Unfollow'))
+  })
+})
+
 test('people from the second PDS sign in there', async () => {
   const visitor = await apps.browser()
   for (const origin of Object.values(visitor.origins)) {
