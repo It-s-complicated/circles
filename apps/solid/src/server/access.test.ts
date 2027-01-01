@@ -333,10 +333,16 @@ describe('a private circle', () => {
     const { opening, thread: found } = await load('odessa')
     const text = opening!.text!
     const space = SpaceRef.for(found.uri)
-    const write = (rkey: string, action: string, createdAt: string) => {
+    const write = (rkey: string, action: string, createdAt: string, until?: string) => {
       const uri = space.recordUri(dids.get('odessa')!, 'garden.msg.override', rkey).toString()
       const subject = opening!.uri
-      indexRecord(uri, { $type: 'garden.msg.override', subject, action, createdAt })
+      indexRecord(uri, {
+        $type: 'garden.msg.override',
+        subject,
+        action,
+        createdAt,
+        ...(until && { until }),
+      })
     }
     write('one', 'hide', '2026-12-01T10:00:00.000Z')
     write('two', 'unhide', '2026-12-01T09:00:00.000Z')
@@ -345,6 +351,11 @@ describe('a private circle', () => {
     expect(await everythingFor('milo')).not.toContain(text)
     // The opening post can be hidden by itself, in another app. The owner gets it back here.
     expect((await load('odessa')).opening).toMatchObject({ text, hidden: true })
+    // A newer decision that has lapsed ends the earlier one too.
+    write('four', 'hide', '2026-12-01T12:00:00.000Z', '2026-12-01T13:00:00.000Z')
+    expect((await load('milo')).opening).toMatchObject({ text, hidden: false })
+    write('five', 'hide', '2026-12-01T14:00:00.000Z')
+    expect((await load('milo')).opening).toMatchObject({ text: null, hidden: true })
     await moderate('odessa', opening!.uri, 'unhide')
     expect((await load('milo')).opening).toMatchObject({ text, hidden: false })
   })

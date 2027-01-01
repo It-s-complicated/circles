@@ -39,7 +39,10 @@ const json = <S extends Schema.Constraint>(schema: S) =>
 export class Index extends Context.Service<
   Index,
   {
-    circles(visibility: Visibility): Effect.Effect<ReadonlyArray<Circle>>
+    circles(
+      visibility: Visibility,
+      options?: { readonly followedOrPrivate?: boolean },
+    ): Effect.Effect<ReadonlyArray<Circle>>
     circle(visibility: Visibility, id: string): Effect.Effect<Option.Option<Circle>>
     threads(visibility: Visibility, options: ListOptions): Effect.Effect<ThreadPage>
     thread(
@@ -54,6 +57,13 @@ export class Index extends Context.Service<
       circle: FoundCircle,
       thread: Thread,
     ): Effect.Effect<ReadonlyArray<Comment>>
+    /** Whether `uri` is a comment in this thread, and whether the circle's owner hid it. */
+    commentStatus(
+      visibility: Visibility,
+      circle: FoundCircle,
+      thread: Thread,
+      uri: RecordUri,
+    ): Effect.Effect<Option.Option<{ readonly isHidden: boolean }>>
     /** Whether `subject` is a thread or comment in this circle that isn't hidden. */
     canVoteOn(
       visibility: Visibility,
@@ -104,7 +114,10 @@ export class Index extends Context.Service<
         WHERE s.circle = c.id AND s.space = c.space AND s.did = ${viewer}
       )`
 
-      const selectCircles = (visibility: Visibility, id?: string) =>
+      const selectCircles = (
+        visibility: Visibility,
+        where: ReadonlyArray<Statement.Fragment> = [],
+      ) =>
         SqlSchema.findAll({
           Request: Schema.Void,
           Result: json(Circle),
@@ -125,7 +138,7 @@ export class Index extends Context.Service<
               'isFollowing', ${bool(followed(visibility.viewer))}
             ) AS json
             FROM circle c
-            WHERE ${sql.and([visible(visibility), ...(id === undefined ? [] : [sql`c.id = ${id}`])])}
+            WHERE ${sql.and([visible(visibility), ...where])}
             ORDER BY c.name COLLATE NOCASE, c.id`,
         })().pipe(
           Effect.map((rows) => rows.map((row) => row.json)),
@@ -201,9 +214,16 @@ export class Index extends Context.Service<
         )
 
       return Index.of({
-        circles: Effect.fn('Index.circles')((visibility) => selectCircles(visibility)),
+        circles: Effect.fn('Index.circles')((visibility, options) =>
+          selectCircles(
+            visibility,
+            options?.followedOrPrivate === true
+              ? [sql`(c.space <> '' OR ${followed(visibility.viewer)})`]
+              : [],
+          ),
+        ),
         circle: Effect.fn('Index.circle')((visibility, id) =>
-          selectCircles(visibility, id).pipe(
+          selectCircles(visibility, [sql`c.id = ${id}`]).pipe(
             Effect.map(([circle]) => Option.fromNullishOr(circle)),
           ),
         ),
@@ -299,6 +319,22 @@ export class Index extends Context.Service<
             Effect.orDie,
           )
         }),
+        commentStatus: Effect.fn('Index.commentStatus')((visibility, circle, thread, uri) =>
+          SqlSchema.findOneOption({
+            Request: Schema.Void,
+            Result: Schema.Struct({ isHidden: Schema.Int }),
+            execute: () => sql`
+              SELECT iif(${isModerated('hide', 'm.uri')}, 1, 0) AS isHidden
+              FROM comment m
+              JOIN thread t ON t.uri = m.thread AND t.space = m.space
+              JOIN circle c ON c.id = t.circle AND c.space = t.space
+              WHERE ${visible(visibility)} AND c.id = ${circle.id}
+                AND t.uri = ${thread.uri} AND m.uri = ${uri}`,
+          })().pipe(
+            Effect.map(Option.map(({ isHidden }) => ({ isHidden: isHidden === 1 }))),
+            Effect.orDie,
+          ),
+        ),
         canVoteOn: Effect.fn('Index.canVoteOn')((visibility, circle, subject) =>
           sql`
             SELECT 1 FROM thread t

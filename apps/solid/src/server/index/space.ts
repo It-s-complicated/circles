@@ -131,7 +131,7 @@ async function copyRepo(reader: SpaceReader, repo: DidString, signal: AbortSigna
   db.transaction(() => {
     dropRepo(reader.uri, repo)
     for (const { collection, rkey, record } of snapshot.records) {
-      indexRecord(`${reader.uri}/${repo}/${collection}/${rkey}`, record)
+      indexRecord(`${reader.uri}/${repo}/${collection}/${rkey}`, record, { replace: false })
     }
     db.insert(spaceRepos).values({ space: reader.uri, did: repo, rev: snapshot.head.rev }).run()
   })

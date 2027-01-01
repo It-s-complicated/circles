@@ -31,9 +31,10 @@ Try **rngesus.test** with password **circles-dev** in either app. Open the priva
 | `pnpm dev:https` | Run both for other devices in the tailnet |
 | `pnpm reset` | Delete all local networks, so the next start seeds a new one |
 | `pnpm check` | Run format, lint and type checks, including the Effect rules probe |
-| `pnpm test` | Run the test suites of both apps, the parity test and the interop test on temporary networks |
+| `pnpm test` | Run the test suites of both apps and `@circles/network`, plus the parity, interop and elsewhere tests on temporary networks |
 | `pnpm test:parity` | Check that both apps show the same circles, comments and scores to the same person |
 | `pnpm test:interop` | Use one circle through both apps, up to removing a member |
+| `pnpm test:elsewhere` | Run both apps with a second PDS: people from elsewhere sign in, write and move, and it can be off or never answer |
 | `pnpm test:rules` | Let several people use one circle through both apps in random ways, and check what each of them sees |
 | `pnpm test:browser` | Try the production builds in a browser |
 | `pnpm build` | Build both apps in their respective directories |

@@ -189,6 +189,8 @@ layer(TestApp.layer, { excludeTestServices: true, timeout: '60 seconds' })('acce
       for (const path of [circle, privateThread, '/api/circles', '/api/session']) {
         assert.include((yield* get(path)).body, secret, path)
       }
+      assert.include((yield* get('/api/circles')).body, 'Open garden')
+      assert.notInclude((yield* get('/api/session')).body, 'Open garden')
 
       yield* app.request(member, 'PUT', subscription).pipe(Effect.flatMap(ok))
       for (const path of followedFeed) assert.include((yield* get(path)).body, secret)

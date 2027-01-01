@@ -65,6 +65,8 @@ function follow(pds: Pds): Follower {
   const isIndexed = (did: string, rev: string) => (indexedRevs.get(did) ?? '') >= rev
   /** The commit that is being indexed. */
   let rev: string | undefined
+  /** Home PDS answers for the commit currently being handled, cleared once it finishes. */
+  let commitPds: Map<DidString, Pds | null> | undefined
 
   const firehose = new Firehose({
     service: pds.internalUrl.replace(/^http/, 'ws'),
@@ -85,7 +87,12 @@ function follow(pds: Pds): Follower {
           // It's still there after a restart, because the position isn't saved.
           if (stopping.signal.aborted) return
           rev = undefined
-          await handle()
+          commitPds = new Map()
+          try {
+            await handle()
+          } finally {
+            commitPds = undefined
+          }
           savePosition(seq)
           if (rev) indexedRevs.set(did, rev)
         }),
@@ -245,9 +252,16 @@ function follow(pds: Pds): Follower {
     // In one step, so that no request sees the repo half replaced.
     db.transaction(() => {
       forgetRepo(did)
-      for (const { uri, value } of records) indexRecord(uri, value)
+      for (const { uri, value } of records) indexRecord(uri, value, { replace: false })
       db.insert(publicRepos).values({ did, pds: pds.url }).run()
     })
+  }
+
+  async function commitHome(did: DidString): Promise<Pds | null> {
+    if (commitPds?.has(did)) return commitPds.get(did)!
+    const home = await pdsOf(did)
+    commitPds?.set(did, home)
+    return home
   }
 
   async function applyEvent(event: RepoEvent): Promise<void> {
@@ -258,7 +272,7 @@ function follow(pds: Pds): Follower {
       return
     }
     // Someone who moved away may still have an account here.
-    if ((await pdsOf(event.did)) !== pds) return
+    if ((await commitHome(event.did)) !== pds) return
     if (event.event === 'identity') {
       await refreshPerson(event.did)
       return

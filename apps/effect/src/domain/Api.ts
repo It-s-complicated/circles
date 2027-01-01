@@ -52,7 +52,6 @@ export const Session = Schema.Struct({
   /** The circles the viewer owns, follows or was added to. */
   circles: Schema.Array(Circle),
 })
-export type Session = typeof Session.Type
 
 const page = Schema.Int.pipe(
   Schema.check(Schema.isBetween({ minimum: 1, maximum: 500 })),

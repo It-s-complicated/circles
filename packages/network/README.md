@@ -43,7 +43,7 @@ Each app keeps its own index next to the network's data, so `rm .data/shared/sol
 
 `pnpm dev:https` serves the apps at `https://<machine>.<tailnet>.ts.net:13100` and `:13200`, for devices in your tailnet only. It needs `dev-https` on this machine. Accounts remember their PDS's address, so it has a network of its own. Never put it behind a public tunnel: the seeded password is public.
 
-Tests use ports 3110 to 3149, 3220 to 3249 and 3310 to 3352 with temporary directories, so they can run next to `pnpm dev`.
+Tests use ports 3110 to 3149, 3220 to 3249, 3290 to 3297 and 3310 to 3352 with temporary directories, so they can run next to `pnpm dev`.
 
 ## A second PDS
 

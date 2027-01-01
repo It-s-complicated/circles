@@ -20,7 +20,10 @@ export const circles = sqliteTable(
     name: text().notNull(),
     description: text().notNull(),
   },
-  (table) => [index('circles_owner_key_idx').on(table.ownerDid, table.key)],
+  (table) => [
+    index('circles_owner_key_idx').on(table.ownerDid, table.key),
+    index('circles_group_uri_idx').on(table.groupUri),
+  ],
 )
 
 export const threads = sqliteTable(
@@ -88,11 +91,15 @@ export const overrides = sqliteTable(
   (table) => [index('overrides_subject_idx').on(table.subject)],
 )
 
-export const handles = sqliteTable('handles', {
-  did: text().$type<DidString>().primaryKey(),
-  handle: text().notNull(),
-  resolvedAt: integer('resolved_at').notNull(),
-})
+export const handles = sqliteTable(
+  'handles',
+  {
+    did: text().$type<DidString>().primaryKey(),
+    handle: text().notNull(),
+    resolvedAt: integer('resolved_at').notNull(),
+  },
+  (table) => [index('handles_handle_idx').on(table.handle)],
+)
 
 /** The position in the firehose of each PDS. */
 export const publicCursors = sqliteTable('public_cursors', {

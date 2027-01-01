@@ -149,7 +149,7 @@ Our network normally has only **one PDS**, and `pnpm dev:two` adds [a second one
 
 - **One database:** if it's down, everything is down, and you notice.
 - **With PDSes:** a server that is off refuses at once. One that takes the connection and never answers keeps you waiting, and one circle can have people on many servers.
-- **In Circles:** both apps wait two seconds for one person's records and three for a Space host. Then they show what they have. Before that, one member on such a PDS left the circle empty for everyone in Effect.
+- **In Circles:** both apps wait two seconds for one person's records and three seconds per Space host attempt (a failed notification registration can trigger one retry without registration, and Solid caps the whole check at eight seconds). Then they show what they have. Before that, one member on such a PDS left the circle empty for everyone in Effect.
 
 *Measured with a second PDS that never answered. [A test](../tests/elsewhere.test.mjs) checks it.*
 

@@ -47,7 +47,10 @@ type MaybeViewer = Viewer | null
 export class Circles extends Context.Service<
   Circles,
   {
-    list(viewer: MaybeViewer): Effect.Effect<ReadonlyArray<Circle>>
+    list(
+      viewer: MaybeViewer,
+      options?: { readonly followedOrPrivate?: boolean },
+    ): Effect.Effect<ReadonlyArray<Circle>>
     feed(
       viewer: MaybeViewer,
       options: { readonly scope: FeedScope; readonly sort: Sort; readonly page: number },
@@ -238,8 +241,8 @@ export class Circles extends Context.Service<
         }).pipe(Effect.catch(unavailable))
 
       return Circles.of({
-        list: Effect.fn('Circles.list')((viewer) =>
-          access.all(viewer, (visibility) => index.circles(visibility)),
+        list: Effect.fn('Circles.list')((viewer, options) =>
+          access.all(viewer, (visibility) => index.circles(visibility, options)),
         ),
         feed: Effect.fn('Circles.feed')((viewer, options) =>
           access.all(viewer, (visibility) => index.threads(visibility, options)),
@@ -371,10 +374,17 @@ export class Circles extends Context.Service<
             ref,
             Effect.fnUntraced(function* (found) {
               const thread = yield* findThread(found, ref)
-              const comments = yield* index.comments(found.visibility, found.circle, thread)
-              const answered = comments.find(({ uri }) => uri === replyTo)
-              if (thread.isHidden || (replyTo !== null && answered?.isHidden !== false)) {
-                return yield* new ThreadNotFound()
+              if (thread.isHidden) return yield* new ThreadNotFound()
+              if (replyTo !== null) {
+                const answered = yield* index.commentStatus(
+                  found.visibility,
+                  found.circle,
+                  thread,
+                  replyTo,
+                )
+                if (Option.isNone(answered) || answered.value.isHidden) {
+                  return yield* new ThreadNotFound()
+                }
               }
               if (thread.isLocked && found.circle.owner !== viewer.did) {
                 return yield* new ThreadLocked()
@@ -437,17 +447,28 @@ export class Circles extends Context.Service<
             Effect.fnUntraced(function* (found) {
               const thread = yield* findThread(found, ref)
               if (found.circle.owner !== viewer.did) return yield* new NotCircleOwner()
-              const comments = yield* index.comments(found.visibility, found.circle, thread)
-              const opening = { uri: thread.hiddenOpening, isHidden: true }
-              const target = [thread, opening, ...comments].find(({ uri }) => uri === subject)
               const isAboutHiding = action === 'hide' || action === 'unhide'
-              // Only a thread can be locked or pinned.
-              if (target === undefined || (target !== thread && !isAboutHiding)) {
+              let targetIsHidden: boolean
+              if (subject === thread.uri) {
+                targetIsHidden = thread.isHidden
+              } else if (!isAboutHiding) {
+                // Only a thread can be locked or pinned.
                 return yield* new ThreadNotFound()
+              } else if (subject === thread.hiddenOpening) {
+                targetIsHidden = true
+              } else {
+                const comment = yield* index.commentStatus(
+                  found.visibility,
+                  found.circle,
+                  thread,
+                  subject,
+                )
+                if (Option.isNone(comment)) return yield* new ThreadNotFound()
+                targetIsHidden = comment.value.isHidden
               }
               const isInEffect = {
-                hide: target.isHidden,
-                unhide: !target.isHidden,
+                hide: targetIsHidden,
+                unhide: !targetIsHidden,
                 lock: thread.isLocked,
                 unlock: !thread.isLocked,
                 pin: thread.isPinned,

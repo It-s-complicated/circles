@@ -8,7 +8,7 @@ import { MAX_PAGES } from '@/data/limits.ts'
 import type { Access, ReadableCircle } from './access.ts'
 import { db } from './db/client.ts'
 import { circles, memberships, posts, threads, votes } from './db/schema.ts'
-import { activeOverrides, threadHas } from './moderation.ts'
+import { hasOverride, threadHas } from './moderation.ts'
 import type { Person } from './people.ts'
 import { people } from './people.ts'
 
@@ -63,10 +63,7 @@ export const openingPost = sql`(
 )`
 
 /** Whether the circle's owner hid the post `p`. */
-const isHiddenPost = sql`exists (
-  select 1 from ${activeOverrides} as o
-  where o.subject = p.uri and o.author_did = ${circles.ownerDid} and o.action = 'hide'
-)`
+const isHiddenPost = hasOverride('hide', sql`p.uri`, circles.ownerDid)
 
 /** Votes on a thread or its opening post, once per person: the newest counts. */
 const threadScore = sql<number>`(
