@@ -1,10 +1,9 @@
 import { createMemo, Show } from 'solid-js'
 import type { RouteProps } from '@solidjs/router'
-import { useSubmissions } from '@solidjs/router'
 import { defineFileRoute } from '@solidjs/router/fs'
 
 import { BackToCircle } from '@/components/CirclePage.tsx'
-import { Field, PerAddress, FormMessage, issuesFrom, PageTitle } from '@/components/Form.tsx'
+import { Field, PerAddress, FormMessage, useFormIssues, PageTitle } from '@/components/Form.tsx'
 import { createLoaded } from '@/components/Loaded.tsx'
 import { NotFound } from '@/components/Notice.tsx'
 import { PageName } from '@/components/PageName.tsx'
@@ -42,10 +41,7 @@ export default function NewThread(props: RouteProps<typeof route>) {
 }
 
 function NewThreadForm(props: { address: CircleAddress }) {
-  const submissions = useSubmissions(createThread, ([address]) =>
-    isSameAddress(address, props.address),
-  )
-  const issues = () => issuesFrom(submissions.at(-1))
+  const issues = useFormIssues(createThread, ([address]) => isSameAddress(address, props.address))
   return (
     <form class="space-y-5 card p-5 sm:p-6" method="post" action={createThread.with(props.address)}>
       <FormMessage message={issues()['form']} />

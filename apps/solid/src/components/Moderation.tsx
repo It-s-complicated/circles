@@ -1,12 +1,11 @@
 import { For } from 'solid-js'
-import { useSubmissions } from '@solidjs/router'
 
 import { isSameAddress } from '@/data/address.ts'
 import type { ThreadAddress } from '@/data/address.ts'
 import type { Moderation } from '@/data/input.ts'
 import { moderate } from '@/data/circles.ts'
 
-import { FormMessage, issuesFrom } from './Form.tsx'
+import { FormMessage, useFormIssues } from './Form.tsx'
 
 const names: Record<Moderation, string> = {
   hide: 'Hide',
@@ -28,13 +27,10 @@ type ModerationProps = {
 
 /** What the circle's owner can do about a thread or comment. Every action can be taken back. */
 export function ModerationButtons(props: ModerationProps) {
-  const submissions = useSubmissions(
+  const issues = useFormIssues(
     moderate,
     ([thread, post]) => post === props.post && isSameAddress(thread, props.thread),
   )
-  moderate.onSubmit(() => {
-    for (const submission of submissions) submission.clear()
-  })
   return (
     <>
       <For each={props.actions} keyed={(action) => action}>
@@ -47,7 +43,7 @@ export function ModerationButtons(props: ModerationProps) {
           </form>
         )}
       </For>
-      <FormMessage message={issuesFrom(submissions.at(-1))['form']} />
+      <FormMessage message={issues()['form']} />
     </>
   )
 }

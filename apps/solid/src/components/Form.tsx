@@ -1,5 +1,6 @@
 import type { ParentProps } from 'solid-js'
 import { createSignal, createUniqueId, onSettled, Show } from 'solid-js'
+import { useSubmissions, type FormAction } from '@solidjs/router'
 
 import { addressId } from '@/data/address.ts'
 import type { CircleAddress, ThreadAddress } from '@/data/address.ts'
@@ -8,8 +9,20 @@ import type { Limit } from '@/data/limits.ts'
 import { charactersLeft } from '@/data/limits.ts'
 
 /** The messages of a form's latest submission, by field name. */
-export function issuesFrom(submission: { error?: unknown } | undefined): Issues {
-  const error = submission?.error
+export function useFormIssues<Input extends unknown[]>(
+  action: FormAction<Input, void>,
+  matches?: (input: Input) => boolean,
+) {
+  const submissions = useSubmissions(action, matches)
+  // Bound forms share hooks. Retrying one must leave the others' errors alone.
+  action.onSubmit((...input) => {
+    if (matches && !matches(input)) return
+    for (const submission of submissions) submission.clear()
+  })
+  return () => issuesFrom(submissions.at(-1)?.error)
+}
+
+function issuesFrom(error: unknown): Issues {
   if (error === undefined || error === null) return {}
   if (isIssues(error)) return error
   return { form: "That didn't work. Nothing was saved, so please try again." }

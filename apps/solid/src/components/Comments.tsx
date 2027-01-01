@@ -1,5 +1,4 @@
 import { createSignal, For, Show } from 'solid-js'
-import { useSubmissions } from '@solidjs/router'
 
 import { isSameAddress } from '@/data/address.ts'
 import type { ThreadAddress } from '@/data/address.ts'
@@ -7,7 +6,7 @@ import { createComment } from '@/data/circles.ts'
 import { LIMITS } from '@/data/limits.ts'
 import type { Comment } from '@/server/thread.ts'
 
-import { clearSent, Field, FormMessage, issuesFrom } from './Form.tsx'
+import { clearSent, Field, FormMessage, useFormIssues } from './Form.tsx'
 import { ModerationButtons } from './Moderation.tsx'
 import { displayName, PersonName } from './Person.tsx'
 import { HiddenTag } from './Threads.tsx'
@@ -231,11 +230,7 @@ export function CommentForm(props: CommentFormProps) {
   let form!: HTMLFormElement
   const isOurs = ([thread, replyTo]: CommentInput) =>
     replyTo === props.replyTo && isSameAddress(thread, props.thread)
-  const submissions = useSubmissions(createComment, isOurs)
-  const issues = () => issuesFrom(submissions.at(-1))
-  createComment.onSubmit(() => {
-    for (const submission of submissions) submission.clear()
-  })
+  const issues = useFormIssues(createComment, isOurs)
   createComment.onSettled(({ error, input }) => {
     if (error || !isOurs(input)) return
     if (clearSent(form, input[2])) props.onDone?.()

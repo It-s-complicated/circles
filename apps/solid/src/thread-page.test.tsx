@@ -123,6 +123,27 @@ it('says what is wrong with a comment, and keeps the text', async () => {
   expect(field).toHaveAccessibleDescription('Write something first')
 })
 
+it("clears only the retried form's error, even when success returns nothing", async () => {
+  // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- server validation response
+  api.submitComment.mockRejectedValueOnce({ text: 'Write something first' })
+  const main = await openThread()
+  const comment = await main.findByLabelText('Your comment')
+  fireEvent.submit(comment.closest('form')!)
+  expect(await main.findByRole('alert')).toHaveTextContent('Write something first')
+
+  fireEvent.click(main.getByRole('button', { name: /Reply/ }))
+  const reply = await main.findByLabelText('Reply to @wren.test')
+  fireEvent.input(reply, { target: { value: 'Agreed' } })
+  fireEvent.submit(reply.closest('form')!)
+  await vi.waitFor(() => expect(reply).not.toBeInTheDocument())
+  expect(comment).toHaveAccessibleDescription('Write something first')
+
+  fireEvent.input(comment, { target: { value: 'Another thought' } })
+  fireEvent.submit(comment.closest('form')!)
+  await vi.waitFor(() => expect(comment).toHaveValue(''))
+  expect(main.queryByRole('alert')).toBeNull()
+})
+
 it('answers a comment from a form that opens focused and closes when it is done', async () => {
   const main = await openThread()
   fireEvent.click(await main.findByRole('button', { name: /Reply/ }))
@@ -276,6 +297,25 @@ it('keeps the page, a draft and the menu while the server is out of reach', asyn
   expect(field).toHaveValue('Half a thought')
 })
 
+it('keeps the warning until the last stale query recovers or leaves the page', async () => {
+  const main = await openThread()
+  await main.findByText('I need to know.')
+  api.loadThread.mockRejectedValue(new Error('offline'))
+  api.loadViewer.mockRejectedValueOnce(new Error('offline'))
+  comeBack()
+  const note = await screen.findByText(/Couldn't refresh this page/)
+
+  api.viewer = { person: wren, circles: [] }
+  comeBack()
+  const menu = within(document.querySelector('#menu')!)
+  await vi.waitFor(() => expect(menu.queryByText('Slow Trains')).toBeNull())
+  expect(note).toBeVisible()
+
+  fireEvent.click(screen.getByRole('link', { name: 'New circle', hidden: true }))
+  await main.findByRole('heading', { name: 'New circle' })
+  await vi.waitFor(() => expect(note).not.toBeInTheDocument())
+})
+
 it('never brings back what was refused when the server is out of reach after that', async () => {
   const main = await openThread()
   await main.findByText('I need to know.')
@@ -283,6 +323,26 @@ it('never brings back what was refused when the server is out of reach after tha
   comeBack()
   await main.findByRole('heading', { name: 'Nothing here for you' })
 
+  api.loadThread.mockRejectedValue(new Error('offline'))
+  comeBack()
+  await screen.findByText(/Couldn't refresh this page/)
+  expect(main.queryByText('I need to know.')).toBeNull()
+  expect(main.getByRole('heading', { name: 'Nothing here for you' })).toBeVisible()
+})
+
+it('ignores an older successful refresh after a newer refusal', async () => {
+  const main = await openThread()
+  await main.findByText('I need to know.')
+  const older = Promise.withResolvers<ThreadView | null>()
+  api.loadThread.mockClear().mockReturnValueOnce(older.promise)
+  comeBack()
+  await vi.waitFor(() => expect(api.loadThread).toHaveBeenCalledOnce())
+
+  api.view = null
+  comeBack()
+  await main.findByRole('heading', { name: 'Nothing here for you' })
+  older.resolve(makeView())
+  await older.promise
   api.loadThread.mockRejectedValue(new Error('offline'))
   comeBack()
   await screen.findByText(/Couldn't refresh this page/)
