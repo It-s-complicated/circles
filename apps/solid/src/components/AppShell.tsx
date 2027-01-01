@@ -1,5 +1,14 @@
-import type { ParentProps } from 'solid-js'
-import { createEffect, For, lazy, onSettled, Show } from 'solid-js'
+import type { Accessor, ParentProps } from 'solid-js'
+import {
+  createContext,
+  createEffect,
+  createMemo,
+  For,
+  lazy,
+  onSettled,
+  Show,
+  useContext,
+} from 'solid-js'
 import { revalidate, useBeforeLeave, useIsRouting, useLocation } from '@solidjs/router'
 import Menu from '@lucide/solid/icons/menu'
 import Plus from '@lucide/solid/icons/plus'
@@ -17,12 +26,21 @@ const AccountSwitcher = import.meta.env.DEV ? lazy(() => import('./AccountSwitch
 
 const REFRESH_INTERVAL = 60_000
 
+// Share the shell's query so every vote button doesn't need its own refresh history.
+const SignedIn = createContext<Accessor<boolean>>()
+
+export function useSignedIn() {
+  return useContext(SignedIn)
+}
+
 export function AppShell(props: ParentProps) {
   const viewer = createLoaded(getViewer, () => [])
+  const account = createMemo(() => viewer()?.person.did ?? null)
+  const signedIn = createMemo(() => account() !== null)
   const isRouting = useIsRouting()
   keepFresh()
   refreshAfterRefusal()
-  followAccount()
+  createEffect(account, followAccount)
   sendFormsOnce()
   return (
     <div class="mx-auto flex min-h-dvh max-w-6xl flex-col px-4 sm:px-6">
@@ -66,7 +84,7 @@ export function AppShell(props: ParentProps) {
           <MenuLinks viewer={viewer()} />
         </nav>
         <main id="content" tabindex="-1" class="min-w-0 grow space-y-5 outline-none lg:max-w-3xl">
-          {props.children}
+          <SignedIn value={signedIn}>{props.children}</SignedIn>
         </main>
       </div>
       {AccountSwitcher && <AccountSwitcher />}
@@ -115,21 +133,15 @@ function refreshAfterRefusal() {
 }
 
 /** Starts over when the account changes, in every tab. Drafts and loaded pages belong to one person. */
-function followAccount() {
-  const viewer = createLoaded(getViewer, () => [])
-  createEffect(
-    () => viewer()?.person.did ?? null,
-    (did, previous) => {
-      if (previous !== undefined && previous !== did) window.location.reload()
-      const tabs = new BroadcastChannel('viewer')
-      tabs.addEventListener('message', ({ data }) => {
-        if (data !== did) window.location.reload()
-      })
-      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- channels have none
-      tabs.postMessage(did)
-      return () => tabs.close()
-    },
-  )
+function followAccount(did: string | null, previous?: string | null) {
+  if (previous !== undefined && previous !== did) window.location.reload()
+  const tabs = new BroadcastChannel('viewer')
+  tabs.addEventListener('message', ({ data }) => {
+    if (data !== did) window.location.reload()
+  })
+  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- channels have none
+  tabs.postMessage(did)
+  return () => tabs.close()
 }
 
 /** The router marks a form while it is being sent. Pressing Enter again shouldn't send it twice. */

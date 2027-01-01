@@ -2,17 +2,18 @@ import { Show } from 'solid-js'
 import { useLocation } from '@solidjs/router'
 import { Title } from '@solidjs/meta'
 
+import { useSignedIn } from '@/components/AppShell.tsx'
 import { PageTitle } from '@/components/Form.tsx'
 import { createLoaded } from '@/components/Loaded.tsx'
 import { Notice } from '@/components/Notice.tsx'
 import { SortLinks, TabLinks, Threads, withQuery } from '@/components/Threads.tsx'
-import { getFeed, getViewer } from '@/data/circles.ts'
+import { getFeed } from '@/data/circles.ts'
 
 export default function Home() {
   const location = useLocation()
-  const viewer = createLoaded(getViewer, () => [])
+  const signedIn = useSignedIn()
   const scope = (): 'followed' | 'public' =>
-    viewer() && location.query['feed'] !== 'public' ? 'followed' : 'public'
+    signedIn() && location.query['feed'] !== 'public' ? 'followed' : 'public'
   const feed = createLoaded(getFeed, () => [
     scope(),
     String(location.query['sort'] ?? ''),
@@ -21,13 +22,13 @@ export default function Home() {
   return (
     <>
       <Title>Circles</Title>
-      <Show when={viewer()} fallback={<Welcome />}>
+      <Show when={signedIn()} fallback={<Welcome />}>
         <PageTitle>
           {scope() === 'followed' ? 'From the circles you follow' : 'From every public circle'}
         </PageTitle>
       </Show>
       <div class="flex flex-wrap justify-between gap-3">
-        <Show when={viewer()} fallback={<h2 class="self-center text-xl">Public threads</h2>}>
+        <Show when={signedIn()} fallback={<h2 class="self-center text-xl">Public threads</h2>}>
           <TabLinks
             label="Feed"
             tabs={[

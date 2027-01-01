@@ -1,8 +1,7 @@
-import { useSubmissions } from '@solidjs/router'
 import { Title } from '@solidjs/meta'
 
 import { Emblem } from '@/components/Emblem.tsx'
-import { Field, FormMessage, issuesFrom, PageTitle } from '@/components/Form.tsx'
+import { Field, FormMessage, useFormIssues, PageTitle } from '@/components/Form.tsx'
 import { SignInFirst } from '@/components/SignInFirst.tsx'
 import { createCircle } from '@/data/circles.ts'
 import { LIMITS } from '@/data/limits.ts'
@@ -20,8 +19,7 @@ export default function NewCircle() {
 }
 
 function NewCircleForm() {
-  const submissions = useSubmissions(createCircle)
-  const issues = () => issuesFrom(submissions.at(-1))
+  const issues = useFormIssues(createCircle)
   return (
     <form class="space-y-5 card p-5 sm:p-6" method="post" action={createCircle}>
       <FormMessage message={issues()['form']} />

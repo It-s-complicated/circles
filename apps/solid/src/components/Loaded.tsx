@@ -1,34 +1,26 @@
 import type { Accessor, ParentProps } from 'solid-js'
-import { createContext, createMemo, createSignal, onCleanup, Show, useContext } from 'solid-js'
+import { createContext, createEffect, createMemo, createSignal, Show, useContext } from 'solid-js'
 import { revalidate } from '@solidjs/router'
-import { isServer } from '@solidjs/web'
 
 type Load<Args extends unknown[], T> = ((...args: Args) => Promise<T>) & {
   keyFor: (...args: Args) => string
 }
 
-type MarkOutdated = (id: symbol, isOutdated: boolean) => void
+// Each stale query registers for as long as it remains stale and mounted.
+const OutdatedContext = createContext<() => () => void>()
 
-const OutdatedContext = createContext<MarkOutdated>()
-
-/** Says so when something inside is older than the last attempt to load it. */
 export function OutdatedNote(props: ParentProps) {
-  // Written when a page goes away, too.
-  const [outdated, setOutdated] = createSignal<ReadonlySet<symbol>>(new Set(), {
-    ownedWrite: true,
-  })
-  const mark: MarkOutdated = (id, isOutdated) => {
-    // On the server everything is loaded for the first time.
-    if (isServer) return
-    setOutdated((ids) => {
-      if (ids.has(id) === isOutdated) return ids
-      return new Set(isOutdated ? [...ids, id] : [...ids].filter((other) => other !== id))
-    })
+  const [outdated, setOutdated] = createSignal(0)
+  const mark = () => {
+    setOutdated((count) => count + 1)
+    return () => {
+      setOutdated((count) => count - 1)
+    }
   }
   return (
     <OutdatedContext value={mark}>
       {props.children}
-      <Show when={outdated().size > 0}>
+      <Show when={outdated() > 0}>
         <div
           role="status"
           class="fixed inset-x-4 bottom-4 z-20 mx-auto flex w-fit items-center gap-3 card px-4 py-2 text-sm font-medium shadow-xl"
@@ -54,33 +46,20 @@ export function createLoaded<Args extends [] | unknown[], T>(
   args: () => Args,
 ): Accessor<T> {
   const markOutdated = useContext(OutdatedContext)
-  const id = Symbol('loaded')
-  let last: { key: string; value: T } | undefined
-  let latest: Promise<T> | undefined
-  onCleanup(() => {
-    // What is still loading has nobody to tell any more.
-    latest = undefined
-    markOutdated(id, false)
-  })
-
-  return createMemo(() => {
-    const key = load.keyFor(...args())
-    const loading = load(...args())
-    latest = loading
-    return loading.then(
-      (value) => {
-        // An older request must not undo what a newer one found out.
-        if (latest === loading) {
-          last = { key, value }
-          markOutdated(id, false)
-        }
-        return value
-      },
+  const answer = createMemo<{ key: string; value: T; outdated: boolean }>((previous) => {
+    const input = args()
+    const key = load.keyFor(...input)
+    return load(...input).then(
+      (value) => ({ key, value, outdated: false }),
       (error: unknown) => {
-        if (last?.key !== key) throw error
-        if (latest === loading) markOutdated(id, true)
-        return last.value
+        if (previous?.key !== key) throw error
+        return { ...previous, outdated: true }
       },
     )
   })
+  createEffect(
+    () => answer().outdated,
+    (outdated) => (outdated ? markOutdated() : undefined),
+  )
+  return () => answer().value
 }

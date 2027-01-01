@@ -3,6 +3,7 @@ import type { RouteProps } from '@solidjs/router'
 import { useLocation } from '@solidjs/router'
 import { defineFileRoute } from '@solidjs/router/fs'
 
+import { useSignedIn } from '@/components/AppShell.tsx'
 import { BackToCircle } from '@/components/CirclePage.tsx'
 import { CommentForm, Conversation } from '@/components/Comments.tsx'
 import { PerAddress } from '@/components/Form.tsx'
@@ -23,7 +24,7 @@ import { Votes } from '@/components/Votes.tsx'
 import { signInPath } from '@/data/address.ts'
 import type { ThreadAddress } from '@/data/address.ts'
 import type { ThreadView } from '@/data/circles.ts'
-import { getThread, getViewer } from '@/data/circles.ts'
+import { getThread } from '@/data/circles.ts'
 
 export const route = defineFileRoute('/c/:owner/:key/t/:author/:thread', {})
 
@@ -122,7 +123,7 @@ function OpeningPost(props: { view: ThreadView; address: ThreadAddress }) {
 }
 
 function Discussion(props: { view: ThreadView; address: ThreadAddress }) {
-  const viewer = createLoaded(getViewer, () => [])
+  const signedIn = useSignedIn()
   const location = useLocation()
   const isOwner = () => props.view.circle.isOwner
   /** Nobody can write in a hidden thread, and only the owner in a locked one. */
@@ -142,7 +143,7 @@ function Discussion(props: { view: ThreadView; address: ThreadAddress }) {
       </Show>
       <Show when={!isClosed()}>
         <Show
-          when={viewer()}
+          when={signedIn()}
           fallback={
             <a class="button" href={signInPath(location.pathname)}>
               Sign in to comment
@@ -158,7 +159,7 @@ function Discussion(props: { view: ThreadView; address: ThreadAddress }) {
         <Conversation
           comments={props.view.comments}
           thread={props.address}
-          canReply={viewer() !== null && !isClosed()}
+          canReply={signedIn() && !isClosed()}
           canModerate={isOwner()}
         />
       </PerAddress>

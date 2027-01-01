@@ -1,27 +1,21 @@
 import type { ParentProps } from 'solid-js'
 import { Show } from 'solid-js'
-import { useSubmissions } from '@solidjs/router'
 
 import type { CircleAddress } from '@/data/address.ts'
 import { circlePath, isSameAddress } from '@/data/address.ts'
-import { followCircle, getViewer } from '@/data/circles.ts'
+import { followCircle } from '@/data/circles.ts'
 import type { CircleDetail } from '@/server/feeds.ts'
 
-import { createLoaded } from './Loaded.tsx'
+import { useSignedIn } from './AppShell.tsx'
 import { Emblem } from './Emblem.tsx'
-import { FormMessage, issuesFrom } from './Form.tsx'
+import { FormMessage, useFormIssues } from './Form.tsx'
 import { PersonName } from './Person.tsx'
 import { countOf, PrivateTag } from './Threads.tsx'
 
 /** The header of a circle's page: what it is, and following it. */
 export function CircleHeader(props: { detail: CircleDetail; address: CircleAddress }) {
-  const viewer = createLoaded(getViewer, () => [])
-  const submissions = useSubmissions(followCircle, ([address]) =>
-    isSameAddress(address, props.address),
-  )
-  followCircle.onSubmit(() => {
-    for (const submission of submissions) submission.clear()
-  })
+  const signedIn = useSignedIn()
+  const issues = useFormIssues(followCircle, ([address]) => isSameAddress(address, props.address))
   return (
     <header class="space-y-4 card p-5 sm:p-6">
       <div class="flex gap-4">
@@ -53,7 +47,7 @@ export function CircleHeader(props: { detail: CircleDetail; address: CircleAddre
             : 'Only its members can see this circle. Follow it to have its threads on your home page. Unfollowing keeps your access, and only its owner can remove you.'}
         </p>
       </Show>
-      <Show when={viewer()}>
+      <Show when={signedIn()}>
         <div class="flex flex-wrap gap-3">
           <a class="button button-primary" href={`${circlePath(props.detail.circle)}/new`}>
             New thread
@@ -68,7 +62,7 @@ export function CircleHeader(props: { detail: CircleDetail; address: CircleAddre
           </Show>
         </div>
       </Show>
-      <FormMessage message={issuesFrom(submissions.at(-1))['form']} />
+      <FormMessage message={issues()['form']} />
     </header>
   )
 }

@@ -1,6 +1,5 @@
 import { createMemo, For, Show } from 'solid-js'
 import type { RouteProps } from '@solidjs/router'
-import { useSubmissions } from '@solidjs/router'
 import { defineFileRoute } from '@solidjs/router/fs'
 
 import { BackToCircle } from '@/components/CirclePage.tsx'
@@ -9,7 +8,7 @@ import {
   Field,
   PerAddress,
   FormMessage,
-  issuesFrom,
+  useFormIssues,
   PageTitle,
 } from '@/components/Form.tsx'
 import { createLoaded } from '@/components/Loaded.tsx'
@@ -55,11 +54,7 @@ export default function Members(props: RouteProps<typeof route>) {
 function AddMember(props: { address: CircleAddress }) {
   let form!: HTMLFormElement
   const isOurs = ([address]: Parameters<typeof addMember>) => isSameAddress(address, props.address)
-  const submissions = useSubmissions(addMember, isOurs)
-  const issues = () => issuesFrom(submissions.at(-1))
-  addMember.onSubmit(() => {
-    for (const submission of submissions) submission.clear()
-  })
+  const issues = useFormIssues(addMember, isOurs)
   addMember.onSettled((submission) => {
     if (!submission.error && isOurs(submission.input)) clearSent(form, submission.input[1])
   })
@@ -86,12 +81,10 @@ function AddMember(props: { address: CircleAddress }) {
 }
 
 function MemberList(props: { address: CircleAddress; owner: Person; people: Person[] }) {
-  const submissions = useSubmissions(removeMember, ([address]) =>
-    isSameAddress(address, props.address),
-  )
+  const issues = useFormIssues(removeMember, ([address]) => isSameAddress(address, props.address))
   return (
     <section class="divide-y divide-line card px-5">
-      <FormMessage message={issuesFrom(submissions.at(-1))['form']} />
+      <FormMessage message={issues()['form']} />
       <ul class="divide-y divide-line">
         <li class="flex min-h-14 items-center justify-between gap-3">
           <PersonName person={props.owner} />

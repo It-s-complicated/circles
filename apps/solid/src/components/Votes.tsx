@@ -3,12 +3,11 @@ import { revalidate, useLocation, useNavigate } from '@solidjs/router'
 import ArrowBigDown from '@lucide/solid/icons/arrow-big-down'
 import ArrowBigUp from '@lucide/solid/icons/arrow-big-up'
 
-import { getViewer } from '@/data/circles.ts'
 import { submitVote } from '@/data/api.ts'
 import { signInPath } from '@/data/address.ts'
 import type { ThreadAddress } from '@/data/address.ts'
 
-import { createLoaded } from './Loaded.tsx'
+import { useSignedIn } from './AppShell.tsx'
 
 type VotesProps = {
   thread: ThreadAddress
@@ -20,31 +19,28 @@ type VotesProps = {
 }
 
 export function Votes(props: VotesProps) {
-  const viewer = createLoaded(getViewer, () => [])
+  const signedIn = useSignedIn()
   const navigate = useNavigate()
   const location = useLocation()
   const [vote, setVote] = createOptimistic(() => props.vote)
   const [failed, setFailed] = createSignal(false)
 
-  const cast = action(function* (direction: number) {
-    setVote(direction)
-    yield submitVote(props.thread, props.comment, direction)
-  })
-
-  const press = async (direction: number) => {
-    if (!viewer()) {
+  const press = action(function* (direction: number) {
+    if (!signedIn()) {
       navigate(signInPath(location.pathname))
       return
     }
+    const next = vote() === direction ? 0 : direction
+    setVote(next)
     setFailed(false)
     try {
-      await cast(vote() === direction ? 0 : direction)
+      yield submitVote(props.thread, props.comment, next)
     } catch {
       setFailed(true)
       // It may have been refused because the page is out of date.
       revalidate()
     }
-  }
+  })
 
   return (
     <div class="flex items-center gap-1" role="group" aria-label="Votes">
