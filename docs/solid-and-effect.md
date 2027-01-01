@@ -18,7 +18,7 @@ Neither tells "the server is away" from "you may not see this any more". The fir
 - **Solid:** the text lives in the form, as in plain HTML. Loading the page again doesn't touch it. After sending, the form is emptied only if nobody kept typing.
 - **Effect:** the text lives in the component's state, and every key press is a message. What happens to it is easy to follow and to test. But we forgot a case: what you type while a comment is being sent is lost.
 
-In both apps, a draft for one circle must never be sent to another one that took over its address. Both start the form over when the address leads somewhere else.
+In both apps, a draft for one circle must never be sent to another one that took over its address. Effect binds a new-thread draft to its circle URI and refuses to submit if the address now leads elsewhere; Solid starts the form over when the address text changes, though handle reassignment with the same key isn't checked yet (see [decentralized PDSes](decentralized-pds.md#names-move-accounts-dont)).
 
 ## Moderation
 

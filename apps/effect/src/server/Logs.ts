@@ -18,8 +18,9 @@ export const logBug = (what: string, cause: Cause.Cause<unknown>) =>
   )
 
 /**
- * Effect UI turns on a log line with the URL for every request to a build, and
- * has no setting for it. This also covers requests that no route answers.
+ * Effect UI turns on a log line with the URL for every request to a build
+ * unless disabled, and has no config setting for it. This middleware disables
+ * that logger for all requests, including ones that no route answers.
  *
  * The same line was the only trace of a request that failed unexpectedly, so
  * those are logged here. The API makes a response of the errors it declares, such

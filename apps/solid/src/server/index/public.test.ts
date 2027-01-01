@@ -127,8 +127,12 @@ it('counts a commit as indexed once all of its records are', async () => {
   const { didResolver } = await import('../network.ts')
   const session = await signIn('odessa')
   const original = didResolver.resolve.bind(didResolver)
+  let lookups = 0
   vi.spyOn(didResolver, 'resolve').mockImplementation(async (did, options) => {
-    if (did === session.did) await setTimeout(200)
+    if (did === session.did) {
+      lookups += 1
+      await setTimeout(200)
+    }
     return original(did, options)
   })
   const uri: AtUriString = `at://${session.did}/garden.msg.thread/both`
@@ -166,6 +170,7 @@ it('counts a commit as indexed once all of its records are', async () => {
   })
   const { commit }: { commit: { rev: string } } = await response.json()
   await publicIndex.commitIndexed(session.did, commit.rev)
+  expect(lookups).toBe(1)
   expect(titles()).toContain('Both or nothing')
   expect(db.select().from(posts).where(eq(posts.threadUri, uri)).all()).toHaveLength(1)
 }, 40_000)

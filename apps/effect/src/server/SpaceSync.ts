@@ -34,8 +34,6 @@ export class SpaceSync extends Context.Service<
      * when the space host said yes.
      */
     version(uri: string): number
-    /** Deletes everything known about a circle that no longer exists. */
-    forget(uri: string): Effect.Effect<void>
   }
 >()('circles-effect/server/SpaceSync') {
   static readonly layer = Layer.effect(
@@ -201,7 +199,6 @@ export class SpaceSync extends Context.Service<
       )
 
       return SpaceSync.of({
-        forget,
         version,
         sync,
         check: Effect.fn('SpaceSync.check')(function* (client, uri) {

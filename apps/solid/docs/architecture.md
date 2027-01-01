@@ -58,7 +58,9 @@ Spaces give access control, not encryption: PDS operators and this server can re
    minutes. That last one is for people who sign this app out at their PDS. The index only ever says yes.
    Everyone else gets asked about, so an outsider can't tell a known circle from one that doesn't exist.
 2. **It fails closed.** Once the host has to be asked, a refusal, a timeout or an unreachable host all mean
-   "not found". A host that can't reach this app gets asked every time. Each question waits three seconds at most.
+   "not found". A host that can't reach this app gets asked every time. Each host attempt waits three seconds
+   at most (with one retry without registration when registration fails, and an eight-second cap for the
+   whole check).
 3. **The same call keeps the index fresh.** It returns the space's revision. If the index has another
    one, the app lists the space's writers, copies the repos that changed, drops the ones that are
    gone, and asks for access once more, since copying takes time. A permission only counts for the state

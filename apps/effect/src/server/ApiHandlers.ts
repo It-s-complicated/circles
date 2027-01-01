@@ -36,10 +36,9 @@ const CirclesHandlers = HttpApiBuilder.group(
       session: Effect.fn(function* () {
         const viewer = yield* CurrentViewer
         if (viewer === null) return { viewer, circles: [] }
-        const visible = yield* circles.list(viewer)
         return {
           viewer,
-          circles: visible.filter((circle) => circle.isFollowing || circle.isPrivate),
+          circles: yield* circles.list(viewer, { followedOrPrivate: true }),
         }
       }),
       feed: ({ query }) =>
