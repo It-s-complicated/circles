@@ -8,5 +8,3 @@ export const Router = createRouter({
   // private circle is checked then and not when a link was hovered.
   preloadLinks: intentPreload({ data: false }),
 })
-
-export const { paths } = Router

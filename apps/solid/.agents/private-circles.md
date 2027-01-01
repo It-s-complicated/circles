@@ -7,6 +7,8 @@ any change that reads or writes circles.
   `memberships` for a page without a `ReadableCircle`.
 - Never keep an access decision, or anything that depends on one, beyond the request. The one exception
   is `isKnownReader` in `updates.ts`, and it may only ever say yes.
+- Use `Access.read` when an asynchronous lookup can read a newer index after the access check,
+  including when finding a thread to write to. Retry the lookup, never the write.
 - After writing to a space or changing its members, call `noteWrite`, so that the next request asks.
 - Unknown and forbidden must be the same answer: same status, same text, same work.
 - Resolve every target of a write (thread, parent comment, vote subject) inside a circle that this

@@ -7,6 +7,7 @@ import { text } from 'node:stream/consumers'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 import type { Network } from '@circles/network/network'
 import { startNetwork } from '@circles/network/network'
 import { seed } from '@circles/network/seed'
@@ -24,6 +25,10 @@ const secrets = [CIRCLE, 'at:space/', ...seeded.threads.map(({ title }) => title
 let dataDir: string
 let network: Network
 let app: ChildProcess
+/** What the app says when somebody's handle doesn't exist. One test asks for one. */
+const UNKNOWN_HANDLE =
+  'An account that wants to sign in could not be looked up: HandleResolverError'
+let unknownHandles = 0
 const cookies = new Map<PersonName | null, string>()
 
 async function get(user: PersonName | null, path: string) {
@@ -59,12 +64,13 @@ let thread: string
 
 beforeAll(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'circles-pages-'))
-  network = await startNetwork({ dataDir, plcPort: 3132, pdsPort: 3131 })
+  // The app isn't told about the second one.
+  network = await startNetwork({ dataDir, plcPort: 3132, pdsPort: 3131, secondPdsPort: 3133 })
   await seed(network)
   // Next to a running `pnpm dev`, so with a cache of its own.
   const flags = ['--host', '127.0.0.1', '--port', '3130', '--strictPort', '--bypass-lock']
   app = spawn('vp', ['dev', ...flags], {
-    stdio: ['ignore', 'ignore', 'inherit'],
+    stdio: ['ignore', 'ignore', 'pipe'],
     env: {
       ...process.env,
       NODE_ENV: 'development',
@@ -75,6 +81,10 @@ beforeAll(async () => {
       LOCAL_NETWORK: 'true',
       VITE_CACHE_DIR: join(dataDir, 'vite'),
     },
+  })
+  createInterface(app.stderr!).on('line', (line) => {
+    if (line === UNKNOWN_HANDLE) unknownHandles += 1
+    else console.error(line)
   })
   await vi.waitFor(
     async () => {
@@ -211,8 +221,16 @@ describe('sign-in', () => {
     }
   })
 
+  it('refuses people from a PDS that the app does not follow', async () => {
+    const response = await post('/oauth/sign-in', { handle: 'zoe.elsewhere', returnTo: '/' })
+    const location = response.headers.get('location')
+    expect(location).toMatch('/sign-in?error=elsewhere')
+    expect((await get(null, location!)).html).toContain('t read that account')
+  })
+
   it('explains when a handle does not exist', async () => {
     const response = await post('/oauth/sign-in', { handle: 'nobody.test', returnTo: '/' })
     expect(response.headers.get('location')).toMatch('/sign-in?error=sign-in')
+    await vi.waitFor(() => expect(unknownHandles).toBe(1))
   })
 })

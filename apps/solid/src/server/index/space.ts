@@ -95,16 +95,19 @@ async function copyChanges(
   // Whoever is no longer listed has left the space, and their records with them.
   for (const did of indexed.keys()) if (!revs.has(did)) dropRepo(space, did)
 
+  // All at once, so that several people on a slow PDS take no longer than one.
   let isComplete = true
-  for (const [did, rev] of revs) {
-    if (indexed.get(did) === rev) continue
-    try {
-      await copyRepo(reader, did, AbortSignal.any([signal, AbortSignal.timeout(REPO_TIMEOUT)]))
-    } catch (error) {
-      logFailure('Records in a private circle could not be fetched', error)
-      isComplete = false
-    }
-  }
+  const outdated = [...revs].filter(([did, rev]) => indexed.get(did) !== rev)
+  await Promise.all(
+    outdated.map(async ([did]) => {
+      try {
+        await copyRepo(reader, did, AbortSignal.any([signal, AbortSignal.timeout(REPO_TIMEOUT)]))
+      } catch (error) {
+        logFailure('Records in a private circle could not be fetched', error)
+        isComplete = false
+      }
+    }),
+  )
 
   if (!isComplete) return
   db.insert(spaces)
@@ -128,7 +131,7 @@ async function copyRepo(reader: SpaceReader, repo: DidString, signal: AbortSigna
   db.transaction(() => {
     dropRepo(reader.uri, repo)
     for (const { collection, rkey, record } of snapshot.records) {
-      indexRecord(`${reader.uri}/${repo}/${collection}/${rkey}`, record)
+      indexRecord(`${reader.uri}/${repo}/${collection}/${rkey}`, record, { replace: false })
     }
     db.insert(spaceRepos).values({ space: reader.uri, did: repo, rev: snapshot.head.rev }).run()
   })

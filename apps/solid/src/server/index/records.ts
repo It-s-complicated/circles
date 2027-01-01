@@ -4,7 +4,7 @@ import type { AtUriString, LexMap } from '@atproto/lex'
 import { isDidString } from '@atproto/lex'
 import type { SpaceRefString } from '@atproto/lex-space'
 import { AtUri, SpaceRef } from '@atproto/syntax'
-import { and, eq, gt, like, lt, or } from 'drizzle-orm'
+import { and, eq, gt, lt, or } from 'drizzle-orm'
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 
 import * as garden from '@/lexicons/garden.ts'
@@ -51,10 +51,13 @@ const tables: Record<string, RecordTable | undefined> = {
  * Records that don't match their schema, or that point out of the place they
  * were written in, are left out.
  */
-export function indexRecord(uri: AtUriString, record: LexMap): void {
-  removeRecord(uri)
-
+export function indexRecord(
+  uri: AtUriString,
+  record: LexMap,
+  options?: { replace?: boolean },
+): void {
   const { authorDid, collection, isSpace, rkey, spaceRef } = parseUri(uri)
+  if (options?.replace !== false) deleteRecord(uri, collection)
   if (!authorDid) return
   /** Public records may only point at public records, and space records within their space. */
   const staysHere = (target: string): target is AtUriString =>
@@ -145,7 +148,10 @@ export function indexRecord(uri: AtUriString, record: LexMap): void {
 }
 
 export function removeRecord(uri: AtUriString): void {
-  const { collection } = parseUri(uri)
+  deleteRecord(uri, parseUri(uri).collection)
+}
+
+function deleteRecord(uri: AtUriString, collection: string): void {
   if (collection === group.$type) db.delete(circles).where(eq(circles.groupUri, uri)).run()
   const table = tables[collection]
   if (table) db.delete(table).where(eq(table.uri, uri)).run()
@@ -159,14 +165,6 @@ export function removeAllUnder(prefix: string): void {
   db.delete(circles).where(under(circles.groupUri, prefix)).run()
   for (const table of [threads, posts, votes, memberships, overrides, spaceMembers]) {
     db.delete(table).where(under(table.uri, prefix)).run()
-  }
-}
-
-/** Forgets everything from public repos, and keeps what is in spaces. */
-export function removePublicRecords(): void {
-  db.delete(circles).where(like(circles.groupUri, 'at://%')).run()
-  for (const table of [threads, posts, votes, memberships, overrides]) {
-    db.delete(table).where(like(table.uri, 'at://%')).run()
   }
 }
 

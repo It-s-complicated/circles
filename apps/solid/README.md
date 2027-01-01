@@ -18,8 +18,6 @@ Then open <http://127.0.0.1:3100>. This starts the [local network](../../package
 the app, and seeds it the first time. Run `pnpm dev` at the repository root for both apps. See
 [development](docs/development.md).
 
-See [pull request previews](../../docs/previews.md) for the monorepo Coolify deployment.
-
 ## Seeded people
 
 Sign in as `rngesus.test` with the password `circles-dev`, or as [anyone else](../../packages/network/README.md#people).

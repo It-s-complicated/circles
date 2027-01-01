@@ -20,7 +20,10 @@ export const circles = sqliteTable(
     name: text().notNull(),
     description: text().notNull(),
   },
-  (table) => [index('circles_owner_key_idx').on(table.ownerDid, table.key)],
+  (table) => [
+    index('circles_owner_key_idx').on(table.ownerDid, table.key),
+    index('circles_group_uri_idx').on(table.groupUri),
+  ],
 )
 
 export const threads = sqliteTable(
@@ -88,17 +91,27 @@ export const overrides = sqliteTable(
   (table) => [index('overrides_subject_idx').on(table.subject)],
 )
 
-export const handles = sqliteTable('handles', {
-  did: text().$type<DidString>().primaryKey(),
-  handle: text().notNull(),
-  resolvedAt: integer('resolved_at').notNull(),
-})
+export const handles = sqliteTable(
+  'handles',
+  {
+    did: text().$type<DidString>().primaryKey(),
+    handle: text().notNull(),
+    resolvedAt: integer('resolved_at').notNull(),
+  },
+  (table) => [index('handles_handle_idx').on(table.handle)],
+)
 
-/** The firehose position. One row. */
-export const publicCursor = sqliteTable('public_cursor', {
-  id: integer().primaryKey(),
+/** The position in the firehose of each PDS. */
+export const publicCursors = sqliteTable('public_cursors', {
+  pds: text().primaryKey(),
   cursor: integer().notNull(),
   savedAt: integer('saved_at').notNull(),
+})
+
+/** The accounts whose public repos are indexed, and the PDS that each one was read from. */
+export const publicRepos = sqliteTable('public_repos', {
+  did: text().$type<DidString>().primaryKey(),
+  pds: text().notNull(),
 })
 
 /** Private circles' spaces, and the revision each one is indexed at. */

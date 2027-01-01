@@ -1,5 +1,5 @@
-# Deployed by Coolify for each pull request, see docs/previews.md. No volume and
-# no published port: the data lives as long as the container does.
+# Preview data lasts until the container is replaced. Keep ports private
+# because the seeded passwords are public. Only build trusted changes.
 services:
   circles:
     build:

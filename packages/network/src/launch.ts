@@ -12,7 +12,7 @@ import { addShortcuts } from './local-only.ts'
 import type { Network } from './network.ts'
 import { startNetwork } from './network.ts'
 import { seed } from './seed.ts'
-import { circles } from './world.ts'
+import { circles, circlesElsewhere } from './world.ts'
 
 export const root = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -34,6 +34,8 @@ export type Launch = {
   plcPort: number
   /** Where browsers reach the PDS, when that is behind an https proxy. */
   pdsOrigin?: string | undefined
+  /** Also starts a second PDS here, with a few people of its own. */
+  secondPdsPort?: number | undefined
   apps: AppOptions[]
   /** Runs what `pnpm build` made instead of the dev servers. */
   isBuilt?: boolean
@@ -41,6 +43,8 @@ export type Launch = {
   cacheDir?: string
   /** Also keeps what each app prints here, in a file like `effect.log`. */
   logsDir?: string
+  /** Whether to leave out a line that an app prints, because a test makes it say that. */
+  isExpected?: ((line: string) => boolean) | undefined
 }
 
 export type Running = {
@@ -52,8 +56,8 @@ export type Running = {
 }
 
 /**
- * Runs one PLC directory and one PDS with the seeded circles, and the apps on
- * top of it. Aborting `signal` while it starts closes everything and rejects.
+ * Runs one PLC directory and a PDS, or two, with the seeded circles, and the
+ * apps on top of it. Aborting `signal` while it starts closes everything and rejects.
  */
 export async function launch(options: Launch, signal?: AbortSignal): Promise<Running> {
   const { dataDir, pdsOrigin, pdsPort } = options
@@ -108,7 +112,8 @@ async function unlessAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise
 /** Signing in as everyone takes a while, so that only happens when there are circles to add. */
 async function seedOnce(dataDir: string, network: Network): Promise<void> {
   const marker = join(dataDir, 'seeded.json')
-  const names = JSON.stringify(circles.map(({ name }) => name))
+  const expected = network.second ? [...circles, ...circlesElsewhere] : circles
+  const names = JSON.stringify(expected.map(({ name }) => name))
   if (existsSync(marker) && (await readFile(marker, 'utf8')) === names) return
   console.log('Seeding people and circles…')
   await seed(network)
@@ -129,13 +134,12 @@ function startApp(app: AppOptions, options: Launch, network: Network, shortcuts:
     '--clearScreen=false',
     ...(options.cacheDir ? ['--bypass-lock'] : []),
   ] as const
-  // The apps don't share code, and that includes the names of their settings.
+  // The apps don't share code, and that includes the names of most settings.
   const { built, env } = {
     solid: {
       built: ['node', 'dist/server/node.js'] as const,
       env: {
         APP_ORIGIN: origin,
-        PDS_URL: network.pdsUrl,
         DATABASE_PATH: database,
         LOCAL_NETWORK: 'true',
       },
@@ -144,8 +148,6 @@ function startApp(app: AppOptions, options: Launch, network: Network, shortcuts:
       built: ['node', 'server.ts'] as const,
       env: {
         PUBLIC_URL: origin,
-        PDS_URL: network.pdsPublicUrl,
-        PDS_INTERNAL_URL: network.pdsUrl,
         DATABASE_FILE: database,
         // Vite only answers to names it knows.
         __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: new URL(origin).hostname,
@@ -162,6 +164,13 @@ function startApp(app: AppOptions, options: Launch, network: Network, shortcuts:
       NODE_ENV: options.isBuilt ? 'production' : 'development',
       NODE_OPTIONS: `--import=${new URL('local-only.ts', import.meta.url).href}`,
       PLC_URL: network.plcUrl,
+      PDS_URL: network.pdsPublicUrl,
+      PDS_INTERNAL_URL: network.pdsUrl,
+      ...(network.second && {
+        OTHER_PDS_URLS: network.second.pdsUrl,
+        // Vite only passes on names like this one. The development sign-in lists more people then.
+        VITE_SECOND_PDS: 'true',
+      }),
       PORT: String(port),
       PUBLIC_ORIGINS: JSON.stringify(shortcuts),
       ...env,
@@ -175,7 +184,7 @@ function startApp(app: AppOptions, options: Launch, network: Network, shortcuts:
     [child.stderr, process.stderr],
   ] as const) {
     createInterface(from).on('line', (line) => {
-      to.write(`${name.padEnd(6)} │ ${line}\n`)
+      if (!options.isExpected?.(line)) to.write(`${name.padEnd(6)} │ ${line}\n`)
       if (log) log.write(`${line}\n`)
     })
   }

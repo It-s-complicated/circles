@@ -6,31 +6,41 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { launch } from '../packages/network/src/launch.ts'
+import { handleOf } from '../packages/network/src/world.ts'
 
 /**
  * Both apps on one temporary, seeded network, next to a running `pnpm dev`.
  * Test files run at the same time, so each picks its own `slot` of ports:
- * parity 0, interop 1, rules 2, browser 3 and at once 4. `isBuilt` runs what
+ * parity 0, interop 1, rules 2, browser 3, at once 4 and elsewhere 5. `isBuilt` runs what
  * `pnpm build` made, which has no development sign-in. `logsDir` keeps what they print.
+ * `secondPdsPort` starts a second PDS there, which both apps follow. Lines for which
+ * `isExpected` answers true don't show up in the test's output.
  *
  * @param {number} slot
- * @param {{ isBuilt?: boolean, logsDir?: string }} [options]
+ * @param {{ isBuilt?: boolean, logsDir?: string, secondPdsPort?: number, isExpected?: (line: string) => boolean }} [options]
  */
-export async function startApps(slot, { isBuilt = false, logsDir } = {}) {
+export async function startApps(
+  slot,
+  { isBuilt = false, logsDir, secondPdsPort, isExpected } = {},
+) {
   const directory = await mkdtemp(join(tmpdir(), 'circles-shared-'))
   const running = await launch({
     dataDir: directory,
     cacheDir: join(directory, 'vite'),
     pdsPort: 3340 + slot * 2,
     plcPort: 3341 + slot * 2,
+    secondPdsPort,
     isBuilt,
     logsDir,
+    isExpected,
     apps: [
       { name: 'solid', port: 3140 + slot },
       { name: 'effect', port: 3240 + slot },
     ],
   })
   return {
+    directory,
+    network: running.network,
     browser: (name) => openBrowser(name, 3140 + slot, 3240 + slot),
     async stop() {
       await running.close()
@@ -68,7 +78,7 @@ async function openBrowser(name, solidPort, effectPort) {
   }
   if (name) {
     await signIn(solid, '/oauth/dev', { user: name, returnTo: '/' })
-    await signIn(effect, '/dev/sign-in', { handle: `${name}.test` })
+    await signIn(effect, '/dev/sign-in', { handle: handleOf(name) })
   }
 
   const page = async (origin, path) => {
@@ -76,6 +86,7 @@ async function openBrowser(name, solidPort, effectPort) {
     return { status: response.status, html: await response.text() }
   }
   return {
+    origins: { solid, effect },
     solid: {
       page: (path) => page(solid, path),
       /**

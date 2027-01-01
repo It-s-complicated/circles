@@ -21,6 +21,8 @@ declare module 'virtual:solid-env/server' {
   const env: {
     readonly "APP_ORIGIN": __Out<__Schema["server"]["APP_ORIGIN"]>;
     readonly "PDS_URL": __Out<__Schema["server"]["PDS_URL"]>;
+    readonly "PDS_INTERNAL_URL": __Out<__Schema["server"]["PDS_INTERNAL_URL"]>;
+    readonly "OTHER_PDS_URLS": __Out<__Schema["server"]["OTHER_PDS_URLS"]>;
     readonly "PLC_URL": __Out<__Schema["server"]["PLC_URL"]>;
     readonly "DATABASE_PATH": __Out<__Schema["server"]["DATABASE_PATH"]>;
     readonly "LOCAL_NETWORK": __Out<__Schema["server"]["LOCAL_NETWORK"]>;

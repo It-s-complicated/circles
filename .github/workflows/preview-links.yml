@@ -1,5 +1,5 @@
 # Coolify's own comment links to one address of each service. Both apps are one
-# service, so it only links to Solid. See docs/previews.md.
+# service, so it only links to Solid.
 name: Preview links
 
 on:
@@ -28,7 +28,9 @@ jobs:
           address() { echo "https://pr-$NUMBER-circles-$1.homelab.einzelmensch.de"; }
           gh pr comment "$NUMBER" --edit-last --create-if-none --body "Preview: [Solid]($(address solid-app)) | [Effect]($(address effect-app))
 
-          Both open once Coolify says that the deployment is ready, on the home network or the tailnet."
+          Wait for Coolify to confirm this commit is ready. If it skips the build, these links may show an older preview or no preview.
+
+          On the home network or tailnet, sign in separately to each app with the same [test account and password](https://github.com/$GH_REPO/blob/main/packages/network/README.md#people)."
       # Closing the pull request also removes the preview.
       - name: Remove the links
         if: github.event.action == 'closed'

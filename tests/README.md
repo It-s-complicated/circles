@@ -6,10 +6,15 @@ Everything here starts a temporary network and both apps, uses them from the out
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm test:parity`     | The same person finds the same things in both                                                                                                                                                   |
 | `pnpm test:interop`    | One circle through both apps, told as a story                                                                                                                                                   |
+| `pnpm test:elsewhere`  | Both apps with a second PDS: people from there sign in, write and move, and it can be off or never answer                                                                                       |
 | `pnpm test:rules`      | One circle through both apps, in any order: people post, answer, vote, get let in and removed, the owner hides, locks and pins, and [a model of the rules](rules.ts) says what everyone may see |
 | `pnpm test:browser`    | The production builds in Chromium: signing in through the PDS, writing, voting, losing access, every page on a small phone, and logs that name no private circle                                |
 
-`pnpm test` runs the first two. CI runs them all. For the browser tests run `pnpm --filter @circles/tests exec playwright install chromium-headless-shell` once.
+`pnpm test` runs the first three. CI runs them all. For the browser tests run `pnpm --filter @circles/tests exec playwright install chromium-headless-shell` once.
+
+When changing a test parser, check that the test catches a fault in the raw response. For example, put private text in a 404 body and check that the test fails. A correct status alone won't catch the leak.
+
+When silencing an expected error, match only that failure during the operation that causes it. Check what was captured and restore normal output even if an assertion fails.
 
 ## The rules
 

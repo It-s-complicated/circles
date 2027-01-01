@@ -8,7 +8,9 @@ dist/
 !.env.example
 *.local
 .DS_Store
-.claude/skills/
+.claude/skills/*
+!/.claude/skills/evidence-review
 
-/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/evidence-review/
 .playwright

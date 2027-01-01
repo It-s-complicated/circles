@@ -1,6 +1,15 @@
 import type { Accessor, ParentProps } from 'solid-js'
 import { createContext, createEffect, createMemo, createSignal, Show, useContext } from 'solid-js'
 import { revalidate } from '@solidjs/router'
+import { isServer } from '@solidjs/web'
+
+class LoadFailure {
+  readonly error: unknown
+
+  constructor(error: unknown) {
+    this.error = error
+  }
+}
 
 type Load<Args extends unknown[], T> = ((...args: Args) => Promise<T>) & {
   keyFor: (...args: Args) => string
@@ -46,16 +55,17 @@ export function createLoaded<Args extends [] | unknown[], T>(
   args: () => Args,
 ): Accessor<T> {
   const markOutdated = useContext(OutdatedContext)
+  const loaded = createMemo(() => {
+    const loading = load(...args())
+    // Keep the router's promise intact on the server so Solid knows when preloading started.
+    return isServer ? loading : loading.catch((error: unknown) => new LoadFailure(error))
+  })
   const answer = createMemo<{ key: string; value: T; outdated: boolean }>((previous) => {
-    const input = args()
-    const key = load.keyFor(...input)
-    return load(...input).then(
-      (value) => ({ key, value, outdated: false }),
-      (error: unknown) => {
-        if (previous?.key !== key) throw error
-        return { ...previous, outdated: true }
-      },
-    )
+    const key = load.keyFor(...args())
+    const value = loaded()
+    if (!(value instanceof LoadFailure)) return { key, value, outdated: false }
+    if (previous?.key !== key) throw value.error
+    return { ...previous, outdated: true }
   })
   createEffect(
     () => answer().outdated,

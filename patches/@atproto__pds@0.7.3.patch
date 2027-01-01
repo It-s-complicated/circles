@@ -1,0 +1,13 @@
+diff --git a/dist/account-manager/account-manager.js b/dist/account-manager/account-manager.js
+index 39c0243f93156e4d3f939b1ff6a4d8178dea1fd9..f52e8baa953a330a052c517db53c548d7f171030 100644
+--- a/dist/account-manager/account-manager.js
++++ b/dist/account-manager/account-manager.js
+@@ -460,7 +460,7 @@ export class AccountManager {
+         }
+         finally {
+             // Mitigate timing attacks
+-            await wait(350 - (Date.now() - start));
++            await wait(Math.max(0, 350 - (Date.now() - start)));
+         }
+     }
+     // Passwords

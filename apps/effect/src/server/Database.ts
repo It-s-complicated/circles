@@ -173,11 +173,25 @@ const members = Effect.gen(function* () {
     WHERE r.collection = 'com.atproto.memberspace.member' AND r.value ->> '$.read' = 1`
 })
 
+const subscriptions = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient
+
+  // DISTINCT in the view makes SQLite collect subscriptions for unrelated circles.
+  // Count distinct followers only after looking up this circle's records.
+  yield* sql`DROP VIEW subscription`
+  yield* sql`CREATE VIEW subscription AS
+    SELECT circle, space, repo AS did FROM record
+    WHERE collection = 'garden.msg.subscription' AND value IS NOT NULL AND thread IS NULL`
+  yield* sql`CREATE INDEX record_subscription ON record (circle, space, repo)
+    WHERE collection = 'garden.msg.subscription' AND value IS NOT NULL AND thread IS NULL`
+})
+
 const migrations = SqliteMigrator.layer({
   loader: SqliteMigrator.fromRecord({
     '0001_index': schema,
     '0002_moderation': moderation,
     '0003_members': members,
+    '0004_subscriptions': subscriptions,
   }),
 })
 

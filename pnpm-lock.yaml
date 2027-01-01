@@ -213,6 +213,9 @@ overrides:
   vite@*: npm:@voidzero-dev/vite-plus-core@8.4.4001
   vitest@*: 5.1.2
 
+patchedDependencies:
+  '@atproto/pds@0.7.3': 168dac65f06ac513dee818a3ad292c325313d43072f3e389d29f58d7cf4d6f0e
+
 importers:
 
   .: {}
@@ -4877,7 +4880,7 @@ snapshots:
       '@atproto/lex-schema': 0.4.3
       '@atproto/lexicon': 0.7.25
       '@atproto/ozone': 0.16.19(@opentelemetry/api@1.10.0)(debug@4.4.3)
-      '@atproto/pds': 0.7.3
+      '@atproto/pds': 0.7.3(patch_hash=168dac65f06ac513dee818a3ad292c325313d43072f3e389d29f58d7cf4d6f0e)
       '@atproto/sync': 0.4.40
       '@atproto/syntax': 0.8.0
       '@atproto/xrpc-server': 0.13.25
@@ -5208,7 +5211,7 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@atproto/pds@0.7.3':
+  '@atproto/pds@0.7.3(patch_hash=168dac65f06ac513dee818a3ad292c325313d43072f3e389d29f58d7cf4d6f0e)':
     dependencies:
       '@atproto-labs/fetch-node': 0.7.0
       '@atproto-labs/opentelemetry-node': 0.7.0

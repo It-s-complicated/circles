@@ -1,3 +1,5 @@
+import './no-web-storage.ts'
+
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { glob, mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -15,6 +17,13 @@ export type Network = {
   pdsUrl: string
   /** Where browsers and DID documents have it. The same, unless it's behind a proxy. */
   pdsPublicUrl: string
+  /** Another PDS with the same PLC directory, if it was asked for. */
+  second?: {
+    pdsUrl: string
+    /** Turns only this one off, as if its server went away. */
+    stop(): Promise<void>
+    start(): Promise<void>
+  }
   close(): Promise<void>
 }
 
@@ -25,15 +34,20 @@ export type NetworkOptions = {
   pdsPort: number
   /** The PDS's https origin behind a proxy. Default: http://localhost with its port. */
   pdsOrigin?: string | undefined
+  /** Starts a second PDS here, for names that end in `.elsewhere`. */
+  secondPdsPort?: number | undefined
 }
 
 /** What has to stay the same between runs for the stored accounts to keep working. */
-type State = {
+type Secrets = {
   rotationKey: string
   jwtSecret: string
   adminPassword: string
+}
+type State = Secrets & {
   /** The DID of the account that holds the lexicons. */
   lexiconAuthority?: string
+  second?: Secrets
 }
 
 const LEXICON_ACCOUNT = {
@@ -44,39 +58,52 @@ const LEXICON_ACCOUNT = {
 const LEXICONS = new URL('../../lexicons/definitions/', import.meta.url)
 
 const secret = () => randomBytes(32).toString('hex')
+const newSecrets = (): Secrets => ({
+  rotationKey: secret(),
+  jwtSecret: secret(),
+  adminPassword: secret(),
+})
 
-/** Runs a PLC directory and a PDS with Spaces that know nothing about the public atproto network. */
+type PdsOptions = {
+  port: number
+  hostname: string
+  serviceDid: `did:web:${string}`
+  serviceHandleDomains: string[]
+  serviceName: string
+}
+
+/** Runs a PLC directory and one or two PDSes with Spaces that know nothing about the public atproto network. */
 export async function startNetwork(options: NetworkOptions): Promise<Network> {
-  const { dataDir, pdsPort, plcPort } = options
-  const pdsDir = join(dataDir, 'pds')
-  await mkdir(join(pdsDir, 'blobs'), { recursive: true })
+  const { dataDir, pdsPort, plcPort, secondPdsPort } = options
+  await mkdir(dataDir, { recursive: true })
   const stateFile = join(dataDir, 'network.json')
   const saveState = (value: State) =>
     writeFile(stateFile, JSON.stringify(value), { mode: 0o600 }).then(() => value)
   let state: State = existsSync(stateFile)
     ? JSON.parse(await readFile(stateFile, 'utf8'))
-    : await saveState({ rotationKey: secret(), jwtSecret: secret(), adminPassword: secret() })
+    : await saveState(newSecrets())
 
+  // Closes what it holds in reverse, also when something here fails.
+  await using starting = new AsyncDisposableStack()
   // `create` passes `db` on to the PLC server, though its type doesn't list it.
   const plcOptions = { port: plcPort, db: await PlcFileDatabase.open(join(dataDir, 'plc.jsonl')) }
-  const plc = await TestPlc.create(plcOptions)
+  const plc = starting.use(await TestPlc.create(plcOptions))
 
-  const startPds = async (lexiconDidAuthority?: string) => {
-    const host = options.pdsOrigin ? new URL(options.pdsOrigin).host : 'localhost'
+  /** The PDSes that are running, by the directory of their data. */
+  const running = new Map<string, TestPds>()
+  const startPds = async (name: string, secrets: Secrets, env: PdsOptions) => {
+    const directory = join(dataDir, name)
+    await mkdir(join(directory, 'blobs'), { recursive: true })
     const pds = await TestPds.create({
-      port: pdsPort,
-      hostname: host,
-      serviceDid: `did:web:${encodeURIComponent(host)}`,
+      ...env,
       didPlcUrl: plc.url,
-      dataDirectory: pdsDir,
-      blobstoreDiskLocation: join(pdsDir, 'blobs'),
+      dataDirectory: directory,
+      blobstoreDiskLocation: join(directory, 'blobs'),
       // The defaults are printed in the package's source.
-      plcRotationKeyK256PrivateKeyHex: state.rotationKey,
-      jwtSecret: state.jwtSecret,
-      adminPassword: state.adminPassword,
-      lexiconDidAuthority,
-      serviceHandleDomains: ['.test'],
-      serviceName: 'Circles local PDS',
+      plcRotationKeyK256PrivateKeyHex: secrets.rotationKey,
+      jwtSecret: secrets.jwtSecret,
+      adminPassword: secrets.adminPassword,
+      lexiconDidAuthority: state.lexiconAuthority,
       crawlers: [],
       // The package names stand-ins for these. Nothing here uses them.
       bskyAppViewUrl: undefined,
@@ -89,44 +116,75 @@ export async function startNetwork(options: NetworkOptions): Promise<Network> {
       privacyPolicyUrl: undefined,
       supportUrl: undefined,
     })
-    // `.test` handles have no DNS. Every handle here belongs to this PDS.
-    pds.ctx.idResolver.handle.resolve = async (handle) =>
-      isHandleString(handle) ? (await pds.ctx.accountManager.getAccount(handle))?.did : undefined
+    running.set(name, pds)
+    // Names here have no DNS, which would lead to the PDS of an account. So this asks each of them.
+    pds.ctx.idResolver.handle.resolve = async (handle) => {
+      if (!isHandleString(handle)) return undefined
+      for (const { ctx } of running.values()) {
+        // oxlint-disable-next-line no-await-in-loop -- there are two at most
+        const account = await ctx.accountManager.getAccount(handle)
+        if (account) return account.did
+      }
+      return undefined
+    }
     return pds
   }
-
-  try {
-    // The PDS is configured with the DID of the account that holds the lexicons,
-    // so the first run starts it once just to create that account.
-    if (!state.lexiconAuthority) {
-      const pds = await startPds()
-      try {
-        const { data } = await pds.getAgent().createAccount(LEXICON_ACCOUNT)
-        state = await saveState({ ...state, lexiconAuthority: data.did })
-      } finally {
-        await pds.close()
-      }
-    }
-    const pds = await startPds(state.lexiconAuthority)
-    try {
-      await publishLexicons(pds)
-    } catch (error) {
-      await pds.close()
-      throw error
-    }
-    return {
-      plcUrl: plc.url,
-      pdsUrl: pds.url,
-      pdsPublicUrl: options.pdsOrigin ?? pds.url,
-      async close() {
-        await pds.close()
-        await plc.close()
-      },
-    }
-  } catch (error) {
-    await plc.close()
-    throw error
+  const stopPds = async (name: string) => {
+    const pds = running.get(name)
+    running.delete(name)
+    await pds?.close()
   }
+
+  const host = options.pdsOrigin ? new URL(options.pdsOrigin).host : 'localhost'
+  const startFirst = () =>
+    startPds('pds', state, {
+      port: pdsPort,
+      hostname: host,
+      serviceDid: `did:web:${encodeURIComponent(host)}`,
+      serviceHandleDomains: ['.test'],
+      serviceName: 'Circles local PDS',
+    })
+  starting.defer(() => stopPds('pds'))
+  let pds = await startFirst()
+  // A PDS is configured with the DID of the account that holds the lexicons,
+  // so the first run starts it once just to create that account.
+  if (!state.lexiconAuthority) {
+    const { data } = await pds.getAgent().createAccount(LEXICON_ACCOUNT)
+    state = await saveState({ ...state, lexiconAuthority: data.did })
+    await stopPds('pds')
+    pds = await startFirst()
+  }
+  await publishLexicons(pds)
+
+  const network: Network = {
+    plcUrl: plc.url,
+    pdsUrl: pds.url,
+    pdsPublicUrl: options.pdsOrigin ?? pds.url,
+    close: () => started.disposeAsync(),
+  }
+  if (secondPdsPort) {
+    const secrets = state.second ?? newSecrets()
+    if (!state.second) state = await saveState({ ...state, second: secrets })
+    const start = async () => {
+      await startPds('pds-second', secrets, {
+        port: secondPdsPort,
+        hostname: 'localhost',
+        // The first one is `localhost`, and each needs a DID of its own.
+        serviceDid: `did:web:localhost%3A${secondPdsPort}`,
+        serviceHandleDomains: ['.elsewhere'],
+        serviceName: 'Circles second PDS',
+      })
+    }
+    starting.defer(() => stopPds('pds-second'))
+    await start()
+    network.second = {
+      pdsUrl: `http://localhost:${secondPdsPort}`,
+      stop: () => stopPds('pds-second'),
+      start,
+    }
+  }
+  const started = starting.move()
+  return network
 }
 
 /**

@@ -1,5 +1,5 @@
 import { Cause, Effect, Predicate } from 'effect'
-import { HttpMiddleware, HttpRouter, HttpServerError } from 'effect/http'
+import { HttpClientError, HttpMiddleware, HttpRouter, HttpServerError } from 'effect/http'
 
 /**
  * Logs that something failed and what kind of failure it was, not the error
@@ -18,8 +18,9 @@ export const logBug = (what: string, cause: Cause.Cause<unknown>) =>
   )
 
 /**
- * Effect UI turns on a log line with the URL for every request to a build, and
- * has no setting for it. This also covers requests that no route answers.
+ * Effect UI turns on a log line with the URL for every request to a build
+ * unless disabled, and has no config setting for it. This middleware disables
+ * that logger for all requests, including ones that no route answers.
  *
  * The same line was the only trace of a request that failed unexpectedly, so
  * those are logged here. The API makes a response of the errors it declares, such
@@ -54,7 +55,13 @@ const kindOf = (error: unknown): string => {
   // The definition of the XRPC method that was called.
   const method = get('method')
   const nsid = Predicate.hasProperty(method, 'nsid') ? method.nsid : undefined
-  const kind = [error.name, code, nsid].filter(Predicate.isString).join(' ')
+  // Effect's own errors put what happened in a `reason`, like `StatusCodeError` with its response.
+  const reason = get('reason')
+  const tag = Predicate.hasProperty(reason, '_tag') ? reason._tag : undefined
+  const status = HttpClientError.isHttpClientError(error) ? error.response?.status : undefined
+  const kind = [error.name, code, tag, status, nsid]
+    .filter((part) => Predicate.isString(part) || Predicate.isNumber(part))
+    .join(' ')
   const cause = error.cause === undefined ? '' : ` < ${kindOf(error.cause)}`
   return `${kind}${cause}`
 }

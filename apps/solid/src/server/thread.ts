@@ -10,7 +10,7 @@ import { db } from './db/client.ts'
 import { posts, threads, votes } from './db/schema.ts'
 import type { CommentSort, ThreadSummary } from './feeds.ts'
 import { listThreads } from './feeds.ts'
-import { activeOverrides } from './moderation.ts'
+import { hasOverride } from './moderation.ts'
 import type { Person } from './people.ts'
 import { people } from './people.ts'
 
@@ -68,10 +68,7 @@ export async function readThread(
         where subject = ${posts.uri} and voter_did = ${access.viewerDid ?? ''}
         order by created_at desc, uri desc limit 1
       ), 0)`.mapWith(Number),
-      hidden: sql<boolean>`exists (
-        select 1 from ${activeOverrides} as o
-        where o.subject = ${posts.uri} and o.author_did = ${circle.ownerDid} and o.action = 'hide'
-      )`.mapWith(Boolean),
+      hidden: hasOverride('hide', posts.uri, circle.ownerDid),
     })
     .from(posts)
     // Also makes Drizzle write `posts.uri` in the subqueries above, not just `uri`.
@@ -114,13 +111,14 @@ export async function readThread(
     top.push(missing)
     for (const row of replies) todo.push({ row, siblings: missing.replies, depth: 2, to: null })
   }
+  const indexOfRow = new Map(rows.map((row, index) => [row, index]))
   for (let item = todo.pop(); item; item = todo.pop()) {
     const { post, score, vote, hidden } = item.row
     const isRedacted = hidden && !isOwner
     const comment: Comment = {
       // The real one names the author.
       uri: isRedacted
-        ? `at://hidden.invalid/${garden.msg.post.$type}/${rows.indexOf(item.row)}`
+        ? `at://hidden.invalid/${garden.msg.post.$type}/${indexOfRow.get(item.row)}`
         : post.uri,
       key: isRedacted ? '' : post.uri.slice(post.uri.lastIndexOf('/') + 1),
       status: hidden ? 'hidden' : 'shown',
